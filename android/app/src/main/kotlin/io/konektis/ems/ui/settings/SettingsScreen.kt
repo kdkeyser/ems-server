@@ -1,6 +1,7 @@
 package io.konektis.ems.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.R
@@ -40,6 +43,22 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
     var password  by rememberSaveable(saved.password)  { mutableStateOf(saved.password) }
     var useTls         by rememberSaveable(saved.useTls)              { mutableStateOf(saved.useTls) }
     var edgeKey        by rememberSaveable(saved.edgeKey)             { mutableStateOf(saved.edgeKey) }
+
+    // Secrets must declare KeyboardType.Password, not just mask their display: the visual
+    // transformation only changes what is drawn, so without this the IME treats the field as
+    // ordinary text — suggestion strip on, and the typed value learned into the personalized
+    // dictionary, where it resurfaces as an autocomplete suggestion in other apps.
+    val secretKeyboard = KeyboardOptions(
+        keyboardType = KeyboardType.Password,
+        autoCorrectEnabled = false,
+        capitalization = KeyboardCapitalization.None
+    )
+    // Identifiers are compared verbatim by the server (Sockets.kt), so autocapitalisation and
+    // autocorrect can silently corrupt them into an auth failure.
+    val identifierKeyboard = KeyboardOptions(
+        autoCorrectEnabled = false,
+        capitalization = KeyboardCapitalization.None
+    )
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -59,12 +78,18 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 onValueChange = { serverUrl = it },
                 label = { Text(stringResource(R.string.settings_server)) },
                 placeholder = { Text(stringResource(R.string.settings_server_hint)) },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    autoCorrectEnabled = false,
+                    capitalization = KeyboardCapitalization.None
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it },
                 label = { Text(stringResource(R.string.settings_username)) },
+                keyboardOptions = identifierKeyboard,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -72,6 +97,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 onValueChange = { password = it },
                 label = { Text(stringResource(R.string.settings_password)) },
                 visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = secretKeyboard,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
@@ -79,6 +105,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 onValueChange = { edgeKey = it },
                 label = { Text(stringResource(R.string.settings_edge_key)) },
                 visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = secretKeyboard,
                 modifier = Modifier.fillMaxWidth()
             )
             Row(

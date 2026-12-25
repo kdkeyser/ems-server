@@ -18,6 +18,7 @@ class DashboardViewModel(
     statusFlow: Flow<StatusState>,
     val controlState: StateFlow<ControlState>,
     val mode: StateFlow<ManagerMode?> = MutableStateFlow(null),
+    val canChangeMode: StateFlow<Boolean> = MutableStateFlow(true),
     val chargerControl: StateFlow<ChargerControl?> = MutableStateFlow(null),
     val carSoc: StateFlow<Int?> = MutableStateFlow(null),
     private val sendCommand: suspend (ClientMessage) -> Unit

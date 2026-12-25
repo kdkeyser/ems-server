@@ -123,7 +123,7 @@ class UserServiceTest {
     }
 
     @Test fun `only admins have permissions`() {
-        assertEquals(setOf(Permission.MANAGE_USERS, Permission.MANAGE_SETUP), Role.ADMIN.permissions())
+        assertEquals(setOf(Permission.MANAGE_USERS, Permission.MANAGE_SETUP, Permission.CHANGE_MODE), Role.ADMIN.permissions())
         assertEquals(emptySet(), Role.USER.permissions())
     }
 }

@@ -31,6 +31,21 @@ class WsMessageTest {
         assertEquals(msg, Json.decodeFromString<ClientMessage>(Json.encodeToString<ClientMessage>(msg)))
     }
 
+    @Test
+    fun `Authenticated says whether this user may change the mode`() {
+        val json = """{"type":"Authenticated","username":"anna","canChangeMode":false}"""
+        assertEquals(Message.Authenticated("anna", canChangeMode = false), Json.decodeFromString<Message>(json))
+    }
+
+    // Admins, and any user of a server from before accounts had roles.
+    @Test
+    fun `Authenticated without canChangeMode allows it`() {
+        assertEquals(
+            Message.Authenticated("koen", canChangeMode = true),
+            Json.decodeFromString<Message>("""{"type":"Authenticated","username":"koen"}"""),
+        )
+    }
+
     // The discriminator string is the cross-process contract with the server's Messages.kt —
     // it must be the package-independent @SerialName, not a fully-qualified class name.
     @Test

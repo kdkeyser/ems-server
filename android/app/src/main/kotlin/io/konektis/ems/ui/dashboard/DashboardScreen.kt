@@ -65,6 +65,7 @@ fun DashboardScreen(
     val status by vm.statusState.collectAsState()
     val controlState by vm.controlState.collectAsState()
     val mode by vm.mode.collectAsState()
+    val canChangeMode by vm.canChangeMode.collectAsState()
     val chargerControl by vm.chargerControl.collectAsState()
     val carSoc by vm.carSoc.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -117,6 +118,7 @@ fun DashboardScreen(
             ModeCard(
                 controlState = controlState,
                 mode = mode,
+                canChangeMode = canChangeMode,
                 onSetMode = vm::setMode,
             )
             when (selectedTab) {
@@ -135,6 +137,14 @@ fun DashboardScreen(
     }
 }
 
+data class ModeCardState(val switchEnabled: Boolean, val showAdminOnly: Boolean)
+
+/** Says why the switch is off only when permission is the reason; the subtitle covers the others. */
+fun modeCardState(controlState: ControlState, mode: ManagerMode?, canChangeMode: Boolean): ModeCardState {
+    val ready = controlState is ControlState.Authenticated && mode != null
+    return ModeCardState(switchEnabled = ready && canChangeMode, showAdminOnly = ready && !canChangeMode)
+}
+
 /**
  * AUTO/MANUAL master switch. The switch is ON for AUTO (the EMS optimises power) and OFF for
  * MANUAL (the EMS hands control back and stops steering). Switching to MANUAL asks for
@@ -144,11 +154,12 @@ fun DashboardScreen(
 private fun ModeCard(
     controlState: ControlState,
     mode: ManagerMode?,
+    canChangeMode: Boolean,
     onSetMode: (ManagerMode) -> Unit,
 ) {
     val ems = LocalEmsColors.current
     val authenticated = controlState is ControlState.Authenticated
-    val controllable = authenticated && mode != null
+    val state = modeCardState(controlState, mode, canChangeMode)
     var confirmManual by remember { mutableStateOf(false) }
 
     Card(
@@ -181,10 +192,13 @@ private fun ModeCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(subtitle, fontSize = 12.sp, color = ems.idle, modifier = Modifier.padding(top = 2.dp))
+                if (state.showAdminOnly) {
+                    Text(stringResource(R.string.ems_mode_admin_only), fontSize = 12.sp, color = ems.idle, modifier = Modifier.padding(top = 2.dp))
+                }
             }
             Switch(
                 checked = mode == ManagerMode.AUTO,
-                enabled = controllable,
+                enabled = state.switchEnabled,
                 onCheckedChange = { toAuto ->
                     if (toAuto) onSetMode(ManagerMode.AUTO) else confirmManual = true
                 },

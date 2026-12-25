@@ -46,6 +46,16 @@ fun parseTokenResponse(body: String): TokenResponse? = runCatching {
     )
 }.getOrNull()
 
+/**
+ * True when a refresh was refused for good, so only a new approval helps. BMW answers `invalid_request`
+ * as well as the standard `invalid_grant`. Outages and rate limits are worth a retry instead.
+ */
+fun isLoginRefused(status: Int, body: String): Boolean {
+    if (status != 400 && status != 401) return false
+    val error = runCatching { authJson.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+    return error == "invalid_grant" || error == "invalid_request"
+}
+
 /** True when [expiresAt] is within [marginSeconds] of [now] (so we should refresh proactively). */
 fun needsRefresh(expiresAt: Instant, now: Instant, marginSeconds: Long): Boolean =
     !expiresAt.minusSeconds(marginSeconds).isAfter(now)
@@ -63,6 +73,8 @@ class CarDataAuth(
 
     @Volatile private var cached: TokenResponse? = null
     @Volatile private var expiresAt: Instant = Instant.EPOCH
+    /** BMW refused the stored login. It stays stored until a new approval replaces it. */
+    @Volatile private var loginRefused = false
 
     /** PKCE pair: a high-entropy verifier and its S256 challenge (both base64url, no padding). */
     private fun pkce(): Pair<String, String> {
@@ -73,9 +85,9 @@ class CarDataAuth(
         return verifier to challenge
     }
 
-    /** Bootstrap once via the device-code flow; no-op if a refresh token is already stored. */
+    /** Bootstrap once via the device-code flow; no-op while there is a stored login that BMW has not refused. */
     suspend fun ensureAuthorized() {
-        if (tokenStore.get(config.clientId) != null) return
+        if (!loginRefused && tokenStore.get(config.clientId) != null) return
         val (verifier, challenge) = pkce()
         val deviceBody = http.submitForm(CarDataEndpoints.DEVICE_CODE_URL, parameters {
             append("client_id", config.clientId)
@@ -106,6 +118,7 @@ class CarDataAuth(
                     token.refreshToken ?: error("CarData token had no refresh_token"),
                     token.gcid,
                 )
+                loginRefused = false
                 logger.info("BMW CarData: device authorized")
                 return
             }
@@ -126,12 +139,16 @@ class CarDataAuth(
 
     private suspend fun refresh(): TokenResponse {
         val stored = tokenStore.get(config.clientId) ?: error("CarData not authorized")
-        val body = http.submitForm(CarDataEndpoints.TOKEN_URL, parameters {
+        val response = http.submitForm(CarDataEndpoints.TOKEN_URL, parameters {
             append("grant_type", CarDataEndpoints.GRANT_REFRESH)
             append("refresh_token", stored.refreshToken)
             append("client_id", config.clientId)
-        }).bodyAsText()
-        val token = parseTokenResponse(body) ?: error("CarData token refresh failed: $body")
+        })
+        val body = response.bodyAsText()
+        val token = parseTokenResponse(body) ?: run {
+            loginRefused = isLoginRefused(response.status.value, body)
+            error("CarData token refresh failed: $body" + if (loginRefused) " — a new approval is needed" else "")
+        }
         cache(token)
         // Persist a rotated refresh token if the response carried one; keep the known GCID otherwise.
         tokenStore.save(config.clientId, token.refreshToken ?: stored.refreshToken, token.gcid ?: stored.gcid)

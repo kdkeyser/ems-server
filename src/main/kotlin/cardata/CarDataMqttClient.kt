@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -22,6 +23,7 @@ import kotlin.time.Duration.Companion.seconds
 class CarDataMqttClient(
     private val config: CarDataConfig,
     private val auth: CarDataAuth,
+    private val reconnectBackoff: Duration = 10.seconds,
 ) : Klogging {
 
     /** Connect, subscribe, and feed each message to [onMessage]; reconnects forever on drop/expiry. */
@@ -31,12 +33,13 @@ class CarDataMqttClient(
                 connectAndCollect(onMessage)
             } catch (e: Exception) {
                 logger.warn(e, "BMW CarData MQTT error: ${e.message}; reconnecting")
-                delay(RECONNECT_BACKOFF)
+                delay(reconnectBackoff)
             }
         }
     }
 
     private suspend fun connectAndCollect(onMessage: suspend (String) -> Unit) {
+        auth.ensureAuthorized() // asks for a new approval if BMW refused the stored login
         val gcid = auth.gcid()
         val idToken = auth.currentIdToken()
         val topic = "$gcid/${config.vin}"
@@ -82,6 +85,5 @@ class CarDataMqttClient(
 
     companion object {
         private val SESSION_TTL = 50.minutes        // < the ~1h ID-token lifetime
-        private val RECONNECT_BACKOFF = 10.seconds
     }
 }

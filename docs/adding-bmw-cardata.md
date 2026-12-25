@@ -14,12 +14,11 @@ You do this once, as the vehicle owner, before enabling the integration.
 
 1. Open the **BMW CarData portal**
    (`https://bmw-cardata.bmwgroup.com`) and sign in with your BMW account.
-2. Under **CARDATA API**, generate a **client ID**. Note it down — this is `cardata.clientId`.
-3. Under **Configure data stream** ("Configure data stream" → load all descriptors), **tick the
-   State-of-Charge descriptor** for your vehicle and save. This is `cardata.socDescriptor`. (Without
-   this, the stream carries no SoC.) For the BMW i5 the displayed HV-battery charge in percent is
-   `vehicle.powertrain.electric.battery.stateOfCharge.displayed`.
-4. Note your vehicle's **VIN** — this is `cardata.vin`.
+2. Under **CARDATA API**, generate a **client ID**. Note it down — this is `clientId`.
+3. Under **Configure data stream** ("Configure data stream" → load all descriptors), **tick
+   `vehicle.drivetrain.batteryManagement.header`** and save. This is the battery percentage on the
+   BMW i5; the server reads this one and it can't be configured. (Without it, the stream carries no SoC.)
+4. Note your vehicle's **VIN** — this is `vin`.
 
 > Only **one MQTT connection per BMW account** is allowed at a time. If you also run Home Assistant or
 > another CarData client against the same account, they will fight over the single connection — run only
@@ -27,15 +26,18 @@ You do this once, as the vehicle owner, before enabling the integration.
 
 ## Configure the server
 
-Set the `cardata` block in `config.yaml`:
+Add the car under `devices` in `config.yaml` (a top-level `cardata:` block, as in older versions, is
+silently ignored):
 
 ```yaml
-cardata:
-  enabled: true
-  clientId: "<your client id>"
-  vin: "<your VIN>"
-  socDescriptor: "<the SoC descriptor you enabled>"
-  # brokerHost/brokerPort default to customer.streaming-cardata.bmwgroup.com:9000
+devices:
+  car:
+    - type: BMW
+      name: BMW i5
+      enabled: true
+      clientId: "<your client id>"
+      vin: "<your VIN>"
+      # brokerHost/brokerPort default to customer.streaming-cardata.bmwgroup.com:9000
 ```
 
 When `enabled: false` (the default) the whole integration is dormant and the app simply shows no car
@@ -58,7 +60,8 @@ subsequent restarts reconnect automatically without prompting.
 > prints.
 
 If the refresh token ever lapses (for example after a long period with the server off), refresh fails
-and the approval prompt reappears in the logs — just approve again.
+and the approval prompt reappears in the logs — just approve again. Each code works for about 10
+minutes; until you approve one, a new code keeps appearing, so use the latest.
 
 ## Verifying
 
@@ -66,4 +69,4 @@ Once approved and connected, the app's main screen shows the car battery percent
 the value flows as a `CarStateUpdate` WebSocket message (pushed when it changes and once on connect).
 
 If the percentage never appears, check the logs: confirm the device approval succeeded, the MQTT
-connection is up, and that the SoC descriptor you configured matches one the car actually streams.
+connection is up, and that the descriptor above is ticked in the portal.

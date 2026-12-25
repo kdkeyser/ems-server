@@ -56,3 +56,7 @@ ems-deploy.zip
 .env
 # Filled-in production config (copied from deploy/config.yaml.template) — has real creds
 deploy/config.yaml
+
+### Web app ###
+web/node_modules/
+web/dist/

@@ -183,5 +183,6 @@ fun Application.module(
     configureOcppWebUi(ocppService, energyManager)
     configureHistoryAuthenticated(clickhouse, historyRepository)
     configureConfigApi(configService)
+    configureWebApp()
     configureMonitoring()
 }

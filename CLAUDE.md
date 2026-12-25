@@ -12,6 +12,8 @@ src/main/kotlin/
 ├── DataCollector.kt        # Polls all devices every 5s concurrently
 ├── ModbusTCPClient.kt      # Shared Modbus TCP wrapper with reconnect logic
 ├── Messages.kt             # WebSocket message protocol (sealed classes)
+├── Security.kt             # Sign-in (session cookie / Basic), withPermission, cross-site check
+├── WebApp.kt               # Serves the compiled web app (from web/) at /
 ├── Sockets.kt              # WebSocket /ws — pushes EMSState to authenticated clients
 ├── config/
 │   └── Config.kt           # Hoplite config data classes; loaded from config.yaml
@@ -32,6 +34,7 @@ src/main/kotlin/
 │   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
 │   └── SurplusPriorityStrategy.kt  # Default: heat pump → charger → battery
 ├── history/                # ClickHouse history collector + GET /history query endpoint
+├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
     ├── OcppMessages.kt     # OCPP 1.6J message types (serialisable data classes)
     ├── OcppServer.kt       # WebSocket /ocpp/{chargePointId} endpoint (subprotocol ocpp1.6)
@@ -40,6 +43,9 @@ src/main/kotlin/
     ├── OcppWebUi.kt        # /ocpp-ui config + status web page, live WS, REST API
     └── db/                 # SQLite (Exposed): charge-point allow-list, idTags, settings, transactions
 ```
+
+The web app is in `web/` (TypeScript, React, MUI; tests in `web/src/test`). Gradle compiles it into the
+jar; Node is a build tool only and all backend logic stays in Kotlin.
 
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to configure and connect an OCPP charger.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store and the `GET /history` API.
@@ -64,14 +70,22 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
 
 ## Key Quirks
 
-- **Boot refuses default WebSocket credentials**: `/ws` sets EMS mode and steers the battery and
-  charger, and `Config.websocket` *defaults* to `user`/`password` — so a missing or misindented
-  `websocket:` block silently opens control rather than failing. `Config.fatalConfigErrors()` makes
-  that fatal: a blank or still-default `websocket.password` logs `FATAL` and exits 1. It applies only
-  when an external config file is mounted (`externalConfigFile()` non-null); local runs and tests fall
-  back to the bundled `src/main/resources/config.yaml`, which ships the dev credential on purpose and
-  only warns. Practical consequence: `deploy/config.yaml` must carry a real password or the container
-  will not start.
+- **Accounts live in SQLite; `config.yaml` only seeds the first admin**: when the `users` table is
+  empty, `prepareAccounts()` creates an admin from `websocket.username`/`password`. After that the
+  block is ignored, and editing it changes nothing. Lost every admin password? `docker exec -it
+  ems-server java -jar /app/ems-server.jar reset-password <username>`, then restart.
+- **Boot refuses default credentials**: `Config.websocket` *defaults* to `user`/`password`, so a missing
+  or misindented `websocket:` block would create an admin anyone can guess. While there are no accounts
+  and an external config file is mounted (`externalConfigFile()` non-null), a blank or default login
+  logs `FATAL` and exits 1. Local runs use the bundled `src/main/resources/config.yaml`, which ships the
+  dev login on purpose and only warns.
+- **Access checks**: wrap routes in `signedIn { }` (session or Basic) or `signedInOnWeb { }` (session
+  only, no browser popup), and setup in `withPermission(...)`. Check a `Permission`, never a `Role`:
+  `Role.permissions()` is the only mapping. **Every user must be able to start and stop charging.**
+  `/status-ws` and `/ocpp-ui/ws` are deliberately open, read-only feeds; `RolesTest` pins the rest.
+- **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
+- **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
+  delay the control loop. Don't move it to `Dispatchers.IO`.
 - **SMASolar**: when the inverter is off (no sunlight), Modbus register 30775 returns `Int.MIN_VALUE`. Treat as 0W.
 - **Webasto**: requires a Modbus keepalive write to register 6000 every <30 seconds or it drops remote control.
 - **SMABattery**: write 802 to register 40151 to enable Modbus power control *before* writing
@@ -88,7 +102,7 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
 ## Build & Run
 
 ```bash
-./gradlew build          # compile + test
+./gradlew build          # compile + test, server and web app (needs Node)
 ./gradlew run            # start server on port 8080 (requires local hardware)
 ./gradlew shadowJar      # produce fat jar in build/libs/
 ```

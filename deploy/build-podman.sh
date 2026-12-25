@@ -17,7 +17,7 @@
 # Speed: by default the fat jar is built ON THE HOST (`./gradlew shadowJar` — warm Gradle cache,
 # daemon, incremental compile: seconds) and packaged into a slim single-stage image. Pass
 # --in-container to do a fully self-contained clean build inside Docker instead (the old behaviour;
-# minutes, but needs no host JDK).
+# minutes, but needs no host JDK or Node). The host build compiles the web app too, so it needs Node.
 #
 # Usage:
 #   deploy/build-podman.sh                         # host-build the jar + bundle -> ems-deploy.zip
@@ -108,6 +108,8 @@ else
     [[ -f "$REPO_ROOT/Dockerfile.package" ]] || { echo "ERROR: Dockerfile.package not found at $REPO_ROOT/Dockerfile.package" >&2; exit 1; }
     [[ -x "$REPO_ROOT/gradlew" ]] || { echo "ERROR: $REPO_ROOT/gradlew not found or not executable" >&2; exit 1; }
 
+    command -v npm >/dev/null 2>&1 || { echo "ERROR: npm (Node.js) is needed to build the web app; or use --in-container" >&2; exit 1; }
+
     echo "==> Building the fat jar on the host: ./gradlew shadowJar"
     ( cd "$REPO_ROOT" && ./gradlew shadowJar )
 
@@ -191,12 +193,20 @@ registries — the NAS needs outbound internet (also required for Grafana's Clic
 
 | Service     | Purpose                                                           |
 |-------------|-------------------------------------------------------------------|
-| ems-server  | the EMS service (port 8080: OCPP inbound + LAN admin pages)        |
+| ems-server  | the EMS service (port 8080: OCPP inbound + LAN web app)            |
 | cloudflared | Cloudflare Tunnel (remote `/ws` + `/status-ws`)                   |
 | clickhouse  | power-history store (internal to the bridge, no published ports)  |
 | grafana     | dashboards on `http://<nas-ip>:3000` (LAN-only; log in as `admin`)|
 
-Edit `deploy/config.yaml` for device IPs and credentials before the first start.
+Edit `deploy/config.yaml` for device IPs and the first admin's login before the first start. After
+that, manage accounts at `http://<nas-ip>:8080/users`; the login in `config.yaml` is no longer used.
+
+No admin can sign in any more?
+
+```bash
+docker exec -it ems-server java -jar /app/ems-server.jar reset-password <username>
+docker restart ems-server
+```
 MD
 
 echo "==> Zipping -> $OUTPUT"

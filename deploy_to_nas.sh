@@ -85,6 +85,11 @@ fi
 
 cd "$REMOTE_DIR"
 
+# Bundles used to lack this file, and Docker then creates an empty directory in its place, which
+# unzip cannot overwrite. rmdir only ever removes an empty directory.
+CH_USER_FILE="deploy/clickhouse/users.d/default.xml"
+if [[ -d "$CH_USER_FILE" ]]; then rmdir "$CH_USER_FILE"; fi
+
 # Refresh docker-compose.yml + the mounted deploy/ config from the bundle, in place. -o overwrites
 # without prompting; this updates the compose file (new clickhouse/grafana services) and config the
 # containers mount. .env is NOT in the zip, so the secrets you filled in earlier are left untouched.

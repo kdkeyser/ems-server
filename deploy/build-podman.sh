@@ -145,7 +145,7 @@ cp "$REPO_ROOT/docker-compose.yml" "$STAGE/"
 mkdir -p "$STAGE/deploy/clickhouse/users.d" "$STAGE/deploy/grafana"
 cp "$REPO_ROOT/deploy/clickhouse-init.sql"            "$STAGE/deploy/"
 cp "$REPO_ROOT/deploy/config.yaml.template"           "$STAGE/deploy/"
-cp "$REPO_ROOT/deploy/clickhouse/users.d/grafana.xml" "$STAGE/deploy/clickhouse/users.d/"
+cp "$REPO_ROOT/deploy/clickhouse/users.d/"*.xml       "$STAGE/deploy/clickhouse/users.d/"
 cp -r "$REPO_ROOT/deploy/grafana/provisioning"        "$STAGE/deploy/grafana/"
 cp -r "$REPO_ROOT/deploy/grafana/dashboards"          "$STAGE/deploy/grafana/"
 
@@ -158,6 +158,11 @@ else
     echo "    WARNING: deploy/config.yaml not found — seeded deploy/config.yaml from the template."
     echo "             Edit it on the NAS before starting (device IPs + websocket credentials)."
 fi
+
+# Docker silently creates an empty directory for a mounted file that is missing, so check them all.
+while read -r mounted; do
+    [[ -e "$STAGE/$mounted" ]] || { echo "ERROR: docker-compose.yml mounts $mounted, but it is not in the bundle" >&2; exit 1; }
+done < <(sed -nE 's|^ *- \./(deploy/[^:]+):.*|\1|p' "$REPO_ROOT/docker-compose.yml")
 
 # Secrets the compose reads from .env (kept out of the repo). Ship a template, not real values;
 # docker compose auto-loads .env from the compose directory.

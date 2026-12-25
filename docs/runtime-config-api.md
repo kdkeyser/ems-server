@@ -70,7 +70,7 @@ config/
 ├── ConfigService.kt     # DI singleton: StateFlow<Config> source of truth; seed; update+reload
 ├── ConfigStore.kt       # Exposed: single-row JSON document of the configurable subtree
 ├── ConfigValidation.kt  # reusable validator (rules extracted from World.fromConfig)
-└── ConfigApi.kt         # configureConfigApi(): REST + /config-ui page, behind auth-basic
+└── ConfigApi.kt         # configureConfigApi(): REST + /config-ui page, admins only
 devices/World.kt         # (changed) add suspend shutdown() that releases battery + disconnects
 WorldHolder.kt           # @Volatile var world, exposed as StateFlow; the swap point
 resources/config.html    # editor web page (mirrors ocpp.html)
@@ -133,7 +133,7 @@ swapping**, returning structured per-field errors (HTTP 422).
 
 ### 5. REST API — `configureConfigApi()`
 
-Behind the existing `auth-basic` (same Basic-auth realm as `/ocpp-ui`). Designed as a
+Admins only (web session or HTTP Basic); responses leave out the `websocket` block and the ClickHouse password. Designed as a
 standalone API (automation-friendly), not just for the UI.
 
 ```
@@ -194,7 +194,7 @@ live-teardown work is isolated in the last phase so the plumbing can be verified
   forces bootstrap fields from the file, validates, persists (revisioned), publishes on
   `configFlow`. `ConfigStore` gained a revision counter; `ConfigService` exposes
   `source`/`version`/`current()`/`configFlow`.
-- `config/ConfigApi.kt` (`configureConfigApi`) behind `auth-basic`: `GET/PUT /api/config`,
+- `config/ConfigApi.kt` (`configureConfigApi`) for admins: `GET/PUT /api/config`,
   `GET/PUT /api/config/grid`, `GET/PUT /api/config/settings`, `GET /api/config/devices`,
   per-kind `GET/POST/PUT/DELETE /api/config/devices/{kind}[/{name}]`. `file` mode → 409,
   validation → 422 (per-field), success → full effective document + `source` + `version`.

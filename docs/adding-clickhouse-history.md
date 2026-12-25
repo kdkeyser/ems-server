@@ -58,8 +58,8 @@ arrive in `power_raw` — no manual intervention needed on a fresh deploy.
 
 ## The `GET /history` API
 
-Authenticate with HTTP Basic using the same `websocket.username` and
-`websocket.password` credentials as the `/ws` endpoint.
+Authenticate with HTTP Basic using any EMS user account, the same
+as for the `/ws` endpoint.
 
 ### Query parameters
 

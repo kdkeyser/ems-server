@@ -3,7 +3,7 @@
 # then mount it read-only at /config/config.yaml (see docker-compose.yml).
 #
 # SECURITY: the public internet path (NetBird RP) requires the edge API-key header AND
-# these websocket credentials on /ws. Do NOT ship the dev defaults (user/password).
+# a user account on /ws. The websocket credentials seed the first admin: do NOT ship the dev defaults (user/password).
 
 grid:
   type: P1HomeWizard
@@ -47,7 +47,8 @@ ocpp:
   acceptUnknownIdTags: true
   autoProbeOnBoot: true
 
-# REPLACE these before exposing the instance. Must match the app's username/password.
+# The first admin account, created on the first start. REPLACE both values. After that, accounts are
+# managed in the web app (http://<server>:8080/users) and this block is ignored.
 websocket:
   username: CHANGE_ME_strong_user
   password: CHANGE_ME_long_random_password

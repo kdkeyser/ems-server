@@ -24,7 +24,7 @@ CNAME for `ems.kenas.be` automatically.
 
 ```bash
 cp deploy/config.yaml.template deploy/config.yaml
-# Edit: real device IPs + a STRONG websocket username/password (the app uses the same).
+# Edit: real device IPs + a STRONG websocket username/password (they become the first admin).
 chmod 644 deploy/config.yaml   # the container's non-root user (uid 10001) reads it read-only
 ```
 
@@ -64,9 +64,13 @@ The tunnel shows **Healthy** in the dashboard.
 
 In the tunnel's **Public Hostname** config, add (in order):
 
-1. Hostname `ems.kenas.be`, Path `ws`, Service `http://ems-server:8080`
-2. Hostname `ems.kenas.be`, Path `status-ws`, Service `http://ems-server:8080`
+1. Hostname `ems.kenas.be`, Path `^/ws$`, Service `http://ems-server:8080`
+2. Hostname `ems.kenas.be`, Path `^/status-ws$`, Service `http://ems-server:8080`
 3. A final **catch-all** rule → Service **`http_status:404`**
+
+The path is an **unanchored regular expression**: a plain `ws` also matches `/ocpp-ui/ws`,
+`/ocpp/<id containing ws>` and anything else with "ws" in it. Keep the `^` and `$`, and check
+afterwards that the app still connects and that `/ocpp-ui/ws` returns 404 (step 7).
 
 Only `/ws` and `/status-ws` reach the server; every other path returns 404, so the admin pages and
 charger endpoint are never exposed.
@@ -113,6 +117,7 @@ websocat -H "x-ems-edge-key: <secret>" "wss://ems.kenas.be/ws"
 # then type: {"type":"Authenticate","username":"<cfg user>","password":"<cfg pass>"}
 
 # not exposed
+curl -i -H "x-ems-edge-key: <secret>" https://ems.kenas.be/ocpp-ui/ws   # expect 404: the path rules are anchored
 curl -i https://ems.kenas.be/ocpp-ui   # expect 404
 ```
 
@@ -122,14 +127,14 @@ the charger still connects to `ws://<NAS-LAN-IP>:8080/ocpp/CP01`.
 ## 8. Configure the app
 
 App **Settings**: server `ems.kenas.be`, **Use TLS on**, **Edge key** = the `<SECRET>` from step 6,
-username/password = the `websocket` creds from `deploy/config.yaml`.
+username/password = your EMS account.
 
 ## Operations
 
 - **Rotate the edge key:** generate a new secret, update the WAF rule's expression, then update the
   app's **Edge key**.
-- **Rotate websocket creds:** edit `deploy/config.yaml`, `docker compose restart ems-server`,
-  update the app.
+- **Change a password:** in the web app (`http://<NAS>:8080/account`), then in the phone app.
+  `deploy/config.yaml` only seeds the first admin.
 - **Update the server:** rebuild on the build machine (`deploy/build-podman.sh`), copy the new
   `ems-images.tar.gz` to the NAS, then `docker load -i ems-images.tar.gz && docker compose up -d`.
 - **Logs:** `docker compose logs -f cloudflared` / `docker compose logs -f ems-server`.

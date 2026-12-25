@@ -127,8 +127,8 @@ Run them:
 
 ## Scope
 
-- The OCPP endpoint and `/ocpp-ui` are **LAN-only** (no TLS/auth on `/ocpp`; `/ocpp-ui` uses the
-  shared HTTP Basic credentials). The deployment trusts the local network.
+- The OCPP endpoint and `/ocpp-ui` are **LAN-only** (no TLS/auth on `/ocpp`; `/ocpp-ui` needs
+  an EMS user account, and an admin for setup actions). The deployment trusts the local network.
 - OCPP 2.0.1 is not supported.
 - Power is read from `Power.Active.Import`; deriving it from cumulative
   `Energy.Active.Import.Register` is not implemented.

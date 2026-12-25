@@ -84,6 +84,9 @@ database:
 
 ## 4. Use the web page: `http://<server-ip>:8080/ocpp-ui`
 
+Everyone with an account can use the charging controls. Reset, clear profile, the allow-list and
+idTags need an admin.
+
 The page updates live over a WebSocket and provides:
 
 - **Connected charge points** — per connector: status, current power, active transaction. Two

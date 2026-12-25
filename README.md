@@ -18,7 +18,8 @@ and Grafana dashboards, and can optionally display the connected car's charge le
 
 ## Prerequisites
 
-- JDK 17+
+- JDK 24+
+- Node.js 24+ (build only: compiles the web app into the jar)
 - Gradle (wrapper included)
 - All Modbus/HTTP devices reachable on the local network (see `config.yaml` for IPs)
 
@@ -40,8 +41,8 @@ clickhouse:
   enabled: false            # Power-history store (see docs/adding-clickhouse-history.md)
 
 websocket:
-  username: user            # credentials for /ws, /history, and /ocpp-ui
-  password: password        # ⚠ change this — the server warns at startup if left default
+  username: user            # the first admin account; used only while there are no accounts
+  password: password        # ⚠ change this — a deployed server refuses to start on the default
 
 grid:
   type: P1HomeWizard
@@ -89,13 +90,16 @@ devices:
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `WS /ws` | message-based | Live power data stream. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive `PowerUsageUpdate`, mode, charger, and `CarStateUpdate` messages. |
-| `GET /status` · `WS /status-ws` | none | Human-readable server/device status page and its live feed. |
-| `GET /history` | HTTP Basic | Power history (ClickHouse). Params `range` (`1h`…`365d`) and `resolution` (`5s`/`1m`). Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
-| `GET /ocpp-ui` · `/ocpp-ui/api/*` | HTTP Basic | OCPP management web page: charge-point allow-list, idTags, transactions, charger control, start/stop/reset. |
+| `GET /` · `/users` · `/account` | login page | Web app: links to the pages below, user management, own password. |
+| `/api/login` · `/api/me` · `/api/users` | web session | API of the web app. |
+| `GET /status` · `WS /status-ws` | Sign-in · none | Human-readable server/device status page and its live feed. |
+| `GET /history` | Sign-in | Power history (ClickHouse). Params `range` (`1h`…`365d`) and `resolution` (`5s`/`1m`). Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
+| `GET /config-ui` · `/api/config/*` | Sign-in, admin | Device and settings configuration. |
+| `GET /ocpp-ui` · `/ocpp-ui/api/*` | Sign-in; setup needs admin | OCPP management web page: charge-point allow-list, idTags, transactions, charger control, start/stop/reset. |
 | `WS /ocpp/{id}` · `WS /ocpp/1.6/{id}` | OCPP subprotocol | OCPP 1.6J endpoints that charge points dial into (subprotocol `ocpp1.6`). |
 
-HTTP Basic and the `/ws` authenticate message both use the `websocket.username` /
-`websocket.password` credentials.
+"Sign-in" means a web session (from the login page) or HTTP Basic, for scripts. Both use the accounts
+described under [Users and web app](#users-and-web-app), as does the `/ws` authenticate message.
 
 ## Optimisation Strategy
 
@@ -136,6 +140,29 @@ Optionally, the app's main screen shows the BMW's battery percentage, streamed l
 controls the car (AC charging has no State-of-Charge channel, so it comes from the car's own
 cloud). Disabled by default; enable per-vehicle under `devices.car`. See
 [docs/adding-bmw-cardata.md](docs/adding-bmw-cardata.md).
+
+## Users and web app
+
+`http://<server>:8080/` is a small web app (LAN only) where everyone signs in with their own account.
+The same account works in the phone app.
+
+- **Admins** add and remove users and set passwords at `/users`, and can change the setup:
+  configuration, charger reset, and the charge-point and idTag lists.
+- **Normal users** can do everything else, including starting and stopping charging.
+
+On the first start the server turns `websocket.username` / `websocket.password` from `config.yaml`
+into the first admin. From then on accounts live in the database and that block is ignored. Removing
+a user or changing a password signs them out everywhere at once.
+
+If no admin can sign in, set a new password on the server (it asks for it) and restart:
+
+```bash
+docker exec -it ems-server java -jar /app/ems-server.jar reset-password <username>
+docker restart ems-server
+```
+
+The source is in `web/` (TypeScript, React, MUI). Gradle compiles it into the jar, so building needs
+Node; running does not. For live reload, run `npm run dev` in `web/` next to a running server.
 
 ## Remote access
 

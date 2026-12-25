@@ -1,7 +1,7 @@
 package io.konektis.ocpp
 
 import io.konektis.config.OcppConfig
-import io.konektis.configureSecurity
+import io.konektis.users.testSecurity
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.ocpp.db.*
@@ -23,7 +23,7 @@ class OcppWebUiTest {
     private fun Application.testModule(): Pair<OcppService, EnergyManager> {
         install(WebSockets) { pingPeriod = 30.seconds; timeout = 60.seconds }
         install(ContentNegotiation) { json() }
-        configureSecurity(io.konektis.config.WebSocketConfig("admin", "secret"))
+        testSecurity()
         val db = freshTestDb()
         val svc = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db),
             OcppConfig(true, 300, 60, acceptUnknownChargePoints = true, autoProbeOnBoot = false)).also { it.initStores() }

@@ -59,7 +59,7 @@ In the app's **Settings**:
 | Server address | `ems.kenas.be` | `<NAS-LAN-IP>:8080` (emulator: `10.0.2.2:8080`) |
 | Use TLS (wss) | **On** | Off |
 | Edge key | the WAF shared secret (`x-ems-edge-key`) | leave blank |
-| Username / Password | the `websocket` creds from `deploy/config.yaml` | same |
+| Username / Password | your EMS account | same |
 
 The edge key is sent as the `X-EMS-Edge-Key` header on both WebSocket endpoints, where the WAF rule
 checks it. The username/password go in the app-layer `Authenticate` frame on `/ws` only.
@@ -74,7 +74,7 @@ checks it. The username/password go in the app-layer `Authenticate` frame on `/w
   `/ocpp/{id}`, `/ocpp-ui`, `/status`, `/users` stay LAN-only.
 - **`/status-ws`** is app-unauthenticated so the local `status.html` works without creds; remotely
   it's gated by the WAF edge-key rule.
-- Replace the template's `CHANGE_ME_*` websocket creds before exposing anything.
+- Replace the template's `CHANGE_ME_*` websocket creds before the first start: they become the first admin.
 
 ## Where things live
 

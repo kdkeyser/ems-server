@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.users.testSecurity
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -25,7 +26,7 @@ private fun ApplicationTestBuilder.installStatusPage(flow: kotlinx.coroutines.fl
             maxFrameSize = Long.MAX_VALUE
             masking = false
         }
-        configureSecurity(io.konektis.config.WebSocketConfig("admin", "secret"))
+        testSecurity()
         configureStatusPage(flow)
     }
 }

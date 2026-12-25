@@ -83,27 +83,27 @@ class ConfigTest {
         assertEquals("ems", config.clickhouse.database)
     }
 
-    @Test fun `startupWarnings flags the default password`() {
-        val warnings = warnCfg(websocket = WebSocketConfig("user", "password")).startupWarnings()
+    @Test fun `loginWarnings flags the default password`() {
+        val warnings = WebSocketConfig("user", "password").loginWarnings()
         assertTrue(warnings.any { it.contains("password") })
     }
 
-    @Test fun `startupWarnings is empty for a sane config`() {
-        assertTrue(warnCfg().startupWarnings().isEmpty())
+    @Test fun `loginWarnings is empty for a sane config`() {
+        assertTrue(warnCfg().websocket.loginWarnings().isEmpty())
     }
 
-    @Test fun `fatalConfigErrors rejects the default websocket password`() {
-        val errors = warnCfg(websocket = WebSocketConfig("user", "password")).fatalConfigErrors()
+    @Test fun `fatalLoginErrors rejects the default websocket password`() {
+        val errors = WebSocketConfig("user", "password").fatalLoginErrors()
         assertTrue(errors.any { it.contains("websocket.password") })
     }
 
-    @Test fun `fatalConfigErrors rejects a blank websocket password`() {
-        assertTrue(warnCfg(websocket = WebSocketConfig("user", "")).fatalConfigErrors().isNotEmpty())
-        assertTrue(warnCfg(websocket = WebSocketConfig("user", "   ")).fatalConfigErrors().isNotEmpty())
+    @Test fun `fatalLoginErrors rejects a blank websocket password`() {
+        assertTrue(WebSocketConfig("user", "").fatalLoginErrors().isNotEmpty())
+        assertTrue(WebSocketConfig("user", "   ").fatalLoginErrors().isNotEmpty())
     }
 
-    @Test fun `fatalConfigErrors accepts a real password`() {
-        assertTrue(warnCfg(websocket = WebSocketConfig("user", "s3cret")).fatalConfigErrors().isEmpty())
+    @Test fun `fatalLoginErrors accepts a real password`() {
+        assertTrue(WebSocketConfig("user", "s3cret").fatalLoginErrors().isEmpty())
     }
 
     @Test fun `externalConfigFile is null when the path does not exist`() {
@@ -121,7 +121,7 @@ class ConfigTest {
     @Test fun `bundled dev resource is not subject to the fatal check`() {
         val dev = loadConfig("/config.yaml", filePath = null)
         assertEquals("password", dev.websocket.password)
-        assertTrue(dev.fatalConfigErrors().isNotEmpty())
+        assertTrue(dev.websocket.fatalLoginErrors().isNotEmpty())
         assertEquals(null, externalConfigFile("/no/such/ems-config-does-not-exist.yaml"))
     }
 

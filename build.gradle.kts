@@ -42,6 +42,48 @@ tasks {
     }
 }
 
+// ---- Web app ----
+// web/ (TypeScript + MUI) is compiled to static files and packed into the jar. Node is needed only
+// here, at build time. -PwebDist=<dir> uses an already compiled copy instead (see Dockerfile).
+val webInstall by tasks.registering(Exec::class) {
+    workingDir = file("web")
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    inputs.files("web/package.json", "web/package-lock.json")
+    outputs.file("web/node_modules/.package-lock.json")
+}
+
+fun Exec.fromWebSources() {
+    dependsOn(webInstall)
+    workingDir = file("web")
+    inputs.dir("web/src")
+    inputs.files("web/index.html", "web/package-lock.json", "web/package.json", "web/tsconfig.json", "web/vite.config.ts")
+}
+
+val webBuild by tasks.registering(Exec::class) {
+    fromWebSources()
+    commandLine("npm", "run", "build")
+    outputs.dir("web/dist")
+}
+
+val webTest by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Runs the web app's tests."
+    fromWebSources()
+    commandLine("npm", "test")
+    inputs.file("src/main/resources/ocpp.html") // covered by oldChargerPage.test.ts
+    outputs.upToDateWhen { true }
+}
+
+val webDist = providers.gradleProperty("webDist").orNull
+
+tasks.processResources {
+    if (webDist != null) from(webDist) { into("web") } else from(webBuild) { into("web") }
+}
+
+tasks.check {
+    if (webDist == null) dependsOn(webTest)
+}
+
 dependencies {
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.content.negotiation)

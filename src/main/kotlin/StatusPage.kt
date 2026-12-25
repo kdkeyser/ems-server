@@ -2,7 +2,7 @@ package io.konektis
 
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.auth.*
+
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
@@ -14,7 +14,7 @@ import kotlinx.serialization.json.Json
 
 fun Application.configureStatusPage(statusFlow: Flow<StatusState?>) {
     routing {
-        authenticate("auth-basic") {
+        signedIn {
             get("/status") {
                 val bytes = object {}::class.java.getResourceAsStream("/status.html")!!.readBytes()
                 call.respondBytes(bytes, ContentType.Text.Html)

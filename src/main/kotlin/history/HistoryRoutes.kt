@@ -3,7 +3,7 @@ package io.konektis.history
 import io.konektis.config.ClickHouseConfig
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
-import io.ktor.server.auth.authenticate
+import io.konektis.signedIn
 import io.ktor.server.request.*
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -44,7 +44,7 @@ fun Application.configureHistory(config: ClickHouseConfig, repository: HistoryRe
     routing { historyRoute(config, repository) }
 }
 
-/** Production mount: the same /history handler, behind auth-basic. */
+/** Production mount: the same /history handler, behind sign-in. */
 fun Application.configureHistoryAuthenticated(config: ClickHouseConfig, repository: HistoryRepository) {
-    routing { authenticate("auth-basic") { historyRoute(config, repository) } }
+    routing { signedIn { historyRoute(config, repository) } }
 }

@@ -1,6 +1,6 @@
 package io.konektis.config
 
-import io.konektis.configureSecurity
+import io.konektis.users.testSecurity
 import io.konektis.ocpp.freshTestDb
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -30,7 +30,7 @@ class ConfigApiTest {
     private fun ApplicationTestBuilder.installApi(service: ConfigService) {
         application {
             install(ContentNegotiation) { json() }
-            configureSecurity(WebSocketConfig("admin", "secret"))
+            testSecurity()
             configureConfigApi(service)
         }
     }

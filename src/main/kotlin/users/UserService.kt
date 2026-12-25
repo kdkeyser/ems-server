@@ -1,0 +1,192 @@
+package io.konektis.users
+
+import io.klogging.Klogging
+import io.konektis.ocpp.db.dbQuery
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+const val MIN_PASSWORD_LENGTH = 8
+private const val MAX_PASSWORD_LENGTH = 1024
+private const val MAX_USERNAME_LENGTH = 64
+
+data class User(
+    val id: Int,
+    val username: String,
+    val role: Role,
+    val createdAt: Long,
+    val credentialVersion: Int,
+)
+
+/** Names double as the stable error codes in the HTTP API. */
+@Suppress("EnumEntryName")
+enum class UserError {
+    invalid_username, password_too_short, password_too_long, username_taken, wrong_password,
+    cannot_remove_self, last_admin, not_found,
+}
+
+class UserException(val error: UserError) : Exception(error.name)
+
+/**
+ * The accounts that may use the EMS. Owns every change to them, so the rules (unique names, always at
+ * least one admin) are checked and applied in one place, one change at a time.
+ */
+class UserService(
+    private val db: Database,
+    private val hasher: PasswordHasher = PasswordHasher(),
+    private val failureDelayMs: Long = 1_000,
+) : Klogging {
+    private val changes = Mutex()
+    private val accessEnded = ConcurrentHashMap<Int, CopyOnWriteArrayList<() -> Unit>>()
+
+    fun init() = transaction(db) { SchemaUtils.create(Users, UserSessions) }
+
+    suspend fun isEmpty(): Boolean = dbQuery(db) { Users.selectAll().empty() }
+
+    suspend fun list(): List<User> = dbQuery(db) { Users.selectAll().orderBy(Users.usernameKey).map(::toUser) }
+
+    suspend fun find(username: String): User? =
+        dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull()?.let(::toUser) }
+
+    /** The user these credentials belong to, or null after a delay that slows down guessing. */
+    suspend fun verify(username: String, password: String): User? {
+        val row = dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull() }
+        val matches = password.length <= MAX_PASSWORD_LENGTH &&
+            hasher.verify(password, row?.get(Users.passwordHash) ?: hasher.unknownUserHash)
+        if (row != null && matches) return toUser(row)
+        logger.warn("Failed login")
+        delay(failureDelayMs)
+        return null
+    }
+
+    /** False once the user was removed or their password changed after [user] was read. */
+    suspend fun isCurrent(user: User): Boolean = dbQuery(db) { isCurrentInTransaction(user) }
+
+    suspend fun add(username: String, password: String, role: Role): User {
+        checkPassword(password)
+        return insert(username, password, role)
+    }
+
+    /**
+     * Seeds the first admin from the config file, only when there are no users at all. The password
+     * is taken as is: a short one that worked before must keep working.
+     */
+    suspend fun ensureFirstAdmin(username: String, password: String): Boolean {
+        if (!isEmpty()) return false
+        insert(username, password, Role.ADMIN)
+        return true
+    }
+
+    suspend fun remove(actorId: Int, id: Int) {
+        if (actorId == id) throw UserException(UserError.cannot_remove_self)
+        val removed = changes.withLock {
+            dbQuery(db) {
+                val user = findById(id) ?: throw UserException(UserError.not_found)
+                val otherAdmins = Users.selectAll().where { Users.role eq Role.ADMIN }.count { it[Users.id] != id }
+                if (user.role == Role.ADMIN && otherAdmins == 0) throw UserException(UserError.last_admin)
+                UserSessions.deleteWhere { userId eq id }
+                Users.deleteWhere { Users.id eq id }
+                user
+            }
+        }
+        logger.info("User ${removed.username} removed by user id $actorId")
+        endAccess(id)
+    }
+
+    /** Ends all of the user's access, except the web session [keepSession] (a token hash). */
+    suspend fun setPassword(id: Int, password: String, keepSession: String? = null) {
+        checkPassword(password)
+        val hash = hasher.hash(password)
+        changes.withLock {
+            dbQuery(db) {
+                val user = findById(id) ?: throw UserException(UserError.not_found)
+                Users.update({ Users.id eq id }) {
+                    it[passwordHash] = hash
+                    it[credentialVersion] = user.credentialVersion + 1
+                }
+                UserSessions.selectAll().where { UserSessions.userId eq id }
+                    .map { it[UserSessions.tokenHash] }
+                    .filter { it != keepSession }
+                    .forEach { token -> UserSessions.deleteWhere { tokenHash eq token } }
+            }
+        }
+        logger.info("Password changed for user id $id")
+        endAccess(id)
+    }
+
+    suspend fun changeOwnPassword(id: Int, current: String, new: String, keepSession: String? = null) {
+        val user = dbQuery(db) { findById(id) } ?: throw UserException(UserError.not_found)
+        verify(user.username, current) ?: throw UserException(UserError.wrong_password)
+        setPassword(id, new, keepSession)
+    }
+
+    /**
+     * Runs [callback] when the user is removed or their password changes. Register before checking
+     * [isCurrent]: that order leaves no gap in which a change goes unnoticed. [callback] must not block.
+     */
+    fun onAccessEnded(userId: Int, callback: () -> Unit): AutoCloseable {
+        // A wrapper, so that registering the same function twice gives two independent registrations.
+        val entry: () -> Unit = { callback() }
+        accessEnded.compute(userId) { _, list -> (list ?: CopyOnWriteArrayList()).apply { add(entry) } }
+        return AutoCloseable {
+            accessEnded.computeIfPresent(userId) { _, list -> list.apply { remove(entry) }.takeIf { it.isNotEmpty() } }
+        }
+    }
+
+    private fun endAccess(userId: Int) = accessEnded[userId]?.forEach { it() } ?: Unit
+
+    private suspend fun insert(username: String, password: String, role: Role): User {
+        val name = Normalizer.normalize(username.trim(), Normalizer.Form.NFC)
+        if (name.isEmpty() || name.length > MAX_USERNAME_LENGTH || name.any { it.isISOControl() })
+            throw UserException(UserError.invalid_username)
+        val hash = hasher.hash(password)
+        val user = changes.withLock {
+            dbQuery(db) {
+                val key = keyOf(name)
+                if (!Users.selectAll().where { Users.usernameKey eq key }.empty())
+                    throw UserException(UserError.username_taken)
+                val id = Users.insert {
+                    it[Users.username] = name
+                    it[usernameKey] = key
+                    it[passwordHash] = hash
+                    it[Users.role] = role
+                    it[createdAt] = System.currentTimeMillis()
+                }[Users.id]
+                findById(id)!!
+            }
+        }
+        logger.info("User ${user.username} added as ${role.name}")
+        return user
+    }
+
+    private fun checkPassword(password: String) {
+        if (password.length < MIN_PASSWORD_LENGTH) throw UserException(UserError.password_too_short)
+        if (password.length > MAX_PASSWORD_LENGTH) throw UserException(UserError.password_too_long)
+    }
+}
+
+internal fun isCurrentInTransaction(user: User): Boolean =
+    !Users.selectAll().where { (Users.id eq user.id) and (Users.credentialVersion eq user.credentialVersion) }.empty()
+
+internal fun toUser(row: ResultRow) = User(
+    row[Users.id], row[Users.username], row[Users.role], row[Users.createdAt], row[Users.credentialVersion],
+)
+
+private fun findById(id: Int): User? = Users.selectAll().where { Users.id eq id }.singleOrNull()?.let(::toUser)
+
+private fun keyOf(username: String): String =
+    Normalizer.normalize(username.trim(), Normalizer.Form.NFC).lowercase(Locale.ROOT)

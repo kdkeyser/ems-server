@@ -15,7 +15,9 @@ import io.konektis.config.loadConfig
 import io.konektis.config.WebSocketConfig
 import io.konektis.ocpp.db.openDatabase
 import io.konektis.users.RESET_PASSWORD_COMMAND
+import io.konektis.users.SessionService
 import io.konektis.users.UserService
+import io.konektis.users.configureUserApi
 import io.konektis.users.prepareAccounts
 import io.konektis.users.resetPasswordCommand
 import io.konektis.history.HistoryRepository
@@ -156,6 +158,7 @@ class Main : Klogging {
                         component.ocppService,
                         component.historyRepository, config.clickhouse,
                         configService,
+                        users, SessionService(database),
                     )
                 }
                 server.start(wait = true)
@@ -170,9 +173,11 @@ fun Application.module(
     ocppService: io.konektis.ocpp.OcppService,
     historyRepository: HistoryRepository, clickhouse: ClickHouseConfig,
     configService: io.konektis.config.ConfigService,
+    users: UserService, sessions: SessionService,
 ) {
     install(ContentNegotiation) { json() }
-    configureSecurity(wsConfig)
+    configureSecurity(users, sessions)
+    configureUserApi(users, sessions)
     configureSockets(energyManager, wsConfig)
     configureStatusPage(statusFlow)
     configureOcppServer(ocppService)

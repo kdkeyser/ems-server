@@ -2,7 +2,7 @@ package io.konektis.config
 
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.auth.*
+import io.konektis.signedIn
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -56,7 +56,7 @@ fun Application.configureConfigApi(configService: ConfigService) {
     }
 
     routing {
-        authenticate("auth-basic") {
+        signedIn {
             get("/config-ui") {
                 val bytes = object {}::class.java.getResourceAsStream("/config.html")!!.readBytes()
                 call.respondBytes(bytes, ContentType.Text.Html)

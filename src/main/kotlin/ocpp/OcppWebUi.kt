@@ -5,7 +5,7 @@ import io.konektis.ChargerMode
 import io.konektis.ems.EnergyManager
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.auth.*
+import io.konektis.signedIn
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -31,7 +31,7 @@ fun Application.configureOcppWebUi(service: OcppService, energyManager: EnergyMa
             service.stateFlow.collect { send(Json.encodeToString(it)) }
         }
 
-        authenticate("auth-basic") {
+        signedIn {
             get("/ocpp-ui") {
                 val bytes = object {}::class.java.getResourceAsStream("/ocpp.html")!!.readBytes()
                 call.respondBytes(bytes, ContentType.Text.Html)

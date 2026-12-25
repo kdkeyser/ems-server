@@ -11,11 +11,11 @@ const evil = `<img src=x onerror="hacked()">');hacked();('`;
 let page: JSDOM;
 afterEach(() => page.window.close());
 
-function open() {
+function open({ admin = true } = {}) {
   const requests: { path: string; init?: RequestInit }[] = [];
   const answers: Record<string, unknown> = {
     '/chargepoints': [{ chargePointId: evil, vendor: evil, model: evil, accepted: false }],
-    '/idtags': [{ idTag: evil, status: evil }],
+    ...(admin && { '/idtags': [{ idTag: evil, status: evil }] }), // normal users get a 403
     '/transactions': [{ transactionId: 7, chargePointId: evil, idTag: evil, meterStart: 100, meterStop: 600 }],
   };
   const hacked = vi.fn();
@@ -25,10 +25,15 @@ function open() {
     beforeParse(window) {
       Object.assign(window, {
         hacked,
-        WebSocket: class { constructor() { setTimeout(() => (this as unknown as { onopen(): void }).onopen(), 0); } },
+        WebSocket: class { constructor() { setTimeout(() => {
+          const socket = this as unknown as { onopen(): void; onmessage(e: { data: string }): void };
+          socket.onopen();
+          socket.onmessage({ data: JSON.stringify({ chargePoints: [{ chargePointId: 'CP01', connectors: [] }] }) });
+        }, 0); } },
         fetch: async (path: string, init?: RequestInit) => {
           requests.push({ path, init });
-          return { ok: true, json: async () => answers[path.replace('/ocpp-ui/api', '')] };
+          const answer = answers[path.replace('/ocpp-ui/api', '')];
+          return { ok: answer !== undefined, status: answer === undefined ? 403 : 200, json: async () => answer };
         },
       });
     },
@@ -58,4 +63,25 @@ test('the buttons act on the exact id and run nothing else', async () => {
     `DELETE /ocpp-ui/api/idtags/${encodeURIComponent(evil)}`,
   ]);
   expect(hacked).not.toHaveBeenCalled();
+});
+
+const visibleButtons = (document: Document) =>
+  [...document.querySelectorAll('button')]
+    .filter((b) => { for (let e: Element | null = b; e; e = e.parentElement) if (page.window.getComputedStyle(e).display === 'none') return false; return true; })
+    .map((b) => b.textContent);
+
+test('a normal user sees the charging controls but no setup', async () => {
+  const { document, requests } = open({ admin: false });
+  await vi.waitFor(() => expect(requests.some((r) => r.path.endsWith('/idtags'))).toBe(true));
+  await vi.waitFor(() => expect(document.querySelector('#transactions')!.textContent).toContain('500'));
+  expect(visibleButtons(document)).toEqual(['Apply', 'Start', 'Stop', 'Set current']);
+  expect(page.window.getComputedStyle(document.getElementById('idTagSection')!).display).toBe('none');
+});
+
+test('an admin sees everything', async () => {
+  const { document } = open();
+  await vi.waitFor(() => expect(document.querySelector('#idTags button')).not.toBeNull());
+  await vi.waitFor(() => expect(document.querySelector('#allowList button')).not.toBeNull());
+  expect(visibleButtons(document)).toEqual(
+    ['Apply', 'Start', 'Stop', 'Reset', 'Set current', 'Clear profile', 'Accept', 'Add (Accepted)', 'Delete']);
 });

@@ -41,6 +41,10 @@ class ControlWsClient(
     private val _mode = MutableStateFlow<ManagerMode?>(null)
     val mode: StateFlow<ManagerMode?> = _mode.asStateFlow()
 
+    // Whether the signed-in user may switch between automatic and manual (admins only).
+    private val _canChangeMode = MutableStateFlow(true)
+    val canChangeMode: StateFlow<Boolean> = _canChangeMode.asStateFlow()
+
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()
 
@@ -86,8 +90,10 @@ class ControlWsClient(
                             for (frame in incoming) {
                                 if (frame is Frame.Text) {
                                     when (val msg = WS_JSON.decodeFromString<Message>(frame.readText())) {
-                                        is Message.Authenticated ->
+                                        is Message.Authenticated -> {
+                                            _canChangeMode.value = msg.canChangeMode
                                             _connectionState.value = ControlState.Authenticated
+                                        }
                                         is Message.Unauthorized -> {
                                             _connectionState.value = ControlState.Unauthenticated
                                             _mode.value = null

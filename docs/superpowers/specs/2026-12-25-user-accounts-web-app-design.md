@@ -63,7 +63,8 @@ Koen chose 1, on the basis that Node is only a build tool and all backend logic 
 
 | | Normal user | Admin |
 |---|---|---|
-| Phone app: everything it does today | yes | yes |
+| Phone app, except the mode switch | yes | yes |
+| Switch between automatic and manual (added after deployment, at Koen's request) | no | yes |
 | Status page, power history | yes | yes |
 | **Start / stop charging** | **yes** | yes |
 | Solar/fixed mode and charging current | yes | yes |

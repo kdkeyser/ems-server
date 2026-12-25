@@ -20,6 +20,7 @@
     <!-- EMS mode card -->
     <string name="ems_mode_label">EMS MODE</string>
     <string name="ems_mode_auth_hint">Authenticate in Settings to change mode</string>
+    <string name="ems_mode_admin_only">Only an admin can change this</string>
     <string name="ems_mode_waiting">Waiting for mode…</string>
     <string name="ems_mode_auto_subtitle">Automatic — EMS optimises power</string>
     <string name="ems_mode_manual_subtitle">Manual — devices left to their own control</string>

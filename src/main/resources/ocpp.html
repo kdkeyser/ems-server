@@ -22,6 +22,8 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
     td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid #374151; }
     .reconnecting { background: #7c2d12; color: #fed7aa; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; display: none; }
+    /* Setup controls. The server enforces this; hiding them just avoids buttons that do nothing. */
+    body:not(.can-setup) .admin-only { display: none; }
   </style>
 </head>
 <body>
@@ -34,6 +36,7 @@
   <h2>Allow-list</h2>
   <div id="allowList"></div>
 
+  <div id="idTagSection" class="admin-only">
   <h2>Authorized idTags</h2>
   <div class="card">
     <div class="row">
@@ -41,6 +44,7 @@
       <button onclick="addTag()">Add (Accepted)</button>
     </div>
     <div id="idTags" style="margin-top:8px"></div>
+  </div>
   </div>
 
   <h2>Recent sessions</h2>
@@ -101,7 +105,7 @@ function createCard(id) {
   stopBtn.dataset.cp = id;
   stopBtn.addEventListener('click', () => stopTx(id));
   const resetBtn = document.createElement('button');
-  resetBtn.className = 'secondary';
+  resetBtn.className = 'secondary admin-only';
   resetBtn.textContent = 'Reset';
   resetBtn.dataset.cp = id;
   resetBtn.addEventListener('click', () => resetCp(id));
@@ -122,7 +126,7 @@ function createCard(id) {
   setCurrentBtn.textContent = 'Set current';
   setCurrentBtn.addEventListener('click', () => setCurrent(id));
   const clearBtn = document.createElement('button');
-  clearBtn.className = 'secondary';
+  clearBtn.className = 'secondary admin-only';
   clearBtn.textContent = 'Clear profile';
   clearBtn.addEventListener('click', () => clearProfile(id));
   controlRow.append(controlLabel, setCurrentBtn, clearBtn);
@@ -240,13 +244,14 @@ async function refreshAllowList() {
   $('allowList').replaceChildren(...(list.length ? list.map(c =>
     element('div', 'card', element('div', 'row',
       element('span', '', c.chargePointId + ' ', element('span', 'muted', `${c.vendor ?? ''} ${c.model ?? ''}`)),
-      button(c.accepted ? 'Revoke' : 'Accept', '', () => setAccepted(c.chargePointId, !c.accepted)))),
+      button(c.accepted ? 'Revoke' : 'Accept', 'admin-only', () => setAccepted(c.chargePointId, !c.accepted)))),
   ) : [element('div', 'muted', 'None known yet.')]));
 }
 
 async function refreshTags() {
   const r = await api('/idtags');
-  if (!r.ok) return; // managing idTags needs an admin
+  if (r.ok || r.status === 403) document.body.classList.toggle('can-setup', r.ok); // 403: not an admin
+  if (!r.ok) return;
   const tags = await r.json();
   $('idTags').replaceChildren(...(tags.length ? tags.map(t =>
     element('div', 'row',

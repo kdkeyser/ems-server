@@ -42,7 +42,9 @@ sealed class Message {
     @Serializable @SerialName("PowerUsageUpdate")
     data class PowerUsageUpdate(val updates: List<Update>) : Message()
     @Serializable @SerialName("Authenticated")
-    data class Authenticated(val username: String) : Message()
+    // canChangeMode is left out of the JSON when true (the default), so admins get the same message
+    // as before and an older app, which may reject unknown fields, still works for them.
+    data class Authenticated(val username: String, val canChangeMode: Boolean = true) : Message()
     @Serializable @SerialName("Unauthorized")
     data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate")

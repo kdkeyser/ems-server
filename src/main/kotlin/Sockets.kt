@@ -10,13 +10,18 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
+import io.konektis.users.Permission
+import io.konektis.users.User
 import io.konektis.users.UserService
+import io.konektis.users.permissions
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.atomic.AtomicReference
 
 /** A successful login on one connection. [accessEnded] completes when the user is removed or their password changes. */
-private class SocketLogin(val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
+private class SocketLogin(val user: User, val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
     AutoCloseable by registration
+
+private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
 fun Application.configureSockets(energyManager: EnergyManager, users: UserService) {
     val emsStateFlow = energyManager.emsStateFlow
@@ -110,10 +115,10 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                         // while this login is in progress is caught by one or the other.
                                         val accessEnded = CompletableDeferred<Unit>()
                                         val registration = users.onAccessEnded(user.id) { accessEnded.complete(Unit) }
-                                        login.getAndSet(SocketLogin(accessEnded, registration))?.close()
+                                        login.getAndSet(SocketLogin(user, accessEnded, registration))?.close()
                                         if (!users.isCurrent(user)) accessEnded.complete(Unit)
                                         if (isAuthenticated()) {
-                                            send(Json.encodeToString(Message.Authenticated(message.username) as Message))
+                                            send(Json.encodeToString(Message.Authenticated(message.username, user.canChangeMode()) as Message))
                                             // Send the current mode immediately so the client reflects it on connect.
                                             send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
                                             send(Json.encodeToString(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value) as Message))
@@ -128,6 +133,10 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                 is ClientMessage.SetMode -> {
                                     if (!isAuthenticated()) {
                                         close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                                    } else if (login.get()?.user?.canChangeMode() != true) {
+                                        // The app disables its switch; an older one is put right by the real mode.
+                                        logger.warn("Mode change refused: only an admin may do that")
+                                        send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
                                     } else {
                                         // The modeJob collector echoes the resulting ModeUpdate; no explicit send here.
                                         energyManager.setMode(message.mode)

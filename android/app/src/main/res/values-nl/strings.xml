@@ -18,6 +18,7 @@
     <!-- EMS mode card -->
     <string name="ems_mode_label">EMS-MODUS</string>
     <string name="ems_mode_auth_hint">Meld je aan in Instellingen om de modus te wijzigen</string>
+    <string name="ems_mode_admin_only">Alleen een beheerder kan dit wijzigen</string>
     <string name="ems_mode_waiting">Wachten op modus…</string>
     <string name="ems_mode_auto_subtitle">Automatisch — EMS optimaliseert het vermogen</string>
     <string name="ems_mode_manual_subtitle">Handmatig — apparaten regelen zichzelf</string>

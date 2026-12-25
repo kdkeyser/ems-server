@@ -1,5 +1,5 @@
 export type Role = 'admin' | 'user';
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETUP';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETUP' | 'CHANGE_MODE';
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
 export type User = { id: number; username: string; role: Role; createdAt: number };
 

@@ -40,7 +40,7 @@ export function fakeServer(signedInAs?: string) {
     const me = server.accounts.find((a) => a.username === server.session);
     if (!me) return error(401, 'not_signed_in');
     if (call === 'POST /api/login' || call === 'GET /api/me')
-      return reply(200, { id: me.id, username: me.username, role: me.role, permissions: me.role === 'admin' ? ['MANAGE_USERS', 'MANAGE_SETUP'] : [] });
+      return reply(200, { id: me.id, username: me.username, role: me.role, permissions: me.role === 'admin' ? ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE'] : [] });
     if (call === 'POST /api/logout') { server.session = undefined; return reply(204); }
     if (call === 'PUT /api/me/password') {
       if (body.current !== me.password) return error(422, 'wrong_password');

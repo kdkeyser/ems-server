@@ -32,6 +32,7 @@ fun EmsNavHost(app: EmsApplication) {
             statusFlow    = app.component.statusWsClient.statusFlow,
             controlState  = app.component.controlWsClient.connectionState,
             mode          = app.component.controlWsClient.mode,
+            canChangeMode = app.component.controlWsClient.canChangeMode,
             chargerControl = app.component.controlWsClient.chargerControl,
             carSoc        = app.component.controlWsClient.carSoc,
             sendCommand   = { app.component.controlWsClient.send(it) }

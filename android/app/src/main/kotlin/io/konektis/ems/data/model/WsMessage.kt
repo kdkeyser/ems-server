@@ -29,7 +29,7 @@ data class Update(val device: Devices, val power: Int)
 @Serializable
 sealed class Message {
     @Serializable @SerialName("PowerUsageUpdate") data class PowerUsageUpdate(val updates: List<Update>) : Message()
-    @Serializable @SerialName("Authenticated") data class Authenticated(val username: String) : Message()
+    @Serializable @SerialName("Authenticated") data class Authenticated(val username: String, val canChangeMode: Boolean = true) : Message()
     @Serializable @SerialName("Unauthorized") data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate") data class ModeUpdate(val mode: ManagerMode) : Message()
     @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl) : Message()

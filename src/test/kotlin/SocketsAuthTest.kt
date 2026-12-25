@@ -58,7 +58,7 @@ class SocketsAuthTest {
 
     @Test fun `any user gets Authenticated followed by the current state`() = phone {
         login("family", "family-pw")
-        assertEquals("""{"type":"Authenticated","username":"family"}""", next())
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false}""", next())
         assertContains(next(), """"type":"ModeUpdate"""")
         assertContains(next(), """"type":"ChargerControlUpdate"""")
         assertContains(next(), """"type":"CarStateUpdate"""")
@@ -71,6 +71,25 @@ class SocketsAuthTest {
             sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":$charging}}""")
             energyManager.awaitCharging(charging)
         }
+    }
+
+    @Test fun `an admin may change the mode and sees the message older apps know`() = phone {
+        login("admin", "secret")
+        assertEquals("""{"type":"Authenticated","username":"admin"}""", next())
+        awaitType("CarStateUpdate")
+        sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
+        assertContains(awaitType("ModeUpdate"), "MANUAL")
+        assertEquals(ManagerMode.MANUAL, energyManager.modeFlow.value)
+    }
+
+    @Test fun `a normal user cannot change the mode, is told the real one and stays connected`() = phone {
+        login("family", "family-pw")
+        awaitType("CarStateUpdate")
+        sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
+        assertContains(awaitType("ModeUpdate"), "AUTO")
+        assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
+        sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":false}}""")
+        energyManager.awaitCharging(false)
     }
 
     @Test fun `commands before login are refused`() = phone {

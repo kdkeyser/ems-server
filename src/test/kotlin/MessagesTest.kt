@@ -23,6 +23,12 @@ class MessagesTest {
     }
 
     @Test
+    fun `CarStateUpdate carries the time of measurement in milliseconds`() {
+        val text = Json.encodeToString(Message.CarStateUpdate(73, updatedAt = 1_766_653_200_000) as Message)
+        assertEquals("""{"type":"CarStateUpdate","soc":73,"updatedAt":1766653200000}""", text)
+    }
+
+    @Test
     fun `CarStateUpdate allows a null soc`() {
         val text = Json.encodeToString(Message.CarStateUpdate(null) as Message)
         assertEquals(Message.CarStateUpdate(null), deserializeMessage(text))

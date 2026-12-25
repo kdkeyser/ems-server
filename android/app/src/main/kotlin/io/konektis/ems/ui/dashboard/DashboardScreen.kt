@@ -67,7 +67,7 @@ fun DashboardScreen(
     val mode by vm.mode.collectAsState()
     val canChangeMode by vm.canChangeMode.collectAsState()
     val chargerControl by vm.chargerControl.collectAsState()
-    val carSoc by vm.carSoc.collectAsState()
+    val carBattery by vm.carBattery.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
 
     val statusBanner: Pair<Color, String>? = when (connectionState) {
@@ -128,7 +128,7 @@ fun DashboardScreen(
                     controlState = controlState,
                     chargerControl = chargerControl,
                     mode = mode,
-                    carSoc = carSoc,
+                    carBattery = carBattery,
                     onSetCharging = vm::setCharging
                 )
                 2 -> HeatPumpScreen(state = status)

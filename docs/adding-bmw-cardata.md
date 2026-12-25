@@ -1,6 +1,6 @@
 # Showing the car's charge level (BMW CarData)
 
-The app's main screen can show the BMW i5's battery percentage, streamed live from **BMW CarData** over
+The app's Charger tab can show the BMW i5's battery percentage, streamed live from **BMW CarData** over
 MQTT. This is **read-only** — the EMS only displays the value, it never controls the car. The OCPP
 charger cannot provide this (AC charging has no channel for State-of-Charge), so it comes from the car's
 own cloud instead.
@@ -65,7 +65,9 @@ minutes; until you approve one, a new code keeps appearing, so use the latest.
 
 ## Verifying
 
-Once approved and connected, the app's main screen shows the car battery percentage. On the server side
+Once approved and connected, the app's **Charger** tab shows the car battery percentage, with its age
+once it is more than 5 minutes old. The car only sends a level when it drives, charges or wakes up; the
+server remembers the last one across restarts. On the server side
 the value flows as a `CarStateUpdate` WebSocket message (pushed when it changes and once on connect).
 
 If the percentage never appears, check the logs: confirm the device approval succeeded, the MQTT

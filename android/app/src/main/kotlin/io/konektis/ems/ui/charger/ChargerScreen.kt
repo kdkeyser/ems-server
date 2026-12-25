@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ManagerMode
@@ -51,7 +52,7 @@ fun ChargerScreen(
     controlState: ControlState,
     chargerControl: ChargerControl?,
     mode: ManagerMode?,
-    carSoc: Int? = null,
+    carBattery: CarBattery? = null,
     onSetCharging: (ChargerControl) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,7 +73,7 @@ fun ChargerScreen(
             uiState = uiState,
             chargerW = chargerW,
             sessionActive = chargerControl?.charging ?: false,
-            carSoc = carSoc,
+            carBattery = carBattery,
         )
 
         if (uiState != ChargerUiState.NO_CAR) {

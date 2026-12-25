@@ -1,5 +1,6 @@
 package io.konektis.ems
 
+import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
 import io.konektis.config.Config
 import io.konektis.devices.World
@@ -37,7 +38,7 @@ class EnergyManagerCarChargeTest {
     @Test
     fun buildEMSStateIncludesCarChargeFromService() = runTest {
         val svc = mockk<CarDataService>()
-        every { svc.socFlow } returns MutableStateFlow<Int?>(58)
+        every { svc.batteryFlow } returns MutableStateFlow<CarBattery?>(CarBattery(58, java.time.Instant.EPOCH))
         assertEquals(58, manager(svc).buildEMSState().carCharge)
     }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.ui.components.EmsIcons
@@ -139,7 +140,7 @@ private fun Bolt(mode: BoltMode) {
 
 /** Charger-tab hero: the scene, the big value, and the status line with a colored dot. */
 @Composable
-fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, sessionActive: Boolean, carSoc: Int? = null, modifier: Modifier = Modifier) {
+fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, sessionActive: Boolean, carBattery: CarBattery? = null, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val isCharging = uiState == ChargerUiState.CHARGING
     val online = uiState != ChargerUiState.NO_CAR &&
@@ -171,9 +172,9 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, sessionActive: Boolean,
                 Text("●", fontSize = 10.sp, color = if (online) ems.online else ems.consumption)
                 Text(statusText, style = MaterialTheme.typography.bodySmall, color = ems.idle)
             }
-            if (carSoc != null && uiState != ChargerUiState.NO_CAR && uiState != ChargerUiState.CONTROLS_FALLBACK) {
+            if (carBattery != null) {
                 Text(
-                    stringResource(R.string.charger_car_soc, carSoc),
+                    carBatteryText(carBattery),
                     style = MaterialTheme.typography.bodySmall,
                     color = ems.idle,
                 )

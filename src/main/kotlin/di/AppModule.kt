@@ -1,12 +1,14 @@
 package io.konektis.di
 
 import io.konektis.DataCollector
+import io.konektis.cardata.CarBatteryStore
 import io.konektis.cardata.CarDataAuth
 import io.konektis.cardata.CarDataConfig
 import io.konektis.cardata.CarDataEndpoints
 import io.konektis.cardata.CarDataMqttClient
 import io.konektis.cardata.CarDataService
 import io.konektis.cardata.CarDataTokenStore
+import io.konektis.cardata.SqlCarBatteryStore
 import io.konektis.cardata.SqlCarDataTokenStore
 import io.konektis.config.Config
 import io.konektis.config.ConfigService
@@ -97,8 +99,13 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
+    fun provideCarBatteryStore(database: Database): CarBatteryStore =
+        SqlCarBatteryStore(database).also { it.init() }
+
+    @ApplicationScope
+    @Provides
     fun provideCarDataService(
-        config: Config, tokenStore: CarDataTokenStore, httpClient: HttpClient,
+        config: Config, tokenStore: CarDataTokenStore, batteryStore: CarBatteryStore, httpClient: HttpClient,
     ): CarDataService {
         val car = config.devices.car.firstOrNull()
         val cfg = if (car != null) CarDataConfig(
@@ -111,7 +118,7 @@ interface AppModule {
         ).validated() else CarDataConfig()
         val auth = CarDataAuth(cfg, tokenStore, httpClient)
         val mqtt = CarDataMqttClient(cfg, auth)
-        return CarDataService(cfg, tokenStore, auth, mqtt)
+        return CarDataService(cfg, batteryStore, auth, mqtt)
     }
 
     @ApplicationScope

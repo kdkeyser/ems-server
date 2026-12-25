@@ -40,6 +40,10 @@ out/
 
 ### Android / local ###
 local.properties
+# Release signing key and its password: secret, never commit
+android/keystore.properties
+*.p12
+*.jks
 *.swp
 
 ### Runtime data ###

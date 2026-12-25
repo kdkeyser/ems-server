@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+// Release signing key, from android/keystore.properties (not in git; see keystore.properties.example).
+// Without that file the release APK stays unsigned.
+val signingFile = rootProject.file("keystore.properties")
+val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
 
 android {
     namespace = "io.konektis.ems"
@@ -16,6 +23,16 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "1.2"
+    }
+
+    if (signingFile.exists()) {
+        signingConfigs.create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("storePassword")
+        }
+        buildTypes.getByName("release") { signingConfig = signingConfigs.getByName("release") }
     }
 
     compileOptions {

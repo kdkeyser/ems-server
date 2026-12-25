@@ -34,6 +34,7 @@ import io.ktor.server.routing.RoutingResolveContext
 
 private const val BASIC = "auth-basic"
 private const val SESSION = "auth-session"
+private const val SESSION_IF_ANY = "auth-session-if-any"
 private const val SESSION_COOKIE = "ems_session"
 
 /** Who is making a request; [sessionHash] identifies their web session, null with Basic auth. */
@@ -46,7 +47,8 @@ fun ApplicationCall.may(permission: Permission): Boolean = permission in emsPrin
 fun Application.configureSecurity(users: UserService, sessions: SessionService) {
     refuseChangesFromOtherSites()
     authentication {
-        register(SessionAuthenticationProvider(sessions))
+        register(SessionAuthenticationProvider(SESSION, sessions, required = true))
+        register(SessionAuthenticationProvider(SESSION_IF_ANY, sessions, required = false))
         basic(BASIC) {
             realm = "EMS"
             validate { users.verify(it.name, it.password)?.let { user -> EmsPrincipal(user, sessionHash = null) } }
@@ -54,8 +56,10 @@ fun Application.configureSecurity(users: UserService, sessions: SessionService) 
     }
 }
 
-private class SessionAuthenticationProvider(private val sessions: SessionService) :
-    AuthenticationProvider(object : Config(SESSION) {}) {
+/** Unless [required], a missing session is left to the next provider instead of being answered with 401. */
+private class SessionAuthenticationProvider(
+    name: String, private val sessions: SessionService, private val required: Boolean,
+) : AuthenticationProvider(object : Config(name) {}) {
 
     override suspend fun onAuthenticate(context: AuthenticationContext) {
         val call = context.call
@@ -64,7 +68,7 @@ private class SessionAuthenticationProvider(private val sessions: SessionService
         if (session != null) {
             if (session.renewed) call.appendSessionCookie(token)
             context.principal(EmsPrincipal(session.user, session.tokenHash))
-        } else {
+        } else if (required) {
             context.challenge(SESSION, AuthenticationFailedCause.NoCredentials) { challenge, challenged ->
                 challenged.respondError(HttpStatusCode.Unauthorized, "not_signed_in")
                 challenge.complete()
@@ -73,8 +77,12 @@ private class SessionAuthenticationProvider(private val sessions: SessionService
     }
 }
 
-/** Pages and APIs that predate the web app: a web session, or Basic auth for scripts and direct visits. */
-fun Route.signedIn(build: Route.() -> Unit): Route = authenticate(BASIC, SESSION, build = build)
+/**
+ * Pages and APIs that predate the web app: a web session, or Basic auth for scripts and direct visits.
+ * The session goes first: browsers keep sending a login once typed into their popup, and on a shared
+ * browser that may be someone else's.
+ */
+fun Route.signedIn(build: Route.() -> Unit): Route = authenticate(SESSION_IF_ANY, BASIC, build = build)
 
 /** The web app's own API. Never answers with a Basic challenge, which would open the browser's popup. */
 fun Route.signedInOnWeb(build: Route.() -> Unit): Route = authenticate(SESSION, build = build)

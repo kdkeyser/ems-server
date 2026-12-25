@@ -1,5 +1,6 @@
 package io.konektis.users
 
+import io.konektis.emsPrincipal
 import io.konektis.signedIn
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.HttpCookies
@@ -27,7 +28,10 @@ class UserApiTest {
             install(ContentNegotiation) { json() }
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
-            routing { signedIn { get("/old-page") { call.respondText("ok") } } }
+            routing { signedIn {
+                get("/old-page") { call.respondText("ok") }
+                get("/who") { call.respondText(call.emsPrincipal().user.username) }
+            } }
         }
         test()
     }
@@ -193,6 +197,13 @@ class UserApiTest {
         val anonymous = client.get("/old-page")
         assertEquals(HttpStatusCode.Unauthorized, anonymous.status)
         assertContains(anonymous.headers[HttpHeaders.WWWAuthenticate] ?: "", "Basic")
+    }
+
+    @Test fun `a web session wins over a login the browser remembered from the popup`() = api {
+        val shared = signedInAs("family", "family-pw")
+        assertEquals("family", shared.get("/who") { basicAuth("admin", "secret") }.bodyAsText())
+        // Without a session that is still valid, Basic works as before.
+        assertEquals("admin", client.get("/who") { basicAuth("admin", "secret"); cookie("ems_session", "expired") }.bodyAsText())
     }
 
     @Test fun `passwords with spaces, accents and colons work everywhere`() = api {

@@ -70,6 +70,7 @@ val webTest by tasks.registering(Exec::class) {
     description = "Runs the web app's tests."
     fromWebSources()
     commandLine("npm", "test")
+    inputs.file("src/main/resources/ocpp.html") // covered by oldChargerPage.test.ts
     outputs.upToDateWhen { true }
 }
 

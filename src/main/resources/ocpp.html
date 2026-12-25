@@ -221,42 +221,51 @@ function render(state) {
   }
 }
 
+// Chargers connect without a login, so ids and names they report are untrusted: only ever insert
+// them as text (never innerHTML), and attach handlers in code (never inline onclick).
+function element(tag, className, ...children) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.append(...children);
+  return el;
+}
+function button(label, className, onClick) {
+  const el = element('button', className, label);
+  el.addEventListener('click', onClick);
+  return el;
+}
+
 async function refreshAllowList() {
   const list = await getJson('/chargepoints');
-  const el = $('allowList');
-  el.innerHTML = list.length ? '' : '<div class="muted">None known yet.</div>';
-  list.forEach(c => {
-    const div = document.createElement('div');
-    div.className = 'card';
-    div.innerHTML = `<div class="row"><span>${c.chargePointId} <span class="muted">${c.vendor ?? ''} ${c.model ?? ''}</span></span>
-      <button onclick="setAccepted('${c.chargePointId}', ${!c.accepted})">${c.accepted ? 'Revoke' : 'Accept'}</button></div>`;
-    el.appendChild(div);
-  });
+  $('allowList').replaceChildren(...(list.length ? list.map(c =>
+    element('div', 'card', element('div', 'row',
+      element('span', '', c.chargePointId + ' ', element('span', 'muted', `${c.vendor ?? ''} ${c.model ?? ''}`)),
+      button(c.accepted ? 'Revoke' : 'Accept', '', () => setAccepted(c.chargePointId, !c.accepted)))),
+  ) : [element('div', 'muted', 'None known yet.')]));
 }
 
 async function refreshTags() {
-  const tags = await getJson('/idtags');
-  const el = $('idTags');
-  el.innerHTML = tags.length ? '' : '<div class="muted">No idTags.</div>';
-  tags.forEach(t => {
-    const div = document.createElement('div');
-    div.className = 'row';
-    div.innerHTML = `<span>${t.idTag} <span class="muted">(${t.status})</span></span>
-      <button class="secondary" onclick="delTag('${t.idTag}')">Delete</button>`;
-    el.appendChild(div);
-  });
+  const r = await api('/idtags');
+  if (!r.ok) return; // managing idTags needs an admin
+  const tags = await r.json();
+  $('idTags').replaceChildren(...(tags.length ? tags.map(t =>
+    element('div', 'row',
+      element('span', '', t.idTag + ' ', element('span', 'muted', `(${t.status})`)),
+      button('Delete', 'secondary', () => delTag(t.idTag))),
+  ) : [element('div', 'muted', 'No idTags.')]));
 }
 
 async function refreshTransactions() {
   const txs = await getJson('/transactions');
-  const body = $('transactions').querySelector('tbody');
-  body.innerHTML = '<tr><th>tx</th><th>cp</th><th>idTag</th><th>Wh</th></tr>' +
-    txs.map(t => `<tr><td>${t.transactionId}</td><td>${t.chargePointId}</td><td>${t.idTag ?? ''}</td>
-      <td>${t.meterStop != null ? (t.meterStop - t.meterStart) : '—'}</td></tr>`).join('');
+  const row = (tag, cells) => element('tr', '', ...cells.map(c => element(tag, '', String(c))));
+  $('transactions').querySelector('tbody').replaceChildren(
+    row('th', ['tx', 'cp', 'idTag', 'Wh']),
+    ...txs.map(t => row('td', [t.transactionId, t.chargePointId, t.idTag ?? '',
+      t.meterStop != null ? t.meterStop - t.meterStart : '—'])));
 }
 
 async function setAccepted(id, accepted) {
-  await api('/chargepoints/' + id + '/accepted', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accepted}) });
+  await api('/chargepoints/' + encodeURIComponent(id) + '/accepted', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({accepted}) });
   refreshAllowList();
 }
 async function addTag() {

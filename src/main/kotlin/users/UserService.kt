@@ -59,6 +59,9 @@ class UserService(
 
     suspend fun list(): List<User> = dbQuery(db) { Users.selectAll().orderBy(Users.usernameKey).map(::toUser) }
 
+    suspend fun find(username: String): User? =
+        dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull()?.let(::toUser) }
+
     /** The user these credentials belong to, or null after a delay that slows down guessing. */
     suspend fun verify(username: String, password: String): User? {
         val row = dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull() }

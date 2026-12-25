@@ -11,11 +11,13 @@ import io.konektis.config.ConfigSource
 import io.konektis.config.ConfigStore
 import io.konektis.config.configureConfigApi
 import io.konektis.config.externalConfigFile
-import io.konektis.config.fatalConfigErrors
 import io.konektis.config.loadConfig
-import io.konektis.config.startupWarnings
 import io.konektis.config.WebSocketConfig
 import io.konektis.ocpp.db.openDatabase
+import io.konektis.users.RESET_PASSWORD_COMMAND
+import io.konektis.users.UserService
+import io.konektis.users.prepareAccounts
+import io.konektis.users.resetPasswordCommand
 import io.konektis.history.HistoryRepository
 import io.konektis.history.configureHistoryAuthenticated
 import io.konektis.di.AppComponent
@@ -56,10 +58,24 @@ class Main : Klogging {
         }
 
         val fileConfig = loadConfig("/config.yaml")
+        val database = openDatabase(fileConfig.database.path)
+        val users = UserService(database).also { it.init() }
+
+        // Runs before anything that talks to a device: `docker exec` uses it next to the live server.
+        if (args.firstOrNull() == RESET_PASSWORD_COMMAND) {
+            val console = System.console()
+            exitProcess(
+                resetPasswordCommand(
+                    args.drop(1), users,
+                    { prompt -> console?.readPassword("%s", prompt)?.concatToString() }, ::println,
+                )
+            )
+        }
+
         // Resolve the effective config: in `file` mode this is the yaml as-is; in `database` mode it
         // comes from SQLite (seeded from the yaml on first use), with bootstrap fields kept from the
         // file. The DB path itself is bootstrap, so it always comes from the file.
-        val configStore = ConfigStore(openDatabase(fileConfig.database.path)).also { it.init() }
+        val configStore = ConfigStore(database).also { it.init() }
         val configService = ConfigService(fileConfig, configStore)
         val config = configService.resolve()
 
@@ -75,17 +91,11 @@ class Main : Klogging {
         if (config.devices.heatPump.isNotEmpty())
             logger.info("Heat pumps: ${config.devices.heatPump.joinToString { "${it.name} @ ${it.host}" }}")
         logger.info("Refresh interval: 5s, threads: ${config.refreshThreads}")
-        config.startupWarnings().forEach { logger.warn(it) }
 
-        // Refuse to run a deployed server on unsafe credentials. Gated on a mounted config file:
-        // local runs and tests fall back to the bundled resource, which ships the dev credential on
-        // purpose. See Config.fatalConfigErrors().
-        if (externalConfigFile() != null) {
-            val fatal = config.fatalConfigErrors()
-            if (fatal.isNotEmpty()) {
-                fatal.forEach { logger.error("FATAL: $it") }
-                exitProcess(1)
-            }
+        val fatal = prepareAccounts(users, config.websocket, deployed = externalConfigFile() != null)
+        if (fatal.isNotEmpty()) {
+            fatal.forEach { logger.error("FATAL: $it") }
+            exitProcess(1)
         }
 
         // Create the DI component

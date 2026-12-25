@@ -140,31 +140,32 @@ fun Config.withBootstrapFrom(file: Config): Config = copy(
 /** The credential that ships in the repo's dev `config.yaml`. Never acceptable on a real server. */
 private const val DEV_WS_PASSWORD = "password"
 
-fun Config.startupWarnings(): List<String> = buildList {
-    if (websocket.password == DEV_WS_PASSWORD)
-        add("Default WebSocket password in use — set websocket.password in config.yaml")
+fun WebSocketConfig.loginWarnings(): List<String> = buildList {
+    if (password == DEV_WS_PASSWORD)
+        add("Default password in use for '$username' — change it in the web app, or set websocket.password in config.yaml before the first start")
 }
 
 /**
- * Misconfigurations severe enough to abort the boot rather than warn.
+ * Problems with the config file's login severe enough to abort the boot rather than warn.
  *
- * `/ws` authenticates by comparing against [WebSocketConfig] verbatim (see Sockets.kt), and that
- * socket sets EMS mode and steers the battery and charger. [Config.websocket] also *defaults* to
- * `user`/`password`, so a `websocket:` block that is missing, misindented, or left at the template
- * values does not fail loudly — it silently opens control to anyone who guesses the dev credential.
- * A warning is too easy to miss in the logs, so refuse to start instead.
+ * The login seeds the first admin account (see users/AccountSetup.kt), and an admin can steer the
+ * battery and charger. [Config.websocket] also *defaults* to `user`/`password`, so a `websocket:`
+ * block that is missing, misindented, or left at the template values does not fail loudly — it would
+ * create an admin anyone can guess. A warning is too easy to miss in the logs, so refuse to start.
  *
- * Only applied to a mounted production config: the bundled classpath resource legitimately ships the
- * dev credential for local runs and tests, so callers gate this on [externalConfigFile] being
- * non-null. See Application.kt.
+ * Only applied while there are no accounts yet, and only to a mounted production config: the bundled
+ * classpath resource ships the dev credential for local runs and tests, so callers gate this on
+ * [externalConfigFile] being non-null.
  */
-fun Config.fatalConfigErrors(): List<String> = buildList {
-    if (websocket.password == DEV_WS_PASSWORD)
+fun WebSocketConfig.fatalLoginErrors(): List<String> = buildList {
+    if (username.isBlank())
+        add("websocket.username is blank — it names the first admin account.")
+    if (password == DEV_WS_PASSWORD)
         add(
             "websocket.password is still the dev default — set a strong value in config.yaml. " +
-                "This socket controls the battery and charger."
+                "It becomes the first admin's password."
         )
-    else if (websocket.password.isBlank())
+    else if (password.isBlank())
         add("websocket.password is blank — set a strong value in config.yaml.")
 }
 

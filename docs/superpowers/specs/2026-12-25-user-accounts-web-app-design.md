@@ -87,9 +87,9 @@ The server enforces every "no" above with `403`. Hiding links in the web app is 
 
 New package `io.konektis.users`, with two tables in the existing database:
 
-- **`users`**: id, username, password hash, role, created-at. Usernames are trimmed, 1–64 characters
+- **`ems_users`** (older databases still hold an unrelated `users` table): id, username, password hash, role, created-at. Usernames are trimmed, 1–64 characters
   and unique ignoring case **(call)**. IDs are never reused, so an old session can't match a new user.
-- **`user_sessions`**: SHA-256 of the session token, user id, created-at, last-used-at.
+- **`ems_user_sessions`**: SHA-256 of the session token, user id, created-at, last-used-at.
 
 **Passwords (call):** PBKDF2-HMAC-SHA256 from the JDK (no new dependency), 600,000 iterations and a
 random salt per user. The algorithm and iteration count are stored with the hash so they can be
@@ -101,7 +101,7 @@ after the hashing slot is released. An unknown username does the same amount of 
 
 ### First admin
 
-When the `users` table is empty at boot, the server creates one admin from `websocket.username` and
+When the `ems_users` table is empty at boot, the server creates one admin from `websocket.username` and
 `websocket.password` in `config.yaml`. From then on the database is authoritative and those two
 settings are ignored; changing them has no effect. The log says so.
 

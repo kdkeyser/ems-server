@@ -70,7 +70,7 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
 
 ## Key Quirks
 
-- **Accounts live in SQLite; `config.yaml` only seeds the first admin**: when the `users` table is
+- **Accounts live in SQLite; `config.yaml` only seeds the first admin**: when the `ems_users` table is
   empty, `prepareAccounts()` creates an admin from `websocket.username`/`password`. After that the
   block is ignored, and editing it changes nothing. Lost every admin password? `docker exec -it
   ems-server java -jar /app/ems-server.jar reset-password <username>`, then restart.

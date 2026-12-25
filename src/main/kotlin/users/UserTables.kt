@@ -2,7 +2,8 @@ package io.konektis.users
 
 import org.jetbrains.exposed.sql.Table
 
-object Users : Table("users") {
+/** Not "users": older databases still hold an unrelated table of that name from the Ktor template. */
+object Users : Table("ems_users") {
     /** AUTOINCREMENT: SQLite never hands out a removed user's id again. */
     val id = integer("id").autoIncrement()
     val username = varchar("username", 64)
@@ -16,7 +17,7 @@ object Users : Table("users") {
     override val primaryKey = PrimaryKey(id)
 }
 
-object UserSessions : Table("user_sessions") {
+object UserSessions : Table("ems_user_sessions") {
     val tokenHash = varchar("token_hash", 64)
     val userId = integer("user_id").index()
     val createdAt = long("created_at")

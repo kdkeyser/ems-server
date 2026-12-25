@@ -23,6 +23,20 @@ class AccountSetupTest {
         assertEquals(Role.ADMIN, users.verify("koen", "s3cret")?.role)
     }
 
+    // Releases before June 2026 created this table from the Ktor project template; it is still in live databases.
+    @Test fun `upgrades a database that still has the template's users table`() = runBlocking {
+        val old = freshTestDb()
+        transaction(old) {
+            exec("CREATE TABLE Users (id INTEGER PRIMARY KEY AUTOINCREMENT, name VARCHAR(50) NOT NULL, age INT NOT NULL, password VARCHAR(255) NOT NULL)")
+            exec("INSERT INTO Users (name, age, password) VALUES ('template', 1, 'x')")
+        }
+        val upgraded = testUserService(old)
+        assertEquals(emptyList(), prepareAccounts(upgraded, WebSocketConfig("koen", "s3cret"), deployed = true))
+        assertEquals(listOf("koen"), upgraded.list().map { it.username })
+        assertNotNull(upgraded.verify("koen", "s3cret"))
+        assertEquals("template", transaction(old) { exec("SELECT name FROM Users") { it.next(); it.getString(1) } })
+    }
+
     @Test fun `later starts ignore the config login`() = runBlocking {
         prepareAccounts(users, WebSocketConfig("koen", "s3cret"), deployed = true)
         assertEquals(emptyList(), prepareAccounts(users, WebSocketConfig("koen", "changed-in-yaml"), deployed = true))

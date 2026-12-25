@@ -23,7 +23,10 @@ set -euo pipefail
 # --- target ---
 NAS_HOST="nasmanager@nas-terramark.local"
 SSH_PORT=9222
-REMOTE_DIR="/home/nasmanager/ems"
+# Not under /home: TOS mounts it with its own ACLs (tmacl), which deny the containers' non-root
+# users read access to bind-mounted files even at mode 644. Keep the basename "ems": compose derives
+# the project name from it, and with that the volume names (ems_ems-data, ...).
+REMOTE_DIR="/Volume1/ems"
 BUNDLE="ems-deploy.zip"
 
 # Resolve paths relative to the repo root regardless of where this is invoked from.
@@ -69,6 +72,17 @@ for tool in docker unzip; do
     command -v "$tool" >/dev/null 2>&1 || { echo "error: $tool not found on the NAS. PATH=$PATH" >&2; exit 127; }
 done
 
+# Older TOS ships docker-compose (v1), newer Docker has the "docker compose" plugin (v2). Pick one
+# up front, so a missing tool fails here rather than halfway through the restart.
+if docker compose version >/dev/null 2>&1; then
+    compose() { docker compose "$@"; }
+elif command -v docker-compose >/dev/null 2>&1; then
+    compose() { docker-compose "$@"; }
+else
+    echo "error: neither 'docker compose' nor docker-compose found on the NAS" >&2
+    exit 127
+fi
+
 cd "$REMOTE_DIR"
 
 # Refresh docker-compose.yml + the mounted deploy/ config from the bundle, in place. -o overwrites
@@ -88,17 +102,16 @@ fi
 # refreshes cloudflared). clickhouse + grafana are pulled by `up` below, not in this archive.
 docker load -i ems-images.tar.gz
 
-# The NAS runs an old Docker, so it's docker-compose (v1), NOT "docker compose".
 # 'down' stops all four services; the named volumes (ems-data SQLite, clickhouse-data,
 # grafana-data) survive because we don't pass -v. 'up -d' recreates everything on the
 # just-loaded image and pulls clickhouse + grafana if absent. Secrets come from .env.
-docker-compose down
-docker-compose up -d
+compose down
+compose up -d
 
-docker-compose ps
+compose ps
 echo "--- ems-server (last 20 log lines) ---"
-docker-compose logs --tail=20 ems-server
+compose logs --tail=20 ems-server
 REMOTE
 
 echo "==> Done. Follow logs with:"
-echo "    ssh -p $SSH_PORT $NAS_HOST 'cd $REMOTE_DIR && docker-compose logs -f ems-server'"
+echo "    ssh -p $SSH_PORT $NAS_HOST 'docker logs -f ems-server'"

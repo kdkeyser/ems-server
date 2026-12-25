@@ -93,7 +93,7 @@ fi
 # Single cleanup hook for every temp dir we create below (bash keeps only one EXIT trap).
 STAGE=""
 PKGCTX=""
-cleanup() { [[ -n "$STAGE" ]] && rm -rf "$STAGE"; [[ -n "$PKGCTX" ]] && rm -rf "$PKGCTX"; }
+cleanup() { [[ -n "$STAGE" ]] && rm -rf "$STAGE"; [[ -n "$PKGCTX" ]] && rm -rf "$PKGCTX"; return 0; }
 trap cleanup EXIT
 
 if [[ "$IN_CONTAINER" == "true" ]]; then

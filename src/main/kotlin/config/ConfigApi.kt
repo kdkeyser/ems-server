@@ -3,12 +3,18 @@ package io.konektis.config
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.konektis.signedIn
+import io.konektis.users.Permission
+import io.konektis.withPermission
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /** Full effective config plus where it came from and its revision, so a client knows what is in effect. */
 @Serializable
@@ -22,7 +28,7 @@ data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIn
 private data class ErrorBody(val message: String)
 
 /**
- * REST config API + a small editor page, behind the existing Basic-auth realm.
+ * REST config API + a small editor page, for admins.
  *
  * Designed as a standalone API (automation-friendly), not just for the page: the whole document is
  * editable via `PUT /api/config`, with convenience sub-resources for grid, individual devices and
@@ -38,7 +44,7 @@ fun Application.configureConfigApi(configService: ConfigService) {
     fun current() = configService.current()
 
     suspend fun RoutingCall.respondConfig(cfg: Config) = respondText(
-        json.encodeToString(ConfigResponse(configService.source, configService.version, cfg)),
+        json.encodeToJsonElement(ConfigResponse(configService.source, configService.version, cfg)).withoutSecrets().toString(),
         ContentType.Application.Json,
     )
 
@@ -56,7 +62,7 @@ fun Application.configureConfigApi(configService: ConfigService) {
     }
 
     routing {
-        signedIn {
+        signedIn { withPermission(Permission.MANAGE_SETUP) {
             get("/config-ui") {
                 val bytes = object {}::class.java.getResourceAsStream("/config.html")!!.readBytes()
                 call.respondBytes(bytes, ContentType.Text.Html)
@@ -139,8 +145,18 @@ fun Application.configureConfigApi(configService: ConfigService) {
                     call.applyCandidate(current().copy(devices = devices))
                 }
             }
-        }
+        } }
     }
+}
+
+/**
+ * Drops the credentials from a config response. They come from the yaml file and are ignored in
+ * updates (see [Config.withBootstrapFrom]), so a client can still save back what it was given.
+ */
+private fun JsonElement.withoutSecrets(): JsonElement {
+    val config = jsonObject.getValue("config").jsonObject
+    val clickhouse = JsonObject(config.getValue("clickhouse").jsonObject - "password")
+    return JsonObject(jsonObject + ("config" to JsonObject(config - "websocket" + ("clickhouse" to clickhouse))))
 }
 
 /** Replace the single element whose name matches; null (→ 404) if no element matched. */

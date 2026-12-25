@@ -106,6 +106,22 @@ class UserServiceTest {
         assertFalse(users.isCurrent(again))
     }
 
+    @Test fun `a burst of wrong logins leaves other work unaffected`() = runBlocking {
+        val busy = UserService(io.konektis.ocpp.freshTestDb(), PasswordHasher(1) { _, _, _ -> Thread.sleep(100); ByteArray(32) }, 0)
+            .also { it.init() }
+        val logins = List(40) { async(kotlinx.coroutines.Dispatchers.Default) { busy.verify("x", "y") } }
+        kotlinx.coroutines.delay(100)
+        // Same dispatchers and database access as the control loop's tick.
+        val tick = kotlin.time.measureTime {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {}
+            busy.list()
+        }
+        assertTrue(logins.any { it.isActive }, "logins finished before the tick; the test proves nothing")
+        assertTrue(tick.inWholeMilliseconds < 500, "took $tick")
+        logins.awaitAll()
+        Unit
+    }
+
     @Test fun `only admins have permissions`() {
         assertEquals(setOf(Permission.MANAGE_USERS, Permission.MANAGE_SETUP), Role.ADMIN.permissions())
         assertEquals(emptySet(), Role.USER.permissions())

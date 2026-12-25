@@ -23,7 +23,7 @@ private const val SALT_BYTES = 16
  */
 class PasswordHasher(
     private val iterations: Int = 600_000,
-    private val derive: (CharArray, ByteArray, Int) -> ByteArray = ::pbkdf2,
+    private val derive: (CharArray, ByteArray, Int) -> ByteArray = Companion::pbkdf2,
 ) {
     private val dispatcher = Executors.newFixedThreadPool(2) { task ->
         Thread(task, "password-hash").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
@@ -54,11 +54,13 @@ class PasswordHasher(
         val encoder = Base64.getEncoder()
         return listOf(ALGORITHM, iterations, encoder.encodeToString(salt), encoder.encodeToString(hash)).joinToString("$")
     }
+
+    companion object {
+        fun pbkdf2(password: CharArray, salt: ByteArray, iterations: Int): ByteArray =
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(PBEKeySpec(password, salt, iterations, KEY_BYTES * 8)).encoded
+    }
 }
 
 /** Keyboards differ in how they encode accents; NFC makes the same visible password the same bytes. */
 private fun String.normalized(): CharArray = Normalizer.normalize(this, Normalizer.Form.NFC).toCharArray()
-
-private fun pbkdf2(password: CharArray, salt: ByteArray, iterations: Int): ByteArray =
-    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        .generateSecret(PBEKeySpec(password, salt, iterations, KEY_BYTES * 8)).encoded

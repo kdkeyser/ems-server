@@ -5,15 +5,20 @@ import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.channels.consumeEach
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
-import io.konektis.config.WebSocketConfig
+import io.konektis.users.UserService
+import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.atomic.AtomicReference
 
-fun Application.configureSockets(energyManager: EnergyManager, wsConfig: WebSocketConfig) {
+/** A successful login on one connection. [accessEnded] completes when the user is removed or their password changes. */
+private class SocketLogin(val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
+    AutoCloseable by registration
+
+fun Application.configureSockets(energyManager: EnergyManager, users: UserService) {
     val emsStateFlow = energyManager.emsStateFlow
     install(WebSockets) {
         pingPeriod = 30.seconds
@@ -26,11 +31,17 @@ fun Application.configureSockets(energyManager: EnergyManager, wsConfig: WebSock
         webSocket("/ws") {
 
             // Shared across the collector coroutines below, which may run on different threads.
-            val authenticated = java.util.concurrent.atomic.AtomicBoolean(false)
+            val login = AtomicReference<SocketLogin?>(null)
+            fun isAuthenticated() = login.get()?.accessEnded?.isCompleted == false
+
+            suspend fun refuse(username: String) {
+                send(Json.encodeToString(Message.Unauthorized(username) as Message))
+                close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication failed"))
+            }
 
             val job = launch {
                 emsStateFlow.collect { emsState ->
-                    if (authenticated.get()) {
+                    if (isAuthenticated()) {
                         val l = ArrayList<Update>()
                         if (emsState.gridPower != null) {
                             l.add(Update(Devices.GRID, emsState.gridPower))
@@ -57,10 +68,10 @@ fun Application.configureSockets(energyManager: EnergyManager, wsConfig: WebSock
 
             // Push EMS AUTO/MANUAL mode to the client whenever it changes (once authenticated).
             // The current value is also sent explicitly on successful auth below, because this
-            // collector's initial emission is dropped while authenticated is still false.
+            // collector's initial emission is dropped while not yet authenticated.
             val modeJob = launch {
                 energyManager.modeFlow.collect { mode ->
-                    if (authenticated.get()) {
+                    if (isAuthenticated()) {
                         send(Json.encodeToString(Message.ModeUpdate(mode) as Message))
                     }
                 }
@@ -68,7 +79,7 @@ fun Application.configureSockets(energyManager: EnergyManager, wsConfig: WebSock
 
             val chargingJob = launch {
                 energyManager.chargerControlFlow.collect { control ->
-                    if (authenticated.get()) {
+                    if (isAuthenticated()) {
                         send(Json.encodeToString(Message.ChargerControlUpdate(control) as Message))
                     }
                 }
@@ -78,56 +89,70 @@ fun Application.configureSockets(energyManager: EnergyManager, wsConfig: WebSock
             // control, the current value is also sent explicitly on auth below (initial emission dropped).
             val carJob = launch {
                 energyManager.carSocFlow.collect { soc ->
-                    if (authenticated.get()) {
+                    if (isAuthenticated()) {
                         send(Json.encodeToString(Message.CarStateUpdate(soc) as Message))
                     }
                 }
             }
 
-            incoming.consumeEach { frame ->
-                if (frame is Frame.Text) {
-                    val text = frame.readText()
-                    try {
-                        when (val message = deserializeClientMessage(text)) {
-                            is ClientMessage.Authenticate -> {
-                                if (message.username == wsConfig.username && message.password == wsConfig.password) {
-                                    authenticated.set(true)
-                                    send(Json.encodeToString(Message.Authenticated(message.username) as Message))
-                                    // Send the current mode immediately so the client reflects it on connect.
-                                    send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
-                                    send(Json.encodeToString(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value) as Message))
-                                    send(Json.encodeToString(Message.CarStateUpdate(energyManager.carSocFlow.value) as Message))
-                                } else {
-                                    delay(1000) // slow down brute-force attempts
-                                    send(Json.encodeToString(Message.Unauthorized(message.username) as Message))
-                                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication failed"))
+            try {
+                incoming.consumeEach { frame ->
+                    if (frame is Frame.Text) {
+                        val text = frame.readText()
+                        try {
+                            when (val message = deserializeClientMessage(text)) {
+                                is ClientMessage.Authenticate -> {
+                                    val user = users.verify(message.username, message.password)
+                                    if (user == null) {
+                                        refuse(message.username)
+                                    } else {
+                                        // Register first, then check: a removal or password change that lands
+                                        // while this login is in progress is caught by one or the other.
+                                        val accessEnded = CompletableDeferred<Unit>()
+                                        val registration = users.onAccessEnded(user.id) { accessEnded.complete(Unit) }
+                                        login.getAndSet(SocketLogin(accessEnded, registration))?.close()
+                                        if (!users.isCurrent(user)) accessEnded.complete(Unit)
+                                        if (isAuthenticated()) {
+                                            send(Json.encodeToString(Message.Authenticated(message.username) as Message))
+                                            // Send the current mode immediately so the client reflects it on connect.
+                                            send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
+                                            send(Json.encodeToString(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value) as Message))
+                                            send(Json.encodeToString(Message.CarStateUpdate(energyManager.carSocFlow.value) as Message))
+                                        }
+                                        launch {
+                                            accessEnded.await()
+                                            refuse(message.username)
+                                        }
+                                    }
+                                }
+                                is ClientMessage.SetMode -> {
+                                    if (!isAuthenticated()) {
+                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                                    } else {
+                                        // The modeJob collector echoes the resulting ModeUpdate; no explicit send here.
+                                        energyManager.setMode(message.mode)
+                                    }
+                                }
+                                is ClientMessage.SetCharging -> {
+                                    if (!isAuthenticated()) {
+                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                                    } else {
+                                        energyManager.setCharging(message.control)
+                                    }
+                                }
+                                else -> {
+                                    if (!isAuthenticated()) {
+                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                                    }
                                 }
                             }
-                            is ClientMessage.SetMode -> {
-                                if (!authenticated.get()) {
-                                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-                                } else {
-                                    // The modeJob collector echoes the resulting ModeUpdate; no explicit send here.
-                                    energyManager.setMode(message.mode)
-                                }
-                            }
-                            is ClientMessage.SetCharging -> {
-                                if (!authenticated.get()) {
-                                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-                                } else {
-                                    energyManager.setCharging(message.control)
-                                }
-                            }
-                            else -> {
-                                if (!authenticated.get()) {
-                                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-                                }
-                            }
+                        } catch (e: Exception) {
+                            close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "Invalid Message"))
                         }
-                    } catch (e: Exception) {
-                        close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "Invalid Message"))
                     }
                 }
+            } finally {
+                login.get()?.close()
             }
         }
     }

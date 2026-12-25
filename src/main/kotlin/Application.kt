@@ -12,7 +12,6 @@ import io.konektis.config.ConfigStore
 import io.konektis.config.configureConfigApi
 import io.konektis.config.externalConfigFile
 import io.konektis.config.loadConfig
-import io.konektis.config.WebSocketConfig
 import io.konektis.ocpp.db.openDatabase
 import io.konektis.users.RESET_PASSWORD_COMMAND
 import io.konektis.users.SessionService
@@ -154,7 +153,7 @@ class Main : Klogging {
             launch {
                 val server = embeddedServer(Netty, port = 8080) {
                     module(
-                        energyManager, config.websocket, dataCollector.statusStateFlow,
+                        energyManager, dataCollector.statusStateFlow,
                         component.ocppService,
                         component.historyRepository, config.clickhouse,
                         configService,
@@ -169,7 +168,7 @@ class Main : Klogging {
 }
 
 fun Application.module(
-    energyManager: EnergyManager, wsConfig: WebSocketConfig, statusFlow: Flow<StatusState?>,
+    energyManager: EnergyManager, statusFlow: Flow<StatusState?>,
     ocppService: io.konektis.ocpp.OcppService,
     historyRepository: HistoryRepository, clickhouse: ClickHouseConfig,
     configService: io.konektis.config.ConfigService,
@@ -178,7 +177,7 @@ fun Application.module(
     install(ContentNegotiation) { json() }
     configureSecurity(users, sessions)
     configureUserApi(users, sessions)
-    configureSockets(energyManager, wsConfig)
+    configureSockets(energyManager, users)
     configureStatusPage(statusFlow)
     configureOcppServer(ocppService)
     configureOcppWebUi(ocppService, energyManager)

@@ -1,0 +1,40 @@
+export type Role = 'admin' | 'user';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETUP';
+export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
+export type User = { id: number; username: string; role: Role; createdAt: number };
+
+/** A refusal by the server; `code` is one of its stable error codes. */
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(code);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'unreachable');
+  }
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({ error: 'unknown' }));
+    throw new ApiError(response.status, error);
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export const api = {
+  me: () => request<Me>('GET', '/me'),
+  login: (username: string, password: string) => request<Me>('POST', '/login', { username, password }),
+  logout: () => request<void>('POST', '/logout'),
+  changeOwnPassword: (current: string, password: string) => request<void>('PUT', '/me/password', { current, password }),
+  users: () => request<User[]>('GET', '/users'),
+  addUser: (username: string, password: string, role: Role) => request<User>('POST', '/users', { username, password, role }),
+  removeUser: (id: number) => request<void>('DELETE', `/users/${id}`),
+  setPassword: (id: number, password: string) => request<void>('PUT', `/users/${id}/password`, { password }),
+};

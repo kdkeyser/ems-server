@@ -14,13 +14,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.charger.ChargerScreen
 import org.junit.Test
+import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class ChargerScreenTest : ScreenTest() {
     private val sent = mutableListOf<ChargerControl>()
@@ -31,13 +37,14 @@ class ChargerScreenTest : ScreenTest() {
         connection: String = "Connected",
         mode: ManagerMode = ManagerMode.AUTO,
         controlState: ControlState = ControlState.Authenticated,
+        carBattery: CarBattery? = null,
     ) {
         control = initial
         val status = StatusState(
             devices = emptyList(), totalSolarW = null, gridW = null, batteryW = null,
             batteryCharge = null, chargerW = 0, heatpumpW = null, chargerConnection = connection,
         )
-        show { ChargerScreen(status, controlState, control, mode, onSetCharging = { sent += it }) }
+        show { ChargerScreen(status, controlState, control, mode, carBattery, onSetCharging = { sent += it }) }
     }
 
     private fun button(id: Int) = compose.onNodeWithText(text(id))
@@ -97,6 +104,36 @@ class ChargerScreenTest : ScreenTest() {
         open(ChargerControl(charging = false), connection = "NotConnected")
         button(R.string.charger_status_no_car).assertExists()
         button(R.string.charger_start).assertDoesNotExist()
+    }
+
+    private fun measured(ago: Duration) = CarBattery(64, System.currentTimeMillis() - ago.inWholeMilliseconds)
+
+    @Test
+    fun `the car battery shows with its age when the car is away`() {
+        open(ChargerControl(), connection = "NotConnected", carBattery = measured(3.hours + 1.minutes))
+        compose.onNodeWithText("Car battery: 64% (3 hours ago)").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "nl-w411dp-h891dp")
+    fun `the car battery age in Dutch`() {
+        open(ChargerControl(), connection = "NotConnected", carBattery = measured(49.hours))
+        compose.onNodeWithText("Accuniveau auto: 64% (2 dagen geleden)").assertExists()
+    }
+
+    @Test
+    fun `a current car battery level shows without an age, which appears as time passes`() {
+        open(ChargerControl(), carBattery = measured(4.minutes + 59.5.seconds))
+        compose.onNodeWithText("Car battery: 64%").assertExists()
+        Thread.sleep(600)
+        compose.mainClock.advanceTimeBy(61_000)
+        compose.onNodeWithText("Car battery: 64% (5 minutes ago)").assertExists()
+    }
+
+    @Test
+    fun `nothing is shown before the car has ever sent a level`() {
+        open(ChargerControl())
+        compose.onNodeWithText("Car battery", substring = true).assertDoesNotExist()
     }
 
     @Test

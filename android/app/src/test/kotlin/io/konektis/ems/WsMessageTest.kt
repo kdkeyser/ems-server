@@ -37,6 +37,18 @@ class WsMessageTest {
         assertEquals(Message.Authenticated("anna", canChangeMode = false), Json.decodeFromString<Message>(json))
     }
 
+    @Test
+    fun `CarStateUpdate carries the time of measurement, which older servers leave out`() {
+        assertEquals(
+            Message.CarStateUpdate(64, updatedAt = 1_766_653_200_000),
+            Json.decodeFromString<Message>("""{"type":"CarStateUpdate","soc":64,"updatedAt":1766653200000}"""),
+        )
+        assertEquals(
+            Message.CarStateUpdate(64, updatedAt = null),
+            Json.decodeFromString<Message>("""{"type":"CarStateUpdate","soc":64}"""),
+        )
+    }
+
     // Admins, and any user of a server from before accounts had roles.
     @Test
     fun `Authenticated without canChangeMode allows it`() {

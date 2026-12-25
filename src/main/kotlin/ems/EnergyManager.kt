@@ -1,6 +1,7 @@
 package io.konektis.ems
 
 import io.klogging.Klogging
+import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
 import io.konektis.ChargerControl
 import io.konektis.ChargerMode
@@ -62,8 +63,8 @@ class EnergyManager(
     )
     val emsHistoryFlow: SharedFlow<TimestampedEmsState> = _emsHistoryFlow.asSharedFlow()
 
-    /** Latest car SoC (%) for the socket to push; a constant null flow when CarData is disabled. */
-    val carSocFlow: StateFlow<Int?> = carDataService?.socFlow ?: MutableStateFlow<Int?>(null)
+    /** Latest car battery level for the socket to push; a constant null flow when CarData is disabled. */
+    val carBatteryFlow: StateFlow<CarBattery?> = carDataService?.batteryFlow ?: MutableStateFlow<CarBattery?>(null)
 
     private val chargerKey: String?
         get() = config.devices.charger.firstOrNull()?.let { it.chargePointId ?: it.name }
@@ -202,7 +203,7 @@ class EnergyManager(
             batteryPower = batteryState?.power?.value,
             batteryCharge = batteryState?.charge?.toInt(),
             chargerConnection = chargerState?.connection,
-            carCharge = carDataService?.socFlow?.value,
+            carCharge = carDataService?.batteryFlow?.value?.soc,
         )
     }
 

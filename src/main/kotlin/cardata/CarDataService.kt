@@ -7,24 +7,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import java.time.Instant
 
 /**
- * Owns the BMW CarData connection and exposes the latest car State-of-Charge as [socFlow].
+ * Owns the BMW CarData connection and exposes the latest car battery level as [batteryFlow],
+ * starting from the last one stored before a restart.
  * Modelled on OcppService: a DI singleton with its own lifecycle. Display-only; nothing here
  * feeds control logic. The MQTT/auth IO is wired in [start] (later task); [onMessage] is the pure,
  * unit-tested update path.
  */
 class CarDataService(
     private val config: CarDataConfig,
-    private val tokenStore: CarDataTokenStore,
+    private val batteryStore: CarBatteryStore,
     private val auth: CarDataAuth,
     private val mqtt: CarDataMqttClient,
+    private val now: () -> Instant = Instant::now,
 ) : Klogging {
 
-    private val _socFlow = MutableStateFlow<Int?>(null)
-    val socFlow: StateFlow<Int?> = _socFlow.asStateFlow()
+    private val _batteryFlow = MutableStateFlow<CarBattery?>(null)
+    val batteryFlow: StateFlow<CarBattery?> = _batteryFlow.asStateFlow()
 
-    /** Parse a raw MQTT payload; update [socFlow] only when it yields a SoC. */
+    /** Parse a raw MQTT payload; update [batteryFlow] only when it yields a newer SoC. */
     suspend fun onMessage(payload: String) {
         logDescriptor(payload)
         if (!payload.contains(config.socDescriptor)) return
@@ -33,7 +36,22 @@ class CarDataService(
             return
         }
         logger.debug("BMW CarData SoC updated: $soc%")
-        _socFlow.value = soc
+        val received = now()
+        val measured = parseMeasuredAt(payload, config.socDescriptor)?.takeIf { it <= received } ?: received
+        if (_batteryFlow.value?.let { measured < it.updatedAt } == true) return
+        val battery = CarBattery(soc, measured)
+        _batteryFlow.value = battery
+        storeSafely("save the car battery level") { batteryStore.save(config.vin, battery) }
+    }
+
+    /** Remembering the level is a convenience: a database problem may not cost us the live one. */
+    private suspend fun <T> storeSafely(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.warn(e, "BMW CarData: could not $what: ${e.message}")
+        null
     }
 
     private suspend fun logDescriptor(payload: String) {
@@ -49,6 +67,7 @@ class CarDataService(
      *  coroutineScope, and an MQTT/auth failure must not cancel battery/charger control. */
     suspend fun start() {
         if (!config.enabled) return
+        storeSafely("read the last car battery level") { batteryStore.get(config.vin) }?.let { _batteryFlow.value = it }
         try {
             auth.ensureAuthorized()
             mqtt.run(::onMessage)

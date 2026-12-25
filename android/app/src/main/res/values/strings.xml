@@ -54,6 +54,19 @@
     <string name="charger_status_online">Charger online</string>
     <string name="charger_status_unavailable">Status unavailable</string>
     <string name="charger_car_soc">Car battery: %1$d%%</string>
+    <string name="charger_car_soc_age">Car battery: %1$d%% (%2$s)</string>
+    <plurals name="age_minutes">
+        <item quantity="one">%d minute ago</item>
+        <item quantity="other">%d minutes ago</item>
+    </plurals>
+    <plurals name="age_hours">
+        <item quantity="one">%d hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="age_days">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
     <string name="cd_charger">Charger</string>
     <string name="cd_car">Car</string>
     <string name="cd_charging">Charging</string>

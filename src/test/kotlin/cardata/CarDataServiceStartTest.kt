@@ -12,7 +12,7 @@ class CarDataServiceStartTest {
         coEvery { auth.ensureAuthorized() } throws IllegalStateException("device authorization timed out")
         val svc = CarDataService(
             CarDataConfig(enabled = true, clientId = "c", vin = "v", socDescriptor = "d"),
-            mockk(relaxed = true), auth, mockk(relaxed = true),
+            mockk<CarBatteryStore>(relaxed = true), auth, mockk(relaxed = true),
         )
         svc.start() // must return normally — a CarData failure may not cancel the EMS control loops
     }

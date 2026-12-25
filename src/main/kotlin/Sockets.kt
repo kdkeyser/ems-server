@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
+import io.konektis.cardata.CarBattery
 import io.konektis.users.Permission
 import io.konektis.users.User
 import io.konektis.users.UserService
@@ -20,6 +21,8 @@ import java.util.concurrent.atomic.AtomicReference
 /** A successful login on one connection. [accessEnded] completes when the user is removed or their password changes. */
 private class SocketLogin(val user: User, val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
     AutoCloseable by registration
+
+private fun CarBattery?.toMessage(): Message = Message.CarStateUpdate(this?.soc, this?.updatedAt?.toEpochMilli())
 
 private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
@@ -93,9 +96,9 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
             // Push the car's SoC (%) whenever it changes (once authenticated). Like mode/charger
             // control, the current value is also sent explicitly on auth below (initial emission dropped).
             val carJob = launch {
-                energyManager.carSocFlow.collect { soc ->
+                energyManager.carBatteryFlow.collect { battery ->
                     if (isAuthenticated()) {
-                        send(Json.encodeToString(Message.CarStateUpdate(soc) as Message))
+                        send(Json.encodeToString(battery.toMessage()))
                     }
                 }
             }
@@ -122,7 +125,7 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                             // Send the current mode immediately so the client reflects it on connect.
                                             send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
                                             send(Json.encodeToString(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value) as Message))
-                                            send(Json.encodeToString(Message.CarStateUpdate(energyManager.carSocFlow.value) as Message))
+                                            send(Json.encodeToString(energyManager.carBatteryFlow.value.toMessage()))
                                         }
                                         launch {
                                             accessEnded.await()

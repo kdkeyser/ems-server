@@ -52,7 +52,8 @@ sealed class Message {
     @Serializable @SerialName("ChargerControlUpdate")
     data class ChargerControlUpdate(val control: ChargerControl) : Message()
     @Serializable @SerialName("CarStateUpdate")
-    data class CarStateUpdate(val soc: Int?) : Message()
+    /** [updatedAt]: when the car measured it, in epoch milliseconds. The level can be days old. */
+    data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
 }
 
 @Serializable

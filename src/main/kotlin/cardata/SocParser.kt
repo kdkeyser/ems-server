@@ -1,6 +1,8 @@
 package io.konektis.cardata
 
 import kotlinx.serialization.json.*
+import java.time.Instant
+import java.time.OffsetDateTime
 import kotlin.math.roundToInt
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -19,4 +21,10 @@ fun parseSoc(payload: String, descriptor: String): Int? = runCatching {
     val prim = valueElement.jsonPrimitive
     val number = prim.doubleOrNull ?: prim.contentOrNull?.toDoubleOrNull() ?: return null
     number.roundToInt()
+}.getOrNull()
+
+/** When the car measured [descriptor], or null when the payload has no readable time. */
+fun parseMeasuredAt(payload: String, descriptor: String): Instant? = runCatching {
+    val entry = json.parseToJsonElement(payload).jsonObject["data"]?.jsonObject?.get(descriptor) as? JsonObject
+    entry?.get("timestamp")?.jsonPrimitive?.contentOrNull?.let { OffsetDateTime.parse(it).toInstant() }
 }.getOrNull()

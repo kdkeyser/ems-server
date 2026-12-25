@@ -1,6 +1,7 @@
 package io.konektis.ems.data.ws
 
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.ManagerMode
@@ -48,8 +49,8 @@ class ControlWsClient(
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()
 
-    private val _carSoc = MutableStateFlow<Int?>(null)
-    val carSoc: StateFlow<Int?> = _carSoc.asStateFlow()
+    private val _carBattery = MutableStateFlow<CarBattery?>(null)
+    val carBattery: StateFlow<CarBattery?> = _carBattery.asStateFlow()
 
     private val commandChannel = Channel<ClientMessage>(Channel.BUFFERED)
 
@@ -103,7 +104,8 @@ class ControlWsClient(
                                         }
                                         is Message.ModeUpdate -> _mode.value = msg.mode
                                         is Message.ChargerControlUpdate -> _chargerControl.value = msg.control
-                                        is Message.CarStateUpdate -> _carSoc.value = msg.soc
+                                        is Message.CarStateUpdate -> 
+                                            _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
                                         else -> Unit
                                     }
                                 }

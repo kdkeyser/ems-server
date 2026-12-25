@@ -17,6 +17,9 @@ data class ChargerControl(
     val charging: Boolean = true,
 )
 
+/** The car's charge level in %, and when the car measured it (epoch ms; null from an older server). */
+data class CarBattery(val soc: Int, val updatedAt: Long?)
+
 @Serializable
 enum class Devices { SOLAR, BATTERY, CAR_CHARGER, HEATPUMP, GRID }
 
@@ -33,7 +36,7 @@ sealed class Message {
     @Serializable @SerialName("Unauthorized") data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate") data class ModeUpdate(val mode: ManagerMode) : Message()
     @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl) : Message()
-    @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?) : Message()
+    @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
 }
 
 @Serializable

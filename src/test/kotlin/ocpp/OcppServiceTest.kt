@@ -5,7 +5,7 @@ import io.konektis.ocpp.db.*
 import io.ktor.websocket.*
 import io.mockk.*
 import kotlinx.coroutines.test.runTest
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 

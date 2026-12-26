@@ -86,7 +86,7 @@ fun Application.configureLiveFeed(
                         val feed = launch {
                             liveStates(energyManager, status, resendAfter).collect { if (!ended.isCompleted) send(it) }
                         }
-                        val reader = launch { for (ignored in incoming) Unit }
+                        val reader = launch { for (ignored in incoming) {} }
                         select {
                             ended.onAwait { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Signed out")) }
                             reader.onJoin {}

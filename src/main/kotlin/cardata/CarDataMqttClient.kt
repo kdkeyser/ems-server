@@ -87,7 +87,7 @@ class CarDataMqttClient(
                 withTimeoutOrNull(SESSION_TTL) {
                     while (true) {
                         val publish = runInterruptible(Dispatchers.IO) { publishes.receive() }
-                        publish.payloadAsBytes?.decodeToString()?.let { onMessage(it) }
+                        onMessage(publish.payloadAsBytes.decodeToString())
                     }
                 }
             }

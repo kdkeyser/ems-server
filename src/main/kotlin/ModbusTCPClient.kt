@@ -34,8 +34,7 @@ class ModbusTCPClient(private val host: String, private val port: Int = 502) : N
     /** Disconnects for good. Waits for a call that is still running. */
     fun close() = synchronized(lock) {
         closed = true
-        runCatching { client.disconnect() }
-        Unit
+        try { client.disconnect() } catch (_: Exception) {}
     }
 
     suspend fun <T> withClient(f: (client: ModbusTcpClient) -> T): T = withContext(Dispatchers.IO) {
@@ -46,7 +45,7 @@ class ModbusTCPClient(private val host: String, private val port: Int = 502) : N
                 f(client)
             } catch (e: Exception) {
                 logger.warn("Modbus connection error for $host, reconnecting: ${e.message}")
-                runCatching { client.disconnect() } // release the broken transport before replacing it
+                try { client.disconnect() } catch (_: Exception) {} // release the broken transport before replacing it
                 try { client = makeClient() } catch (_: Exception) { }
                 throw e
             }

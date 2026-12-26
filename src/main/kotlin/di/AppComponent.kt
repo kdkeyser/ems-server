@@ -12,7 +12,7 @@ import io.konektis.ocpp.OcppService
 import io.ktor.client.HttpClient
 import me.tatarka.inject.annotations.Component
 import me.tatarka.inject.annotations.Provides
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 
 @ApplicationScope
 @Component

@@ -1,7 +1,7 @@
 package io.konektis.ocpp
 
 import io.konektis.ocpp.db.openDatabase
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 import java.io.File
 
 /** A fresh, isolated, file-backed SQLite database for a single test. Deleted on JVM exit. */

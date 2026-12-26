@@ -34,7 +34,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import me.tatarka.inject.annotations.Provides
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 
 interface AppModule {
 

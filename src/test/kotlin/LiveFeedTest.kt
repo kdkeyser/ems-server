@@ -68,11 +68,11 @@ class LiveFeedTest {
         Json.parseToJsonElement((incoming.receive() as Frame.Text).readText()).jsonObject
 
     private suspend fun DefaultClientWebSocketSession.awaitState(what: (JsonObject) -> Boolean) {
-        while (!what(next())) Unit
+        while (!what(next())) {}
     }
 
     private suspend fun DefaultClientWebSocketSession.assertRefused() {
-        for (frame in incoming) Unit
+        for (frame in incoming) {}
         assertEquals(CloseReason.Codes.VIOLATED_POLICY.code, closeReason.await()?.code)
     }
 

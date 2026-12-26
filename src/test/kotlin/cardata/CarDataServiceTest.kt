@@ -76,6 +76,19 @@ class CarDataServiceTest {
     }
 
     @Test
+    fun `ignores a level that cannot be a percentage`() = runTest {
+        val svc = service()
+        svc.onMessage(message(64, "2026-12-25T09:00:00Z"))
+        for (soc in listOf(101, 6400, -1)) svc.onMessage(message(soc, "2026-12-25T10:00:00Z"))
+        assertEquals(64, svc.batteryFlow.value?.soc)
+        assertEquals(64, store.saved?.soc)
+        for (soc in listOf(0, 100)) {
+            svc.onMessage(message(soc, "2026-12-25T11:00:00Z"))
+            assertEquals(soc, svc.batteryFlow.value?.soc)
+        }
+    }
+
+    @Test
     fun `ignores other descriptors`() = runTest {
         val svc = service()
         svc.onMessage(message(40, null))

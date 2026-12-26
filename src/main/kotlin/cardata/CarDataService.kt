@@ -12,8 +12,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 
 /**
@@ -39,17 +37,16 @@ class CarDataService(
 
     /** Parse a raw MQTT payload; update [batteryFlow] only when it yields a newer SoC. */
     suspend fun onMessage(payload: String, config: CarDataConfig) {
-        logDescriptor(payload)
         if (!payload.contains(config.socDescriptor)) return
-        val soc = parseSoc(payload, config.socDescriptor) ?: run {
-            logger.warn("BMW CarData: could not parse SoC from payload (descriptor=${config.socDescriptor}): $payload")
+        val reading = parseSocReading(payload, config.socDescriptor) ?: run {
+            logger.warn("BMW CarData: no charge level of 0 to 100 % in payload (descriptor=${config.socDescriptor}): $payload")
             return
         }
-        logger.debug("BMW CarData SoC updated: $soc%")
+        logger.debug("BMW CarData SoC updated: ${reading.soc}%")
         val received = now()
-        val measured = parseMeasuredAt(payload, config.socDescriptor)?.takeIf { it <= received } ?: received
+        val measured = reading.measuredAt?.takeIf { it <= received } ?: received
         if (_batteryFlow.value?.let { measured < it.updatedAt } == true) return
-        val battery = CarBattery(soc, measured)
+        val battery = CarBattery(reading.soc, measured)
         _batteryFlow.value = battery
         storeSafely("save the car battery level") { batteryStore.save(config.vin, battery) }
     }
@@ -62,14 +59,6 @@ class CarDataService(
     } catch (e: Exception) {
         logger.warn(e, "BMW CarData: could not $what: ${e.message}")
         null
-    }
-
-    private suspend fun logDescriptor(payload: String) {
-        if (!logger.isDebugEnabled()) return
-        val descriptor = try {
-            Json.parseToJsonElement(payload).jsonObject["data"]?.jsonObject?.keys?.firstOrNull() ?: "?"
-        } catch (_: Exception) { "?" }
-        logger.debug("BMW CarData descriptor: $descriptor")
     }
 
     /**

@@ -85,21 +85,43 @@ class EnergyManagerTest {
         coVerify { bat.setChargingPower(Watt(3000)) }
     }
 
-    @Test fun `tier2 missing heatpump still balances battery on grid`() = runTest {
+    @Test fun `tier2 missing charger reading still balances battery on grid`() = runTest {
         val bat = battery(200)
-        // charger present, heat pump missing → degraded; decideDegraded(600,200)=200-600=-400
-        val world = World(grid(600), charger(0), emptyMap(), null, bat)
+        // charger reading missing → degraded; decideDegraded(600,200)=200-600=-400
+        val world = World(grid(600), charger(null), emptyMap(), heatpump(0), bat)
         manager(world).tick()
         coVerify { bat.setChargingPower(Watt(-400)) }
     }
 
-    @Test fun `tier2 does not command charger`() = runTest {
-        val ch = charger(0)
-        val bat = battery(0)
-        // heat pump missing → tier2; charger must not be commanded
-        val world = World(grid(0), ch, emptyMap(), null, bat)
-        manager(world).tick()
-        coVerify(exactly = 0) { ch.apply(any()) }
+    @Test fun `solar charging keeps following the sun without a heat pump reading`() = runTest {
+        for (heatPump in listOf(heatpump(null), null)) { // offline, or none configured
+            var gridW = -3000
+            val g = mockk<Grid>(relaxed = true)
+            coEvery { g.getState() } answers { DeviceUpdate(GlobalTimeSource.source.markNow(), GridState(Watt(gridW), Volt(230u))) }
+            val ch = charger(0)
+            val sent = mutableListOf<ChargerCommand>()
+            coEvery { ch.apply(capture(sent)) } just runs
+            val strategy = SurplusPriorityStrategy(startAfterTicks = 1, stopAfterTicks = 2)
+            val m = EnergyManager(World(g, ch, emptyMap(), heatPump, battery(0)), config(), strategy, FakeChargerControlStore())
+            m.tick()
+            gridW = 2000 // the sun is gone
+            repeat(2) { m.tick() }
+            assertEquals(listOf(ChargerCommand.Charge(Ampere(13)), ChargerCommand.Charge(Ampere(6)), ChargerCommand.Stop), sent)
+            if (heatPump != null) coVerify(exactly = 0) { heatPump.setConsumeMode(any()) }
+        }
+    }
+
+    @Test fun `solar charging stops when the charger reading stays away, a fixed current goes on`() = runTest {
+        val ch = charger(null)
+        val sent = mutableListOf<ChargerCommand>()
+        coEvery { ch.apply(capture(sent)) } just runs
+        val m = manager(World(grid(3000), ch, emptyMap(), heatpump(0), battery(0)))
+        repeat(5) { m.tick() }
+        assertEquals(emptyList(), sent, "a short gap changes nothing")
+        m.tick()
+        m.setCharging(ChargerControl(ChargerMode.FIXED, 10, charging = true))
+        m.tick()
+        assertEquals(listOf(ChargerCommand.Stop, ChargerCommand.Charge(Ampere(10))), sent)
     }
 
     @Test fun `blind releases from the 6th tick onward`() = runTest {

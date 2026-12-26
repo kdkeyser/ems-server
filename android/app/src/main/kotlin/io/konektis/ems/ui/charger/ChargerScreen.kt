@@ -61,7 +61,7 @@ fun ChargerScreen(
 ) {
     val ems = LocalEmsColors.current
     val chargerW = statusState?.chargerW
-    val uiState = chargerUiState(statusState?.chargerConnection)
+    val uiState = chargerUiState(statusState?.chargerConnection, chargerW)
     val isAuthenticated = controlState is ControlState.Authenticated
 
     Column(
@@ -84,6 +84,7 @@ fun ChargerScreen(
                     control = chargerControl,
                     mode = mode,
                     amps = amps,
+                    available = uiState != ChargerUiState.UNAVAILABLE,
                     onSetCharging = onSetCharging,
                 )
             } else {
@@ -114,6 +115,7 @@ private fun ChargerControls(
     control: ChargerControl,
     mode: ManagerMode?,
     amps: AmpRange,
+    available: Boolean,
     onSetCharging: (ChargerControl) -> Unit,
 ) {
     val ems = LocalEmsColors.current
@@ -140,7 +142,7 @@ private fun ChargerControls(
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         SegmentedButton(
             selected = selectedMode == ChargerMode.SOLAR,
-            enabled = solarAllowed,
+            enabled = solarAllowed && available,
             onClick = {
                 selectedMode = ChargerMode.SOLAR
                 liveChargingUpdate(sessionActive, ChargerMode.SOLAR, fixedAmps)?.let(onSetCharging)
@@ -149,6 +151,7 @@ private fun ChargerControls(
         ) { Text(stringResource(R.string.charger_mode_solar)) }
         SegmentedButton(
             selected = selectedMode == ChargerMode.FIXED,
+            enabled = available,
             onClick = {
                 selectedMode = ChargerMode.FIXED
                 liveChargingUpdate(sessionActive, ChargerMode.FIXED, fixedAmps)?.let(onSetCharging)
@@ -174,6 +177,7 @@ private fun ChargerControls(
                 }
                 Slider(
                     value = fixedAmps.toFloat(),
+                    enabled = available,
                     onValueChange = { fixedAmps = it.toInt() },
                     // Push the new current once, on release, so an active session retargets without
                     // flooding the socket on every drag step.
@@ -208,7 +212,8 @@ private fun ChargerControls(
             pending = if (target) PendingChange.STARTING else PendingChange.STOPPING
             onSetCharging(ChargerControl(mode = selectedMode, fixedAmps = fixedAmps, charging = target))
         },
-        enabled = btn.enabled,
+        // Stopping is always possible: the server remembers it for when the charger is back.
+        enabled = btn.enabled && (available || sessionActive),
         modifier = Modifier.fillMaxWidth().height(56.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (btn.stopStyle) MaterialTheme.colorScheme.error

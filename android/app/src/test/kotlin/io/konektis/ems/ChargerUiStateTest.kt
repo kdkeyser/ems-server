@@ -11,11 +11,13 @@ import kotlin.test.assertNull
 
 class ChargerUiStateTest {
     @Test fun `maps connection to ui state`() {
-        assertEquals(ChargerUiState.NO_CAR, chargerUiState(ChargerConnection.NotConnected))
-        assertEquals(ChargerUiState.CONNECTED_IDLE, chargerUiState(ChargerConnection.Connected))
-        assertEquals(ChargerUiState.CHARGING, chargerUiState(ChargerConnection.Charging))
-        assertEquals(ChargerUiState.CONTROLS_FALLBACK, chargerUiState(ChargerConnection.Unknown))
-        assertEquals(ChargerUiState.CONTROLS_FALLBACK, chargerUiState(null))
+        assertEquals(ChargerUiState.NO_CAR, chargerUiState(ChargerConnection.NotConnected, 0))
+        assertEquals(ChargerUiState.CONNECTED_IDLE, chargerUiState(ChargerConnection.Connected, 0))
+        assertEquals(ChargerUiState.CHARGING, chargerUiState(ChargerConnection.Charging, null))
+        for (unknown in listOf(ChargerConnection.Unknown, null)) {
+            assertEquals(ChargerUiState.ONLINE, chargerUiState(unknown, 0))
+            assertEquals(ChargerUiState.UNAVAILABLE, chargerUiState(unknown, null))
+        }
     }
 
     @Test fun `parses connection names and tolerates junk`() {

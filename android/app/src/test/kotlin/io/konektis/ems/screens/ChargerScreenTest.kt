@@ -44,11 +44,12 @@ class ChargerScreenTest : ScreenTest() {
         controlState: ControlState = ControlState.Authenticated,
         carBattery: CarBattery? = null,
         amps: AmpRange = AmpRange(),
+        chargerW: Int? = 0,
     ) {
         control = initial
         val status = StatusState(
             devices = emptyList(), totalSolarW = null, gridW = null, batteryW = null,
-            batteryCharge = null, chargerW = 0, heatpumpW = null, chargerConnection = connection,
+            batteryCharge = null, chargerW = chargerW, heatpumpW = null, chargerConnection = connection,
         )
         show {
             DisposableEffect(Unit) { onDispose { whileAway() } }
@@ -105,6 +106,29 @@ class ChargerScreenTest : ScreenTest() {
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(16f, 8f..16f, 7))).assertExists()
         button(R.string.charger_start).performScrollTo().performClick()
         assertEquals(listOf(ChargerControl(ChargerMode.FIXED, 16, charging = true)), sent)
+    }
+
+    @Test
+    fun `an unavailable charger can not be started or set`() {
+        open(ChargerControl(ChargerMode.FIXED, 16, charging = false), connection = ChargerConnection.Unknown, chargerW = null)
+        button(R.string.charger_status_unavailable).assertExists()
+        button(R.string.charger_start).assertIsNotEnabled()
+        button(R.string.charger_mode_solar).assertIsNotEnabled()
+        button(R.string.charger_mode_fixed).assertIsNotEnabled()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(16f, 6f..32f, 25))).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `an unavailable charger can still be told to stop, for when it is back`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true), connection = ChargerConnection.Unknown, chargerW = null)
+        button(R.string.charger_stop).performScrollTo().performClick()
+        assertEquals(listOf(ChargerControl(ChargerMode.SOLAR, 16, charging = false)), sent)
+    }
+
+    @Test
+    fun `a charger that only reports its power can be started`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = false), connection = ChargerConnection.Unknown)
+        button(R.string.charger_start).assertIsEnabled()
     }
 
     private fun chooseFixed(amps: Float) {

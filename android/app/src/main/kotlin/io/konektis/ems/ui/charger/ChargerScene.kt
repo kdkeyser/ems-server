@@ -53,7 +53,7 @@ fun chargerSceneSpec(uiState: ChargerUiState, sessionActive: Boolean): ChargerSc
     ChargerUiState.NO_CAR -> ChargerSceneSpec(showCar = true, carDimmed = true, bolt = BoltMode.OFF)
     ChargerUiState.CONNECTED_IDLE -> ChargerSceneSpec(showCar = true, carDimmed = false, bolt = if (sessionActive) BoltMode.ARMED else BoltMode.OFF)
     ChargerUiState.CHARGING -> ChargerSceneSpec(showCar = true, carDimmed = false, bolt = BoltMode.CHARGING)
-    ChargerUiState.CONTROLS_FALLBACK -> ChargerSceneSpec(showCar = false, carDimmed = false, bolt = BoltMode.OFF)
+    ChargerUiState.ONLINE, ChargerUiState.UNAVAILABLE -> ChargerSceneSpec(showCar = false, carDimmed = false, bolt = BoltMode.OFF)
 }
 
 /** Start/Stop button appearance, derived from the session intent and any in-flight press. */
@@ -145,21 +145,20 @@ private fun Bolt(mode: BoltMode) {
 fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, sessionActive: Boolean, carBattery: CarBattery? = null, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val isCharging = uiState == ChargerUiState.CHARGING
-    val online = uiState != ChargerUiState.NO_CAR &&
-        (uiState != ChargerUiState.CONTROLS_FALLBACK || chargerW != null)
+    val online = uiState != ChargerUiState.NO_CAR && uiState != ChargerUiState.UNAVAILABLE
     val value = when (uiState) {
         ChargerUiState.NO_CAR -> stringResource(R.string.charger_value_no_car)
         ChargerUiState.CONNECTED_IDLE -> stringResource(if (sessionActive) R.string.charger_value_ready else R.string.charger_value_idle)
         ChargerUiState.CHARGING -> if (chargerW != null) formatWatts(chargerW) else stringResource(R.string.charger_charging)
-        ChargerUiState.CONTROLS_FALLBACK -> if (chargerW != null) formatWatts(chargerW) else stringResource(R.string.charger_value_idle)
+        ChargerUiState.ONLINE, ChargerUiState.UNAVAILABLE -> chargerW?.let(::formatWatts) ?: "—"
     }
     val statusText = when (uiState) {
         ChargerUiState.NO_CAR -> stringResource(R.string.charger_status_no_car)
         ChargerUiState.CONNECTED_IDLE ->
             stringResource(if (sessionActive) R.string.charger_status_session_not_drawing else R.string.charger_status_connected_idle)
         ChargerUiState.CHARGING -> stringResource(R.string.charger_charging)
-        ChargerUiState.CONTROLS_FALLBACK ->
-            stringResource(if (chargerW != null) R.string.charger_status_online else R.string.charger_status_unavailable)
+        ChargerUiState.ONLINE -> stringResource(R.string.charger_status_online)
+        ChargerUiState.UNAVAILABLE -> stringResource(R.string.charger_status_unavailable)
     }
     Card(modifier = modifier.fillMaxWidth()) {
         Column(

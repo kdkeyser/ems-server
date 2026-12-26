@@ -1,5 +1,6 @@
 package io.konektis.ems
 
+import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.ChargerControl
@@ -28,6 +29,7 @@ class WireFramesTest {
             Message.Authenticated("anna", canChangeMode = false),
             Message.Unauthorized("anna"),
             Message.ModeUpdate(ManagerMode.MANUAL),
+            Message.ChargerControlUpdate(control, AmpRange(6, 16)),
             Message.ChargerControlUpdate(control),
             Message.CarStateUpdate(62, 1_700_000_000_000),
             Message.CarStateUpdate(null),

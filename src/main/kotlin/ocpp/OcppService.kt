@@ -37,7 +37,8 @@ data class PowerReading(val watts: Int, val at: ComparableTimeMark)
 /** What one connector last reported. Never changed, only replaced: the control loop reads it from other threads. */
 data class ConnectorState(
     val connectorId: Int,
-    val status: ChargePointStatus = ChargePointStatus.Available,
+    /** Null until the charge point reports it on this connection. */
+    val status: ChargePointStatus? = null,
     val currentTransactionId: Int? = null,
     val lastPower: PowerReading? = null,
 )
@@ -53,6 +54,8 @@ private class ChargePointSession(
     @Volatile var registrationStatus: RegistrationStatus = RegistrationStatus.Pending,
 ) {
     val connectors = ConcurrentHashMap<Int, ConnectorState>()
+    /** Meter readings sent before the end of a transaction can arrive after it. */
+    @Volatile var lastEndedTransactionId: Int? = null
 
     fun changeConnector(connectorId: Int, change: (ConnectorState) -> ConnectorState) {
         connectors.compute(connectorId) { id, state -> change(state ?: ConnectorState(id)) }
@@ -76,7 +79,7 @@ data class OcppChargePointView(
 )
 
 @Serializable
-data class OcppConnectorView(val connectorId: Int, val status: ChargePointStatus, val powerW: Int?, val transactionId: Int?)
+data class OcppConnectorView(val connectorId: Int, val status: ChargePointStatus?, val powerW: Int?, val transactionId: Int?)
 
 class OcppService(
     private val chargePoints: ChargePointStore,
@@ -129,6 +132,8 @@ class OcppService(
         }
         logger.info("Registered charge point $chargePointId")
         recomputeState()
+        // After a boot it reports its status by itself, after a lost connection it may not.
+        if (persisted?.accepted == true) scope.launch { requestStatus(chargePointId) }
     }
 
     suspend fun unregisterSession(chargePointId: String, session: DefaultWebSocketSession) {
@@ -209,8 +214,15 @@ class OcppService(
         // recovered from MeterValues (one we never issued) still set currentTransactionId, and must be
         // cleared so a fresh session can start later.
         sessions[chargePointId]?.let { s ->
+            s.lastEndedTransactionId = request.transactionId
             s.connectors.values.filter { it.currentTransactionId == request.transactionId }.forEach { connector ->
-                s.changeConnector(connector.connectorId) { it.copy(currentTransactionId = null, status = ChargePointStatus.Available) }
+                // The car is still there until the charge point says otherwise.
+                s.changeConnector(connector.connectorId) {
+                    it.copy(
+                        currentTransactionId = null,
+                        status = if (it.status == ChargePointStatus.Charging) ChargePointStatus.Finishing else it.status,
+                    )
+                }
             }
         }
         if (!transactions.stop(request.transactionId, chargePointId, request.meterStop, System.currentTimeMillis(), request.reason))
@@ -220,7 +232,13 @@ class OcppService(
     }
 
     suspend fun handleStatusNotification(chargePointId: String, request: StatusNotificationRequest): EmptyResponse {
-        sessions[chargePointId]?.changeConnector(request.connectorId) { it.copy(status = request.status) }
+        sessions[chargePointId]?.let { s ->
+            if (request.status == ChargePointStatus.Available) {
+                // Free, so nothing is running, also when the end was never reported.
+                s.connectors[request.connectorId]?.currentTransactionId?.let { s.lastEndedTransactionId = it }
+                s.changeConnector(request.connectorId) { it.copy(status = request.status, currentTransactionId = null) }
+            } else s.changeConnector(request.connectorId) { it.copy(status = request.status) }
+        }
         recomputeState()
         return EmptyResponse
     }
@@ -234,7 +252,7 @@ class OcppService(
         // retrying RemoteStartTransaction — rejected by the charger — while the car charges fine.
         s?.changeConnector(request.connectorId) {
             it.copy(
-                currentTransactionId = request.transactionId ?: it.currentTransactionId,
+                currentTransactionId = request.transactionId?.takeIf { id -> id != s.lastEndedTransactionId } ?: it.currentTransactionId,
                 lastPower = powerW?.let { watts -> PowerReading(watts, GlobalTimeSource.source.markNow()) } ?: it.lastPower,
             )
         }
@@ -419,6 +437,9 @@ class OcppService(
             is CallResult.Answered -> runCatching { json.decodeFromJsonElement<GetConfigurationResponse>(result.payload) }.getOrNull()
             is CallResult.Failed, CallResult.NotConnected, CallResult.TimedOut -> null
         }
+
+    private suspend fun requestStatus(chargePointId: String): CommandResult =
+        sendCommand(chargePointId, OutboundAction.TriggerMessage, TriggerMessageRequest(InboundAction.StatusNotification))
 
     suspend fun remoteStart(chargePointId: String, idTag: String, connectorId: Int? = null): CommandResult =
         sendCommand(chargePointId, OutboundAction.RemoteStartTransaction, RemoteStartTransactionRequest(connectorId, idTag))

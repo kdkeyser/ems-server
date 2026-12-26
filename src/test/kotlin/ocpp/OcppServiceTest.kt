@@ -1,5 +1,7 @@
 package io.konektis.ocpp
 
+import io.konektis.devices.charger.OcppCharger
+import io.konektis.devices.charger.ChargerConnection
 import io.konektis.config.OcppConfig
 import io.konektis.ocpp.db.*
 import io.ktor.websocket.*
@@ -259,5 +261,59 @@ class OcppServiceTest {
         assertEquals(60, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
         assertEquals(AuthorizationStatus.Invalid, svc.handleAuthorize(AuthorizeRequest("STRANGER")).idTagInfo.status)
         assertFalse(svc.acceptsUnknownIdTags)
+    }
+
+    private fun power(watts: Int, transactionId: Int?) = MeterValuesRequest(1, transactionId, listOf(
+        MeterValue(listOf(SampledValue("$watts", Measurand.PowerActiveImport, unit = UnitOfMeasure.W)))))
+
+    @Test fun `a late meter reading does not bring an ended session back`() = runTest {
+        val svc = newService()
+        svc.registerSession("CP1", mockk(relaxed = true))
+        val id = svc.handleStartTransaction("CP1", StartTransactionRequest(1, "T", 0)).transactionId
+        svc.handleStopTransaction("CP1", StopTransactionRequest(id, 100))
+        svc.handleMeterValues("CP1", power(0, id))
+        assertNull(svc.activeTransactionId("CP1", 1))
+        svc.handleMeterValues("CP1", power(2300, id + 5)) // another one, whose start was missed
+        assertEquals(id + 5, svc.activeTransactionId("CP1", 1))
+    }
+
+    @Test fun `a free connector has no session, also when its stop never came`() = runTest {
+        val svc = newService()
+        svc.registerSession("CP1", mockk(relaxed = true))
+        svc.handleStartTransaction("CP1", StartTransactionRequest(1, "T", 0))
+        svc.handleStatusNotification("CP1", StatusNotificationRequest(1, ChargePointStatus.Available))
+        assertNull(svc.activeTransactionId("CP1", 1))
+    }
+
+    @Test fun `after a reconnect, a charging car is not taken for no car`() = runTest {
+        val svc = newService()
+        svc.registerSession("CP1", mockk(relaxed = true))
+        svc.handleMeterValues("CP1", power(2300, 77)) // before any status
+        assertNull(svc.connectorStatus("CP1", 1))
+        assertEquals(ChargerConnection.Unknown, OcppCharger("CP1", 1, svc).getState()?.update?.connection)
+    }
+
+    @Test fun `a stop does not hide that the car is still there`() = runTest {
+        val svc = newService()
+        svc.registerSession("CP1", mockk(relaxed = true))
+        val id = svc.handleStartTransaction("CP1", StartTransactionRequest(1, "T", 0)).transactionId
+        svc.handleStatusNotification("CP1", StatusNotificationRequest(1, ChargePointStatus.Finishing))
+        svc.handleStopTransaction("CP1", StopTransactionRequest(id, 100))
+        assertEquals(ChargePointStatus.Finishing, svc.connectorStatus("CP1", 1))
+    }
+
+    @Test fun `an accepted charger that connects again is asked for its status, an unknown one is not`() = runTest {
+        val svc = newService()
+        fun connection(sent: java.util.concurrent.BlockingQueue<String>) = mockk<DefaultWebSocketSession>(relaxed = true).also {
+            coEvery { it.send(any()) } answers { sent.add((firstArg<Frame>() as Frame.Text).readText()); Unit }
+        }
+        val first = java.util.concurrent.LinkedBlockingQueue<String>()
+        svc.registerSession("CP1", connection(first))
+        svc.handleBootNotification("CP1", BootNotificationRequest("Acme", "X1"))
+        val second = java.util.concurrent.LinkedBlockingQueue<String>()
+        svc.registerSession("CP1", connection(second))
+        val asked = second.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertContains(asked!!, """"TriggerMessage",{"requestedMessage":"StatusNotification"}""")
+        assertTrue(first.isEmpty(), "after a boot it reports by itself")
     }
 }

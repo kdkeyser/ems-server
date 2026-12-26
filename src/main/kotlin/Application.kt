@@ -35,11 +35,9 @@ import io.konektis.ocpp.configureChargerSetupApi
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.runBlocking
 import kotlin.system.exitProcess
 
@@ -121,38 +119,40 @@ class Main : Klogging {
             }
         })
 
-        coroutineScope {
-            energyManager.loadControl()
-            launch {
-                while (true) {
-                    reloadMutex.withLock {
+        try {
+            coroutineScope {
+                energyManager.loadControl()
+                launch {
+                    controlLoop(reloadMutex, { configService.current().pollIntervalMs }) {
                         dataCollector.refresh()
                         energyManager.tick()
                     }
-                    delay(configService.current().pollIntervalMs)
+                }
+                // Apply every saved change to the running devices. In `file` mode the config never changes.
+                val reloader = ConfigReloader(config, worldHolder, { World.fromConfig(it, component.ocppService) }, reloadMutex)
+                launch { configService.configFlow.collect(reloader::apply) }
+                launch { component.carDataService.start() }
+                launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
+                launch {
+                    val server = embeddedServer(Netty, port = 8080) {
+                        module(
+                            energyManager, dataCollector.statusStateFlow,
+                            component.ocppService,
+                            component.historyRepository, config.clickhouse,
+                            configService,
+                            users, SessionService(database),
+                            component.carDataService,
+                        )
+                        configureDashboards(database, config.clickhouse)
+                    }
+                    server.start(wait = false) // the loops keep this scope open
                 }
             }
-            // Apply every saved change to the running devices. In `file` mode the config never changes.
-            val reloader = ConfigReloader(config, worldHolder, { World.fromConfig(it, component.ocppService) }, reloadMutex)
-            launch { configService.configFlow.collect(reloader::apply) }
-            launch { component.carDataService.start() }
-            launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
-            launch {
-                val server = embeddedServer(Netty, port = 8080) {
-                    module(
-                        energyManager, dataCollector.statusStateFlow,
-                        component.ocppService,
-                        component.historyRepository, config.clickhouse,
-                        configService,
-                        users, SessionService(database),
-                        component.carDataService,
-                    )
-                    configureDashboards(database, config.clickhouse)
-                }
-                server.start(wait = true)
-            }
+        } catch (e: Throwable) {
+            // One part that fails ends all of them. Exiting hands the battery back, and Docker starts the server again.
+            logger.error("FATAL: the server stops", e)
+            exitProcess(1)
         }
-
     }
 }
 

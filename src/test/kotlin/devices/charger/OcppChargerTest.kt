@@ -201,17 +201,24 @@ class OcppChargerTest {
     }
 
     @Test
-    fun `rejected profile is retried on the next tick`() = runTest {
+    fun `a rejected profile is retried after the backoff window, also with another current`() = runTest {
+        val time = TestTimeSource()
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 7
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returnsMany listOf(CommandResult.Refused, CommandResult.Accepted)
-        val charger = OcppCharger("CP1", 1, svc)
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returnsMany listOf(CommandResult.TimedOut, CommandResult.Accepted)
+        val charger = OcppCharger("CP1", 1, svc, time = time)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
-        charger.apply(ChargerCommand.Charge(Ampere(16)))
+        time += 5.seconds
+        charger.apply(ChargerCommand.Charge(Ampere(15)))
+        coVerify(exactly = 1) { svc.setChargingProfile(any(), any(), any(), any()) }
 
-        coVerify(exactly = 2) { svc.setChargingProfile("CP1", 1, 16.0, ChargingRateUnitType.A) }
+        time += 25.seconds
+        charger.apply(ChargerCommand.Charge(Ampere(14)))
+        charger.apply(ChargerCommand.Charge(Ampere(13))) // accepted, so a change goes out at once again
+        coVerify(exactly = 1) { svc.setChargingProfile("CP1", 1, 14.0, ChargingRateUnitType.A) }
+        coVerify(exactly = 1) { svc.setChargingProfile("CP1", 1, 13.0, ChargingRateUnitType.A) }
     }
 
     @Test
@@ -303,5 +310,16 @@ class OcppChargerTest {
         charger.apply(ChargerCommand.Stop)
 
         coVerifyOrder { svc.remoteStop("CP1", 42); svc.remoteStop("CP1", 43) }
+    }
+
+    @Test
+    fun `a profile whose answer was not waited for is not sent again at once`() = runTest {
+        val svc = mockk<OcppService>()
+        every { svc.activeTransactionId("CP1", 1) } returns 7
+        every { svc.isPowerControlCapable("CP1") } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val charger = OcppCharger("CP1", 1, svc, time = TestTimeSource())
+        repeat(2) { kotlinx.coroutines.withTimeoutOrNull(5.seconds) { charger.apply(ChargerCommand.Charge(Ampere(16))) } }
+        coVerify(exactly = 1) { svc.setChargingProfile(any(), any(), any(), any()) }
     }
 }

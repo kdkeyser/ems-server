@@ -44,6 +44,7 @@ enum class OutboundAction {
     Reset,
     ClearChargingProfile,
     SetChargingProfile,
+    TriggerMessage,
 }
 
 /** How a call to a charge point ended. */
@@ -180,6 +181,10 @@ data class RemoteStopTransactionRequest(val transactionId: Int)
 
 @Serializable
 data class ResetRequest(val type: ResetType)
+
+/** Asks for a message the charge point otherwise sends by itself, for all its connectors. */
+@Serializable
+data class TriggerMessageRequest(val requestedMessage: InboundAction)
 
 enum class ResetType { Hard, Soft }
 

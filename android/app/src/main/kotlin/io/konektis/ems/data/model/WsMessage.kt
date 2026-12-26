@@ -17,6 +17,10 @@ data class ChargerControl(
     val charging: Boolean = true,
 )
 
+/** What the fixed current may be, in whole amps. An older server doesn't say; it then is what most chargers can do. */
+@Serializable
+data class AmpRange(val min: Int = 6, val max: Int = 32)
+
 /** The car's charge level in %, and when the car measured it (epoch ms; null from an older server). */
 data class CarBattery(val soc: Int, val updatedAt: Long?)
 
@@ -28,7 +32,7 @@ sealed class Message {
     @Serializable @SerialName("Authenticated") data class Authenticated(val username: String, val canChangeMode: Boolean = false) : Message()
     @Serializable @SerialName("Unauthorized") data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate") data class ModeUpdate(val mode: ManagerMode) : Message()
-    @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl) : Message()
+    @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl, val amps: AmpRange? = null) : Message()
     @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
 }
 

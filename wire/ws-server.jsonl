@@ -2,6 +2,7 @@
 {"type":"Authenticated","username":"anna","canChangeMode":false}
 {"type":"Unauthorized","username":"anna"}
 {"type":"ModeUpdate","mode":"MANUAL"}
+{"type":"ChargerControlUpdate","control":{"mode":"FIXED","fixedAmps":10,"charging":false},"amps":{"min":6,"max":16}}
 {"type":"ChargerControlUpdate","control":{"mode":"FIXED","fixedAmps":10,"charging":false}}
 {"type":"CarStateUpdate","soc":62,"updatedAt":1700000000000}
 {"type":"CarStateUpdate","soc":null}

@@ -8,6 +8,8 @@ data class WorldSnapshot(
     val gridPower: Watt,          // signed: negative = exporting, positive = importing
     val batteryPower: Watt,       // net power: positive = charging, negative = discharging
     val chargerPower: Watt,
+    /** What the heat pump uses while it stores heat, which the car may have instead. Zero when it only heats as needed. */
+    val storedHeatPower: Watt = Watt.ZERO,
     val chargerMinAmps: Ampere,      // from config: minimum amps before charger stops
     val chargerMaxAmps: Ampere,      // from config: maximum amps
     val chargerOverride: ChargerCommand? = null  // non-null = forced command (Stop / Fixed); null = compute from surplus

@@ -15,7 +15,11 @@ that moment. It is off until an admin turns it on. The EMS never switches the he
 ## When it happens
 
 - **It starts** when the home battery is at least 90% full and at least 2000 W (adjustable) has been left over
-  for 5 minutes. That is what the heat pump could use without importing: a car charging on solar goes first.
+  for 5 minutes. Left over is what the heat pump could use without importing, after the car and the battery.
+- **The order** for solar power is: the car, the battery, heat. A car that is plugged in while heat is being stored
+  gets the sun after a minute, and heat only what remains.
+- **Measured, not assumed:** what the battery and the car really take counts, not what they could take. A battery
+  that slows down when nearly full leaves more for heat, about a minute later.
 - **Meanwhile** the power limit follows the sun, but stays at least half of the starting value.
 - **It stops** after 5 minutes with less than half the starting value, or at once when the battery drops below 80%.
 - **Without a home battery** only the left-over power counts.

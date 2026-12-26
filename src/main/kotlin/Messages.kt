@@ -1,6 +1,7 @@
 package io.konektis
 
 import io.konektis.devices.Ampere
+import io.konektis.ems.AmpRange
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
@@ -34,7 +35,8 @@ sealed class Message {
     @Serializable @SerialName("ModeUpdate")
     data class ModeUpdate(val mode: ManagerMode) : Message()
     @Serializable @SerialName("ChargerControlUpdate")
-    data class ChargerControlUpdate(val control: ChargerControl) : Message()
+    /** [amps]: what the fixed current may be; null without a charger. */
+    data class ChargerControlUpdate(val control: ChargerControl, val amps: AmpRange? = null) : Message()
     @Serializable @SerialName("CarStateUpdate")
     /** [updatedAt]: when the car measured it, in epoch milliseconds. The level can be days old. */
     data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()

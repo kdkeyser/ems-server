@@ -1,6 +1,7 @@
 package io.konektis.ems.data.ws
 
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
@@ -46,6 +47,9 @@ class ControlWsClient(
 
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()
+
+    private val _chargerAmps = MutableStateFlow(AmpRange())
+    val chargerAmps: StateFlow<AmpRange> = _chargerAmps.asStateFlow()
 
     private val _carBattery = MutableStateFlow<CarBattery?>(null)
     val carBattery: StateFlow<CarBattery?> = _carBattery.asStateFlow()
@@ -97,7 +101,10 @@ class ControlWsClient(
                                     return@keepConnected Next.GiveUp // the same login would be refused again
                                 }
                                 is Message.ModeUpdate -> _mode.value = msg.mode
-                                is Message.ChargerControlUpdate -> _chargerControl.value = msg.control
+                                is Message.ChargerControlUpdate -> {
+                                    _chargerAmps.value = msg.amps ?: AmpRange()
+                                    _chargerControl.value = msg.control
+                                }
                                 is Message.CarStateUpdate -> _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
                             }
                         }

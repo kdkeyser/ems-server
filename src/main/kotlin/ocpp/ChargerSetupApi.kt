@@ -28,7 +28,7 @@ private data class ChargerResponse(
     val smartChargingSupported: Boolean, val powerReadable: Boolean, val connectors: List<ConnectorResponse>,
 )
 
-@Serializable private data class ConnectorResponse(val connectorId: Int, val status: ChargePointStatus, val powerW: Int?)
+@Serializable private data class ConnectorResponse(val connectorId: Int, val status: ChargePointStatus?, val powerW: Int?)
 
 @Serializable
 private data class SessionResponse(

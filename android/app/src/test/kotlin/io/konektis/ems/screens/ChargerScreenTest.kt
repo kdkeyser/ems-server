@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerConnection
+import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
@@ -42,6 +43,7 @@ class ChargerScreenTest : ScreenTest() {
         mode: ManagerMode = ManagerMode.AUTO,
         controlState: ControlState = ControlState.Authenticated,
         carBattery: CarBattery? = null,
+        amps: AmpRange = AmpRange(),
     ) {
         control = initial
         val status = StatusState(
@@ -50,7 +52,7 @@ class ChargerScreenTest : ScreenTest() {
         )
         show {
             DisposableEffect(Unit) { onDispose { whileAway() } }
-            ChargerScreen(status, controlState, control, mode, carBattery, onSetCharging = { sent += it })
+            ChargerScreen(status, controlState, control, mode, carBattery, amps, onSetCharging = { sent += it })
         }
     }
 
@@ -95,6 +97,14 @@ class ChargerScreenTest : ScreenTest() {
         assertEquals(emptyList(), sent)
         button(R.string.charger_start).performScrollTo().performClick()
         assertEquals(listOf(ChargerControl(ChargerMode.FIXED, 10, charging = true)), sent)
+    }
+
+    @Test
+    fun `the current can only be what the server says the charger may have`() {
+        open(ChargerControl(ChargerMode.FIXED, 32, charging = false), amps = AmpRange(8, 16))
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(16f, 8f..16f, 7))).assertExists()
+        button(R.string.charger_start).performScrollTo().performClick()
+        assertEquals(listOf(ChargerControl(ChargerMode.FIXED, 16, charging = true)), sent)
     }
 
     private fun chooseFixed(amps: Float) {

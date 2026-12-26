@@ -15,7 +15,7 @@ export type Charger = {
   online: boolean;
   smartChargingSupported: boolean;
   powerReadable: boolean;
-  connectors: { connectorId: number; status: ConnectorStatus; powerW: number | null }[];
+  connectors: { connectorId: number; status: ConnectorStatus | null; powerW: number | null }[];
 };
 /** With `acceptsUnknown`, idTags outside the list may charge as well. */
 export type IdTags = { idTags: string[]; acceptsUnknown: boolean };

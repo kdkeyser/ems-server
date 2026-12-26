@@ -74,7 +74,7 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
             launch {
                 energyManager.chargerControlFlow.collect { control ->
                     if (isAuthenticated()) {
-                        sendMessage(Message.ChargerControlUpdate(control))
+                        sendMessage(Message.ChargerControlUpdate(control, energyManager.chargerAmps))
                     }
                 }
             }
@@ -116,7 +116,7 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                             sendMessage(Message.Authenticated(message.username, user.canChangeMode()))
                                             // Send the current mode immediately so the client reflects it on connect.
                                             sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
-                                            sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value))
+                                            sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value, energyManager.chargerAmps))
                                             sendMessage(energyManager.carBatteryFlow.value.toMessage())
                                         }
                                         launch {

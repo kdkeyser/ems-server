@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
@@ -54,6 +55,7 @@ fun ChargerScreen(
     chargerControl: ChargerControl?,
     mode: ManagerMode?,
     carBattery: CarBattery? = null,
+    amps: AmpRange = AmpRange(),
     onSetCharging: (ChargerControl) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -81,6 +83,7 @@ fun ChargerScreen(
                 ChargerControls(
                     control = chargerControl,
                     mode = mode,
+                    amps = amps,
                     onSetCharging = onSetCharging,
                 )
             } else {
@@ -110,6 +113,7 @@ private fun <T : Any> savedFor(situation: String) = Saver<MutableState<T>, Array
 private fun ChargerControls(
     control: ChargerControl,
     mode: ManagerMode?,
+    amps: AmpRange,
     onSetCharging: (ChargerControl) -> Unit,
 ) {
     val ems = LocalEmsColors.current
@@ -119,7 +123,7 @@ private fun ChargerControls(
     var selectedMode by rememberSaveable(control, mode, saver = savedFor("$control $mode")) {
         mutableStateOf(if (control.mode == ChargerMode.SOLAR && solarAllowed) ChargerMode.SOLAR else ChargerMode.FIXED)
     }
-    var fixedAmps by rememberSaveable(control, saver = savedFor("$control")) { mutableStateOf(control.fixedAmps.coerceIn(6, 32)) }
+    var fixedAmps by rememberSaveable(control, amps, saver = savedFor("$control $amps")) { mutableStateOf(control.fixedAmps.coerceIn(amps.min, amps.max)) }
 
     /** The start or stop the server hasn't confirmed yet. */
     var pending by rememberSaveable { mutableStateOf<PendingChange?>(null) }
@@ -176,16 +180,16 @@ private fun ChargerControls(
                     onValueChangeFinished = {
                         liveChargingUpdate(sessionActive, ChargerMode.FIXED, fixedAmps)?.let(onSetCharging)
                     },
-                    valueRange = 6f..32f,
-                    steps = 25,
+                    valueRange = amps.min.toFloat()..amps.max.toFloat(),
+                    steps = (amps.max - amps.min - 1).coerceAtLeast(0),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(stringResource(R.string.charger_amps, 6), fontSize = 11.sp, color = ems.idle)
-                    Text(stringResource(R.string.charger_amps, 32), fontSize = 11.sp, color = ems.idle)
+                    Text(stringResource(R.string.charger_amps, amps.min), fontSize = 11.sp, color = ems.idle)
+                    Text(stringResource(R.string.charger_amps, amps.max), fontSize = 11.sp, color = ems.idle)
                 }
             }
         }

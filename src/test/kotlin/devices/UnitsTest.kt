@@ -12,8 +12,13 @@ class UnitsTest {
         assertEquals(Watt(500), Watt(2000) - Watt(1500))
         assertEquals(Watt(-300), -Watt(300))
         assertEquals(Watt(300), Watt(-300).absolute)
-        assertEquals(Watt(600), listOf(Watt(100), Watt(500)).sum())
+        assertEquals(Watt(600), listOf(Watt(100), Watt(500)).sumOrNull())
         assertTrue(Watt(-50) < Watt.ZERO)
+    }
+
+    @Test fun `a sum with an unknown part is unknown`() {
+        assertEquals(null, listOf(Watt(100), null).sumOrNull())
+        assertEquals(null, emptyList<Watt>().sumOrNull())
     }
 
     @Test fun `power at a voltage is whole amps, rounded down, and back`() {

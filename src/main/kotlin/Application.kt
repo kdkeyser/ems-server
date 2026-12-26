@@ -28,7 +28,7 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import io.konektis.ocpp.configureOcppServer
-import io.konektis.ocpp.configureOcppWebUi
+import io.konektis.ocpp.configureChargerSetupApi
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.coroutineScope
@@ -178,11 +178,11 @@ fun Application.module(
     configureSecurity(users, sessions)
     configureUserApi(users, sessions)
     configureSockets(energyManager, users)
-    configureStatusPage(statusFlow)
+    configureStatusFeed(statusFlow)
     configureLiveFeed(energyManager, statusFlow, users, sessions)
     configureControlApi(energyManager)
     configureOcppServer(ocppService)
-    configureOcppWebUi(ocppService, energyManager)
+    configureChargerSetupApi(ocppService)
     configureHistoryAuthenticated(clickhouse, historyRepository)
     configureConfigApi(configService)
     configureWebApp()

@@ -1,16 +1,17 @@
 package io.konektis.users
 
-import io.konektis.ChargerControl
-import io.konektis.ChargerMode
+import io.konektis.ManagerMode
+import io.konektis.api
 import io.konektis.config.*
-import io.konektis.configureStatusPage
+import io.konektis.configureControlApi
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.history.HistoryRepository
 import io.konektis.history.configureHistoryAuthenticated
 import io.konektis.ocpp.*
 import io.konektis.ocpp.db.*
-import io.ktor.client.request.*
+import io.konektis.webSignIn
+import io.konektis.webTestConfig
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
@@ -20,7 +21,6 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.server.websocket.WebSockets
 import io.mockk.mockk
-import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.*
 
 /** The roles table of the design, over HTTP: every row for an admin, a normal user and nobody. */
@@ -31,7 +31,7 @@ class RolesTest {
     ).also { it.initStores() }
     private val energyManager = EnergyManager(
         io.konektis.devices.World(mockk(relaxed = true), null, emptyMap(), null, null),
-        mockk(relaxed = true), SurplusPriorityStrategy(), SqlChargerControlStore(db),
+        webTestConfig(), SurplusPriorityStrategy(), SqlChargerControlStore(db),
     )
     private val fileConfig = Config(
         grid = Grid(GridMeterType.P1HomeWizard, "192.168.1.1"),
@@ -47,10 +47,12 @@ class RolesTest {
         application {
             install(ContentNegotiation) { json() }
             install(WebSockets)
-            testSecurity(TestAccounts(db))
-            configureStatusPage(emptyFlow())
+            val accounts = TestAccounts(db)
+            testSecurity(accounts)
+            configureUserApi(accounts.users, accounts.sessions)
             configureHistoryAuthenticated(ClickHouseConfig(enabled = false), HistoryRepository(ClickHouseConfig(), mockk()))
-            configureOcppWebUi(ocpp, energyManager)
+            configureControlApi(energyManager)
+            configureChargerSetupApi(ocpp)
             configureConfigApi(config)
         }
         test()
@@ -58,11 +60,7 @@ class RolesTest {
 
     private suspend fun ApplicationTestBuilder.call(
         method: HttpMethod, path: String, body: String?, login: Pair<String, String>?,
-    ): HttpResponse = client.request(path) {
-        this.method = method
-        login?.let { basicAuth(it.first, it.second) }
-        body?.let { contentType(ContentType.Application.Json); setBody(it) }
-    }
+    ): HttpResponse = (login?.let { webSignIn(it.first, it.second) } ?: client).api(method, path, body)
 
     private val admin = "admin" to "secret"
     private val family = "family" to "family-pw"
@@ -70,25 +68,21 @@ class RolesTest {
     private class Endpoint(val method: HttpMethod, val path: String, val body: String? = null)
 
     private val everyone = listOf(
-        Endpoint(HttpMethod.Get, "/status"),
         Endpoint(HttpMethod.Get, "/history"),
-        Endpoint(HttpMethod.Get, "/ocpp-ui"),
-        Endpoint(HttpMethod.Get, "/ocpp-ui/api/state"),
-        Endpoint(HttpMethod.Get, "/ocpp-ui/api/chargepoints"),
-        Endpoint(HttpMethod.Get, "/ocpp-ui/api/transactions"),
-        Endpoint(HttpMethod.Get, "/ocpp-ui/api/chargepoints/CP1/charger-control"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/charger-control", """{"mode":"SOLAR","fixedAmps":16,"charging":true}"""),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/start", "{}"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/stop", "{}"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/set-current", """{"amps":10.0}"""),
+        Endpoint(HttpMethod.Get, "/api/me"),
+        Endpoint(HttpMethod.Put, "/api/charging", """{"mode":"SOLAR","fixedAmps":16,"charging":true}"""),
+        Endpoint(HttpMethod.Put, "/api/charging", """{"mode":"FIXED","fixedAmps":10,"charging":false}"""),
     )
     private val adminsOnly = listOf(
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/reset", "{}"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/clear-profile", "{}"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/accepted", """{"accepted":true}"""),
-        Endpoint(HttpMethod.Get, "/ocpp-ui/api/idtags"),
-        Endpoint(HttpMethod.Post, "/ocpp-ui/api/idtags", """{"idTag":"NEW","status":"Accepted"}"""),
-        Endpoint(HttpMethod.Delete, "/ocpp-ui/api/idtags/KEEP"),
+        Endpoint(HttpMethod.Put, "/api/mode", """{"mode":"MANUAL"}"""),
+        Endpoint(HttpMethod.Get, "/api/chargers"),
+        Endpoint(HttpMethod.Put, "/api/chargers/CP1/accepted", """{"accepted":true}"""),
+        Endpoint(HttpMethod.Post, "/api/chargers/CP1/reset"),
+        Endpoint(HttpMethod.Post, "/api/chargers/CP1/clear-profiles"),
+        Endpoint(HttpMethod.Get, "/api/idtags"),
+        Endpoint(HttpMethod.Put, "/api/idtags/NEW"),
+        Endpoint(HttpMethod.Delete, "/api/idtags/KEEP"),
+        Endpoint(HttpMethod.Get, "/api/sessions"),
         Endpoint(HttpMethod.Get, "/config-ui"),
         Endpoint(HttpMethod.Get, "/api/config"),
         Endpoint(HttpMethod.Get, "/api/config/schema"),
@@ -109,7 +103,7 @@ class RolesTest {
         for (login in listOf(admin, family)) for (e in everyone) {
             val status = call(e.method, e.path, e.body, login).status
             // 503: history answers, but ClickHouse is off in this test.
-            assertTrue(status == HttpStatusCode.OK || e.path == "/history" && status == HttpStatusCode.ServiceUnavailable,
+            assertTrue(status.isSuccess() || e.path == "/history" && status == HttpStatusCode.ServiceUnavailable,
                 "${login.first}: ${e.method} ${e.path} -> $status")
         }
     }
@@ -117,36 +111,23 @@ class RolesTest {
     @Test fun `setup endpoints refuse a normal user and change nothing`() = server {
         startApplication()
         ocpp.putIdTag("KEEP", "Accepted")
+        ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
         for (e in adminsOnly)
             assertEquals(HttpStatusCode.Forbidden, call(e.method, e.path, e.body, family).status, "${e.method} ${e.path}")
+        assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
+        assertFalse(ocpp.listChargePoints().single().accepted)
         assertEquals(setOf("KEEP"), ocpp.listIdTags().map { it.idTag }.toSet() - OcppService.EMS_ID_TAG)
         assertEquals("192.168.1.1", config.current().grid.host)
     }
 
     @Test fun `setup endpoints let an admin through`() = server {
+        startApplication()
+        ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
         for (e in adminsOnly) {
             val status = call(e.method, e.path, e.body, admin).status
             // 502: no charger is connected to act on the command.
-            assertTrue(status == HttpStatusCode.OK || status == HttpStatusCode.BadGateway, "${e.method} ${e.path} -> $status")
+            assertTrue(status.isSuccess() || status == HttpStatusCode.BadGateway, "${e.method} ${e.path} -> $status")
         }
-    }
-
-    @Test fun `a normal user starts and stops charging`() = server {
-        startApplication()
-        call(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/stop", "{}", family)
-        assertFalse(energyManager.chargerControlFlow.value.charging)
-        call(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/start", "{}", family)
-        assertTrue(energyManager.chargerControlFlow.value.charging)
-        call(HttpMethod.Post, "/ocpp-ui/api/chargepoints/CP1/set-current", """{"amps":10.0}""", family)
-        assertEquals(ChargerControl(ChargerMode.FIXED, 10, true), energyManager.chargerControlFlow.value)
-    }
-
-    @Test fun `only an admin sees which charge card a session used`() = server {
-        TransactionStore(db).record(1, "CP1", 1, "CARD-123", 0, 500, 0, 1, null)
-        assertContains(call(HttpMethod.Get, "/ocpp-ui/api/transactions", null, admin).bodyAsText(), "CARD-123")
-        val seen = call(HttpMethod.Get, "/ocpp-ui/api/transactions", null, family).bodyAsText()
-        assertFalse("CARD-123" in seen)
-        assertContains(seen, """"meterStop":500""")
     }
 
     @Test fun `config responses hold no passwords and can be saved back`() = server {

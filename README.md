@@ -182,6 +182,26 @@ The server runs as a container on the NAS via `docker-compose.yml` (EMS + option
 (override with the `EMS_CONFIG` env var) so device IPs, credentials, and the DB path can change
 without rebuilding the image. See `deploy/` and `deploy_to_nas.sh`.
 
+### Backup and restore
+
+`./backup_nas.sh [folder]` saves the users, devices, settings and charging sessions, together with `.env`,
+`config.yaml` and `docker-compose.yml`, to this computer (default `~/ems-backups`). `ems-server` stops for a
+few seconds meanwhile, so run it when the car isn't charging. The backup holds passwords: keep it private.
+The power history (ClickHouse) and Grafana's own data are not included.
+
+To restore, copy the backup to `/Volume1/ems` on the NAS and run there, with the car not charging:
+
+```bash
+cd /Volume1/ems && mkdir restore && tar -xzf ems-backup-<date>.tar.gz -C restore
+docker stop ems-server
+docker run --rm --user 0 --volumes-from ems-server -v "$PWD/restore/data:/restore:ro" --entrypoint sh \
+  localhost/ems-server:latest -c 'rm -f /data/ems.db* && cp /restore/ems.db /data/ && chown -R ems:ems /data'
+docker start ems-server
+rm -r restore
+```
+
+On a new NAS, first put `restore/.env` in `/Volume1/ems` and run `./deploy_to_nas.sh`, then restore.
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md) for the data-flow diagram and component

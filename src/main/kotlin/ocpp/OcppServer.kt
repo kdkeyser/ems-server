@@ -5,6 +5,9 @@ import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.serialization.json.*
 
@@ -40,6 +43,8 @@ class OcppMessageHandler(private val service: OcppService) {
                     log.debug("recv from {cp}: {msg}", chargePointId, text)
                     try {
                         processMessage(chargePointId, text)?.let { session.send(Frame.Text(it)) }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         log.error("error handling message from {cp}: {err}", chargePointId, e.message)
                         val messageId = runCatching {
@@ -49,11 +54,16 @@ class OcppMessageHandler(private val service: OcppService) {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             log.error("connection error for {cp}: {err}", chargePointId, e.message)
         } finally {
-            service.unregisterSession(chargePointId, session)
-            log.info("OCPP connection closed for {cp}", chargePointId)
+            // Also when this connection's coroutine was cancelled, or the charger would stay listed as connected.
+            withContext(NonCancellable) {
+                service.unregisterSession(chargePointId, session)
+                log.info("OCPP connection closed for {cp}", chargePointId)
+            }
         }
     }
 
@@ -98,25 +108,22 @@ class OcppMessageHandler(private val service: OcppService) {
             return errorResponse(uniqueId, ErrorCode.SecurityError, "Charge point not accepted")
         }
         val responsePayload: JsonObject = when (action) {
-            InboundAction.BootNotification ->
-                json.encodeToJsonElement(service.handleBootNotification(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.Heartbeat ->
-                json.encodeToJsonElement(service.handleHeartbeat(chargePointId)).jsonObject
-            InboundAction.Authorize ->
-                json.encodeToJsonElement(service.handleAuthorize(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.StartTransaction ->
-                json.encodeToJsonElement(service.handleStartTransaction(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.StopTransaction ->
-                json.encodeToJsonElement(service.handleStopTransaction(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.StatusNotification ->
-                json.encodeToJsonElement(service.handleStatusNotification(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.MeterValues ->
-                json.encodeToJsonElement(service.handleMeterValues(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            InboundAction.DataTransfer ->
-                json.encodeToJsonElement(service.handleDataTransfer(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
+            InboundAction.BootNotification -> answer(payload) { r: BootNotificationRequest -> service.handleBootNotification(chargePointId, r) }
+            InboundAction.Heartbeat -> encode(service.handleHeartbeat())
+            InboundAction.Authorize -> answer(payload) { r: AuthorizeRequest -> service.handleAuthorize(r) }
+            InboundAction.StartTransaction -> answer(payload) { r: StartTransactionRequest -> service.handleStartTransaction(chargePointId, r) }
+            InboundAction.StopTransaction -> answer(payload) { r: StopTransactionRequest -> service.handleStopTransaction(chargePointId, r) }
+            InboundAction.StatusNotification -> answer(payload) { r: StatusNotificationRequest -> service.handleStatusNotification(chargePointId, r) }
+            InboundAction.MeterValues -> answer(payload) { r: MeterValuesRequest -> service.handleMeterValues(chargePointId, r) }
+            InboundAction.DataTransfer -> encode(service.handleDataTransfer())
         }
         return buildJsonArray { add(MessageType.CALL_RESULT.value); add(uniqueId); add(responsePayload) }.toString()
     }
+
+    private inline fun <reified T> encode(response: T): JsonObject = json.encodeToJsonElement(response).jsonObject
+
+    private inline fun <reified Q, reified R> answer(payload: JsonObject, handle: (Q) -> R): JsonObject =
+        encode(handle(json.decodeFromJsonElement<Q>(payload)))
 
     private fun errorResponse(uniqueId: String, code: ErrorCode, desc: String): String =
         buildJsonArray { add(MessageType.CALL_ERROR.value); add(uniqueId); add(code.name); add(desc); add(JsonObject(emptyMap())) }.toString()

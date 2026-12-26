@@ -2,21 +2,21 @@ package io.konektis.ocpp.db
 
 import org.jetbrains.exposed.v1.core.Table
 
+/** Older databases also hold `firmware` and `last_boot_at`, which nothing read. */
 object OcppChargePoints : Table("ocpp_charge_points") {
     val chargePointId = varchar("charge_point_id", 64)
     val accepted = bool("accepted").default(false)
     val vendor = varchar("vendor", 128).nullable()
     val model = varchar("model", 128).nullable()
-    val firmware = varchar("firmware", 128).nullable()
     val smartChargingSupported = bool("smart_charging_supported").default(false)
     val powerImportSeen = bool("power_import_seen").default(false)
-    val lastBootAt = long("last_boot_at").nullable()
     override val primaryKey = PrimaryKey(chargePointId)
 }
 
 object OcppIdTags : Table("ocpp_id_tags") {
     val idTag = varchar("id_tag", 64)
     val status = varchar("status", 32)
+    /** ISO-8601 instant. */
     val expiryDate = varchar("expiry_date", 64).nullable()
     override val primaryKey = PrimaryKey(idTag)
 }

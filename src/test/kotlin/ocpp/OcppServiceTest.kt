@@ -44,9 +44,9 @@ class OcppServiceTest {
         val svc = newService()
         svc.registerSession("CP03", mockk(relaxed = true))
         val start = svc.handleStartTransaction("CP03",
-            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0, timestamp = "2026-01-01T00:00:00Z"))
+            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0))
         svc.handleStopTransaction("CP03",
-            StopTransactionRequest(transactionId = start.transactionId, timestamp = "2026-01-01T01:00:00Z", meterStop = 1000))
+            StopTransactionRequest(transactionId = start.transactionId, meterStop = 1000))
         val recent = svc.recentTransactions(10)
         assertEquals(1, recent.size)
         assertEquals(1000, recent.first().meterStop)
@@ -57,7 +57,7 @@ class OcppServiceTest {
         val svc = newService()
         svc.registerSession("CP04", mockk(relaxed = true))
         svc.handleStatusNotification("CP04",
-            StatusNotificationRequest(connectorId = 1, errorCode = ChargePointErrorCode.NoError, status = ChargePointStatus.Available))
+            StatusNotificationRequest(connectorId = 1, status = ChargePointStatus.Available))
         val cp = svc.stateFlow.value.chargePoints.single { it.chargePointId == "CP04" }
         assertEquals(ChargePointStatus.Available, cp.connectors.single().status)
     }
@@ -68,15 +68,15 @@ class OcppServiceTest {
         val svc1 = newServiceOn(db)
         svc1.registerSession("CP1", mockk(relaxed = true))
         val first = svc1.handleStartTransaction("CP1",
-            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0, timestamp = "2026-01-01T00:00:00Z"))
+            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0))
         svc1.handleStopTransaction("CP1",
-            StopTransactionRequest(transactionId = first.transactionId, timestamp = "2026-01-01T01:00:00Z", meterStop = 500))
+            StopTransactionRequest(transactionId = first.transactionId, meterStop = 500))
 
         // simulate restart: new service over the SAME db
         val svc2 = newServiceOn(db)
         svc2.registerSession("CP1", mockk(relaxed = true))
         val second = svc2.handleStartTransaction("CP1",
-            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0, timestamp = "2026-01-01T02:00:00Z"))
+            StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0))
         assertTrue(second.transactionId > first.transactionId)
     }
 
@@ -87,13 +87,13 @@ class OcppServiceTest {
 
         // W passthrough
         svc.handleMeterValues("CP1", MeterValuesRequest(connectorId = 1, meterValue = listOf(
-            MeterValue("t", listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
-        assertEquals(2300, svc.latestPowerW("CP1", 1))
+            MeterValue(listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
+        assertEquals(2300, svc.latestPowerReading("CP1", 1)?.watts)
 
         // kW -> W
         svc.handleMeterValues("CP1", MeterValuesRequest(connectorId = 1, meterValue = listOf(
-            MeterValue("t", listOf(SampledValue(value = "3.5", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.kW))))))
-        assertEquals(3500, svc.latestPowerW("CP1", 1))
+            MeterValue(listOf(SampledValue(value = "3.5", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.kW))))))
+        assertEquals(3500, svc.latestPowerReading("CP1", 1)?.watts)
     }
 
     @Test
@@ -108,7 +108,7 @@ class OcppServiceTest {
         """.trimIndent()
         val req = json.decodeFromString<MeterValuesRequest>(payload)
         svc.handleMeterValues("CP1", req)
-        assertEquals(2300, svc.latestPowerW("CP1", 1))
+        assertEquals(2300, svc.latestPowerReading("CP1", 1)?.watts)
     }
 
     @Test
@@ -120,7 +120,7 @@ class OcppServiceTest {
         assertNull(svc.activeTransactionId("CP1", 1))
 
         svc.handleMeterValues("CP1", MeterValuesRequest(connectorId = 1, transactionId = 77, meterValue = listOf(
-            MeterValue("t", listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
+            MeterValue(listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
 
         assertEquals(77, svc.activeTransactionId("CP1", 1))
     }
@@ -133,7 +133,7 @@ class OcppServiceTest {
         assertEquals(77, svc.activeTransactionId("CP1", 1))
 
         svc.handleStopTransaction("CP1",
-            StopTransactionRequest(transactionId = 77, timestamp = "2026-01-01T01:00:00Z", meterStop = 1000))
+            StopTransactionRequest(transactionId = 77, meterStop = 1000))
 
         assertNull(svc.activeTransactionId("CP1", 1))
         // We never saw its start, so there is nothing to record in history.
@@ -144,7 +144,7 @@ class OcppServiceTest {
     fun authorizeRejectsBlankIdTag() = runTest {
         val svc = newService(acceptTags = true)
         svc.registerSession("CP1", mockk(relaxed = true))
-        val r = svc.handleAuthorize("CP1", AuthorizeRequest(idTag = ""))
+        val r = svc.handleAuthorize(AuthorizeRequest(idTag = ""))
         assertEquals(AuthorizationStatus.Invalid, r.idTagInfo.status)
     }
 
@@ -170,7 +170,7 @@ class OcppServiceTest {
         // Charger reports an in-flight transaction the server never issued (recovered after restart).
         svc.handleMeterValues("CP1", MeterValuesRequest(connectorId = 1, transactionId = 500, meterValue = emptyList()))
         val resp = svc.handleStartTransaction(
-            "CP1", StartTransactionRequest(connectorId = 1, idTag = "EMS", meterStart = 0, timestamp = "2026-06-10T00:00:00Z"),
+            "CP1", StartTransactionRequest(connectorId = 1, idTag = "EMS", meterStart = 0),
         )
         assertTrue(resp.transactionId > 500, "expected id > 500, got ${resp.transactionId}")
     }
@@ -180,7 +180,7 @@ class OcppServiceTest {
         val svc = newService()
         svc.registerSession("CP1", mockk(relaxed = true))
         svc.handleMeterValues("CP1", MeterValuesRequest(connectorId = 1, meterValue = listOf(
-            MeterValue("t", listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
+            MeterValue(listOf(SampledValue(value = "2300", measurand = Measurand.PowerActiveImport, unit = UnitOfMeasure.W))))))
         val reading = svc.latestPowerReading("CP1", 1)
         assertEquals(2300, reading?.watts)
         assertTrue(reading!!.at.elapsedNow() < 5.seconds)
@@ -191,7 +191,7 @@ class OcppServiceTest {
         val svc = newService(acceptTags = false) // unknown tags are rejected
         svc.registerSession("CP1", mockk(relaxed = true))
         val resp = svc.handleStartTransaction("CP1",
-            StartTransactionRequest(connectorId = 1, idTag = "UNKNOWN", meterStart = 0, timestamp = "2026-01-01T00:00:00Z"))
+            StartTransactionRequest(connectorId = 1, idTag = "UNKNOWN", meterStart = 0))
         assertEquals(AuthorizationStatus.Invalid, resp.idTagInfo.status)
         assertNull(svc.activeTransactionId("CP1", 1),
             "a rejected transaction must not be tracked as charging")
@@ -204,7 +204,7 @@ class OcppServiceTest {
         svcA.registerSession("CP1", mockk(relaxed = true))
         svcA.handleBootNotification("CP1", BootNotificationRequest("Acme", "X1"))
         svcA.applyCapabilityProbe("CP1", GetConfigurationResponse(
-            configurationKey = listOf(ConfigurationKey("SupportedFeatureProfiles", true, "Core,SmartCharging"))))
+            configurationKey = listOf(ConfigurationKey("SupportedFeatureProfiles", "Core,SmartCharging"))))
         assertTrue(svcA.isPowerControlCapable("CP1"))
 
         // Server restart: the charger reconnects but sends no BootNotification
@@ -223,9 +223,9 @@ class OcppServiceTest {
         svc.registerSession("CP1", oldWs)
         svc.registerSession("CP1", newWs)   // charger reconnected while the old socket lingers
         svc.unregisterSession("CP1", oldWs) // the old connection finally times out
-        assertNotNull(svc.getSession("CP1"), "live session must survive the stale close")
+        assertEquals(listOf("CP1"), svc.stateFlow.value.chargePoints.map { it.chargePointId }, "live session must survive the stale close")
         svc.unregisterSession("CP1", newWs)
-        assertNull(svc.getSession("CP1"))
+        assertEquals(emptyList(), svc.stateFlow.value.chargePoints)
     }
 
     @Test
@@ -252,12 +252,12 @@ class OcppServiceTest {
         val svc = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db)) { options }.also { it.initStores() }
         svc.registerSession("CP", mockk(relaxed = true))
         assertEquals(300, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
-        assertEquals(AuthorizationStatus.Accepted, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+        assertEquals(AuthorizationStatus.Accepted, svc.handleAuthorize(AuthorizeRequest("STRANGER")).idTagInfo.status)
 
         options = options.copy(heartbeatInterval = 60, acceptUnknownIdTags = false)
 
         assertEquals(60, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
-        assertEquals(AuthorizationStatus.Invalid, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+        assertEquals(AuthorizationStatus.Invalid, svc.handleAuthorize(AuthorizeRequest("STRANGER")).idTagInfo.status)
         assertFalse(svc.acceptsUnknownIdTags)
     }
 }

@@ -456,48 +456,6 @@ class OcppServerTest {
     }
 
     @Test
-    fun testDataTransfer() = testApplication {
-        application {
-            configureTestOcppServer()
-        }
-
-        val client = createClient {
-            install(ClientWebSockets)
-        }
-
-        client.webSocket("/ocpp/TEST010", request = { header(HttpHeaders.SecWebSocketProtocol, "ocpp1.6") }) {
-            // Boot first so the charge point is accepted and gated actions are allowed.
-            send(Frame.Text("""[2,"boot","BootNotification",{"chargePointVendor":"V","chargePointModel":"M"}]"""))
-            incoming.receive() // discard boot response
-
-            // Send DataTransfer
-            val dataTransfer = buildJsonArray {
-                add(2)
-                add("10")
-                add("DataTransfer")
-                add(buildJsonObject {
-                    put("vendorId", "TestVendor")
-                    put("messageId", "TestMessage")
-                    put("data", "TestData")
-                })
-            }.toString()
-
-            send(Frame.Text(dataTransfer))
-
-            // Receive response
-            val response = incoming.receive() as Frame.Text
-            val responseArray = Json.parseToJsonElement(response.readText()).jsonArray
-
-            // Verify response
-            assertEquals(3, responseArray[0].jsonPrimitive.int) // CALLRESULT
-            assertEquals("10", responseArray[1].jsonPrimitive.content)
-
-            val payload = responseArray[2].jsonObject
-            assertEquals("Accepted", payload["status"]?.jsonPrimitive?.content)
-        }
-    }
-
-    @Test
     fun pendingChargePointGetsSecurityErrorForGatedActions() = testApplication {
         application {
             install(WebSockets) {

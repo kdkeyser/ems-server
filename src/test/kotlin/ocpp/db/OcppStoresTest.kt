@@ -19,7 +19,7 @@ class OcppStoresTest {
         val store = ChargePointStore(db)
         store.init()
 
-        store.recordBoot("CP01", vendor = "Acme", model = "X1", firmware = "1.0")
+        store.recordBoot("CP01", vendor = "Acme", model = "X1")
         val cp = store.get("CP01")
         assertNotNull(cp)
         assertEquals("Acme", cp.vendor)
@@ -52,13 +52,14 @@ class OcppStoresTest {
         val store = TransactionStore(db)
         store.init()
 
-        store.record(
-            transactionId = 1, chargePointId = "CP01", connectorId = 1, idTag = "TAG1",
-            meterStart = 0, meterStop = 1500, startTime = 1000L, stopTime = 2000L, stopReason = Reason.Local
-        )
-        val recent = store.recent(10)
-        assertEquals(1, recent.size)
-        assertEquals(1500, recent.first().meterStop)
+        store.start(transactionId = 1, chargePointId = "CP01", connectorId = 1, idTag = "TAG1", meterStart = 0, startTime = 1000L)
+        assertEquals(TransactionRecord(1, "CP01", 1, "TAG1", 0, null, 1000L, null, null), store.recent(10).single())
+
+        assertFalse(store.stop(1, "CP02", 1500, 2000L, Reason.Local), "another charger's session")
+        assertTrue(store.stop(1, "CP01", 1500, 2000L, Reason.Local))
+        assertEquals(TransactionRecord(1, "CP01", 1, "TAG1", 0, 1500, 1000L, 2000L, Reason.Local), store.recent(10).single())
+        assertFalse(store.stop(1, "CP01", 9999, 3000L, null), "it stopped already")
+        assertEquals(1500, store.recent(10).single().meterStop)
     }
 
     @Test
@@ -68,18 +69,18 @@ class OcppStoresTest {
         store.init()
 
         // First boot — insert path
-        store.recordBoot("CP01", vendor = "Acme", model = "X1", firmware = "1.0")
+        store.recordBoot("CP01", vendor = "Acme", model = "X1")
         assertEquals("X1", store.get("CP01")!!.model)
 
-        // Second boot — update path; model/firmware should change
-        store.recordBoot("CP01", vendor = "Acme", model = "X2", firmware = "2.0")
+        // Second boot — update path; the model should change
+        store.recordBoot("CP01", vendor = "Acme", model = "X2")
         assertEquals("X2", store.get("CP01")!!.model)
         assertEquals(1, store.all().size)
 
         // accepted flag must survive a re-boot
         store.setAccepted("CP01", true)
         assertTrue(store.get("CP01")!!.accepted)
-        store.recordBoot("CP01", vendor = "Acme", model = "X2", firmware = "2.0")
+        store.recordBoot("CP01", vendor = "Acme", model = "X2")
         assertTrue(store.get("CP01")!!.accepted)
     }
 
@@ -132,18 +133,9 @@ class OcppStoresTest {
         val store = TransactionStore(db)
         store.init()
 
-        store.record(
-            transactionId = 1, chargePointId = "CP01", connectorId = 1, idTag = "TAG1",
-            meterStart = 0, meterStop = null, startTime = 1000L, stopTime = null, stopReason = null
-        )
-        store.record(
-            transactionId = 2, chargePointId = "CP01", connectorId = 1, idTag = "TAG1",
-            meterStart = 0, meterStop = null, startTime = 2000L, stopTime = null, stopReason = null
-        )
-        store.record(
-            transactionId = 3, chargePointId = "CP01", connectorId = 1, idTag = "TAG1",
-            meterStart = 0, meterStop = null, startTime = 3000L, stopTime = null, stopReason = null
-        )
+        store.start(transactionId = 1, chargePointId = "CP01", connectorId = 1, idTag = "TAG1", meterStart = 0, startTime = 1000L)
+        store.start(transactionId = 2, chargePointId = "CP01", connectorId = 1, idTag = "TAG1", meterStart = 0, startTime = 2000L)
+        store.start(transactionId = 3, chargePointId = "CP01", connectorId = 1, idTag = "TAG1", meterStart = 0, startTime = 3000L)
 
         val top2 = store.recent(2)
         assertEquals(listOf(3, 2), top2.map { it.transactionId })
@@ -180,5 +172,51 @@ class OcppStoresTest {
             store.init()
             assertEquals(mode, SqlControlStore(db).getMode())
         }
+    }
+
+    /** Columns that were dropped from the code are still in databases made by an older version. */
+    @Test
+    fun aDatabaseFromAnOlderVersionKeepsWorking() = runTest {
+        val db = freshTestDb()
+        transaction(db) {
+            exec(
+                "CREATE TABLE ocpp_charge_points (charge_point_id VARCHAR(64) PRIMARY KEY, accepted BOOLEAN DEFAULT 0 NOT NULL, " +
+                    "vendor VARCHAR(128) NULL, model VARCHAR(128) NULL, firmware VARCHAR(128) NULL, " +
+                    "smart_charging_supported BOOLEAN DEFAULT 0 NOT NULL, power_import_seen BOOLEAN DEFAULT 0 NOT NULL, last_boot_at BIGINT NULL)"
+            )
+            exec("INSERT INTO ocpp_charge_points (charge_point_id, accepted, vendor, model, firmware, last_boot_at) VALUES ('OLD', 1, 'Acme', 'X1', '1.0', 5)")
+            exec(
+                "CREATE TABLE ocpp_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, transaction_id INT NOT NULL, " +
+                    "charge_point_id VARCHAR(64) NOT NULL, connector_id INT NOT NULL, id_tag VARCHAR(64) NULL, meter_start INT NOT NULL, " +
+                    "meter_stop INT NULL, start_time BIGINT NOT NULL, stop_time BIGINT NULL, stop_reason VARCHAR(32) NULL)"
+            )
+            exec("INSERT INTO ocpp_transactions (transaction_id, charge_point_id, connector_id, id_tag, meter_start, meter_stop, start_time, stop_time) VALUES (4, 'OLD', 1, 'TAG1', 0, 700, 1, 2)")
+        }
+        val chargePoints = ChargePointStore(db).also { it.init() }
+        val transactions = TransactionStore(db).also { it.init() }
+
+        assertTrue(chargePoints.get("OLD")!!.accepted)
+        chargePoints.recordBoot("OLD", "Acme", "X2")
+        chargePoints.recordBoot("NEW", "Acme", "X2")
+        assertEquals(mapOf("OLD" to true, "NEW" to false), chargePoints.all().associate { it.chargePointId to it.accepted })
+
+        assertEquals(4, transactions.maxTransactionId())
+        transactions.start(5, "OLD", 1, "TAG1", 700, 3)
+        assertTrue(transactions.stop(5, "OLD", 900, 4, null))
+        assertEquals(listOf(900, 700), transactions.recent(10).map { it.meterStop })
+    }
+
+    @Test
+    fun anIdTagKeepsItsExpiryAndOneThatCannotBeReadIsLongPast() = runTest {
+        val db = freshTestDb()
+        val tags = IdTagStore(db).also { it.init() }
+        val until = java.time.Instant.parse("2030-01-01T00:00:00Z")
+        tags.put("TAG1", AuthorizationStatus.Accepted, until)
+        assertEquals(until, tags.get("TAG1")?.expiresAt)
+        tags.put("TAG1", AuthorizationStatus.Accepted)
+        assertNull(tags.get("TAG1")?.expiresAt)
+
+        transaction(db) { exec("UPDATE ${OcppIdTags.tableName} SET expiry_date = 'next summer'") }
+        assertEquals(java.time.Instant.EPOCH, tags.get("TAG1")?.expiresAt)
     }
 }

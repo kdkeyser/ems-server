@@ -112,7 +112,7 @@ class RolesTest {
     @Test fun `setup endpoints refuse a normal user and change nothing`() = server {
         startApplication()
         ocpp.putIdTag("KEEP", AuthorizationStatus.Accepted)
-        ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
+        ChargePointStore(db).recordBoot("CP1", "Acme", "X1")
         for (e in adminsOnly)
             assertEquals(HttpStatusCode.Forbidden, call(e.method, e.path, e.body, family).status, "${e.method} ${e.path}")
         assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
@@ -123,7 +123,7 @@ class RolesTest {
 
     @Test fun `setup endpoints let an admin through`() = server {
         startApplication()
-        ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
+        ChargePointStore(db).recordBoot("CP1", "Acme", "X1")
         for (e in adminsOnly) {
             val status = call(e.method, e.path, e.body, admin).status
             // 502: no charger is connected to act on the command.

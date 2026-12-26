@@ -54,7 +54,7 @@ class ChargerSetupApiTest {
     @Test fun `a connected charger shows its live state`() = asAdmin {
         ocpp.registerSession("CP1", mockk(relaxed = true))
         known("CP1")
-        ocpp.handleStatusNotification("CP1", StatusNotificationRequest(1, ChargePointErrorCode.NoError, ChargePointStatus.Charging))
+        ocpp.handleStatusNotification("CP1", StatusNotificationRequest(1, ChargePointStatus.Charging))
         val shown = api(HttpMethod.Get, "/api/chargers").bodyAsText()
         assertContains(shown, """"online":true""")
         assertContains(shown, """"connectors":[{"connectorId":1,"status":"Charging","powerW":null}]""")
@@ -118,9 +118,12 @@ class ChargerSetupApiTest {
     }
 
     @Test fun `lists the last charging sessions with their energy`() = asAdmin {
-        transactions.record(1, "CP1", 1, "TAG1", 1_000, 8_500, 10_000, 20_000, Reason.Local)
+        transactions.start(1, "CP1", 1, "TAG1", 1_000, 10_000)
+        transactions.stop(1, "CP1", 8_500, 20_000, Reason.Local)
+        transactions.start(2, "CP1", 1, "TAG1", 8_500, 30_000)
         assertEquals(
-            """[{"id":1,"chargerId":"CP1","idTag":"TAG1","startedAt":10000,"stoppedAt":20000,"energyWh":7500}]""",
+            """[{"id":2,"chargerId":"CP1","idTag":"TAG1","startedAt":30000,"stoppedAt":null,"energyWh":null},""" +
+                """{"id":1,"chargerId":"CP1","idTag":"TAG1","startedAt":10000,"stoppedAt":20000,"energyWh":7500}]""",
             api(HttpMethod.Get, "/api/sessions").bodyAsText(),
         )
     }

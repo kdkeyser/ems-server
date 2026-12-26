@@ -4,7 +4,7 @@ import { formatEnergy, formatWatts } from '../format';
 import { language } from '../i18n';
 import { unitOf } from './rules';
 import { texts } from './texts';
-import type { ChartData, Content, Exact, Measurement, OverTime, Step } from './types';
+import type { ChartData, Content, Exact, Measurement, OverTime, OverTimeData, Step } from './types';
 
 /** As on the History page: one hue per device. Net, in and out of one device differ in lightness. */
 const colors: Record<Measurement, [light: string, dark: string]> = {
@@ -65,6 +65,15 @@ export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepNam
   }
 }
 
+/** [stepNames], which say of the steps that are not complete that they aren't. */
+export const stepNamesOf = ({ step, times, incomplete }: OverTimeData): StepName[] =>
+  stepNames(step, times).map((name, i) => (incomplete.includes(times[i]!) ? { ...name, long: texts().incomplete(name.long) } : name));
+
+/** Whether a bar is drawn for a step that isn't complete. */
+export const hasLighterBars = (content: Content, data: ChartData): boolean =>
+  content.type === 'over_time' && content.style === 'bars' && data.type === 'over_time' &&
+  data.times.some((time, i) => data.incomplete.includes(time) && data.values.some((values) => values[i] !== null));
+
 /** The range someone zoomed in to, "Tue, Dec 22, 14:10 – 16:35". */
 export const zoomName = ({ from, to }: Exact): string =>
   new Intl.DateTimeFormat(language(), {
@@ -89,9 +98,9 @@ export function chartOption(content: Content, data: ChartData, dark: boolean): E
   return base; // the data of the previous choice, for a moment
 }
 
-function overTime(content: OverTime, data: Extract<ChartData, { type: 'over_time' }>, dark: boolean, grid: object, tooltip: object): EChartsOption {
+function overTime(content: OverTime, data: OverTimeData, dark: boolean, grid: object, tooltip: object): EChartsOption {
   const ink = inks[dark ? 'dark' : 'light'];
-  const names = stepNames(data.step, data.times);
+  const names = stepNamesOf(data);
   const labelled = (index: number) => names[index]?.short !== '';
   const bars = content.style === 'bars';
   const several = content.measurements.length > 1;
@@ -117,7 +126,7 @@ function overTime(content: OverTime, data: Extract<ChartData, { type: 'over_time
         data: values,
       };
       return bars
-        ? { ...common, type: 'bar' as const, barMaxWidth: 24, itemStyle: content.stacked ? { borderColor: ink.surface, borderWidth: 0.5 } : { borderRadius: 3 } }
+        ? { ...common, data: values.map((value, at) => (value !== null && data.incomplete.includes(data.times[at]!) ? { value, itemStyle: { opacity: 0.45 } } : value)), type: 'bar' as const, barMaxWidth: 24, itemStyle: content.stacked ? { borderColor: ink.surface, borderWidth: 0.5 } : { borderRadius: 3 } }
         : {
             ...common, type: 'line' as const, lineStyle: { width: 2 }, showSymbol: dots !== 'none', symbolSize: 6, connectNulls: false,
             // No line can be drawn through a reading between two gaps, so it always gets a dot.

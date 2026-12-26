@@ -22,12 +22,18 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
+import java.net.Socket
 import kotlin.test.*
 
 class DashboardApiTest {
@@ -59,6 +65,33 @@ class DashboardApiTest {
     private suspend fun HttpResponse.json() = Json.parseToJsonElement(bodyAsText()).jsonObject
     private suspend fun HttpClient.names() = Json.parseToJsonElement(api(HttpMethod.Get, "/api/dashboards").bodyAsText()).jsonArray
         .map { it.jsonObject.let { d -> "${d["name"]!!.jsonPrimitive.content} ${d["owner"]!!.jsonPrimitive.content} ${d["mine"]}" } }
+
+    @Test fun `a query nobody waits for any more is stopped`() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val slow = HttpClient(MockEngine {
+            asked.complete(Unit)
+            try { awaitCancellation() } finally { stopped.complete(Unit) }
+        })
+        val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") {
+            install(ContentNegotiation) { json() }
+            testSecurity(accounts)
+            configureDashboards(db, ClickHouseConfig(enabled = true), slow)
+        }.start()
+        try {
+            val query = """{"content":{"type":"heatmap","measurement":"solar","calculation":"average"},"period":{"type":"relative","range":"today"}}"""
+            Socket("127.0.0.1", server.engine.resolvedConnectors().single().port).use { browser ->
+                browser.outputStream.write(listOf("POST /api/dashboards/query HTTP/1.1", "Host: ems:8080", "Origin: http://ems:8080",
+                    "Cookie: ems_session=" + accounts.sessions.create(accounts.admin), "Content-Type: application/json",
+                    "Content-Length: ${query.length}", "", query).joinToString("\r\n").toByteArray())
+                withTimeout(5_000) { asked.await() }
+                assertFalse(stopped.isCompleted)
+            }
+            withTimeout(5_000) { stopped.await() }
+        } finally {
+            server.stop(0, 0)
+        }
+    }
 
     @Test fun `a dashboard is kept, whole`() = server {
         val me = family()

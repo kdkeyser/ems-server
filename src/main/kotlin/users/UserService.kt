@@ -32,7 +32,7 @@ data class User(
 
 /** [explanation] is for the command line; the web app has its own texts. */
 enum class UserError(val explanation: String) {
-    InvalidUsername("invalid username"),
+    InvalidUsername("invalid username (1 to $MAX_USERNAME_LENGTH characters)"),
     PasswordTooShort("password too short (at least $MIN_PASSWORD_LENGTH characters)"),
     PasswordTooLong("password too long"),
     UsernameTaken("username taken"),
@@ -111,12 +111,16 @@ class UserService(
     }
 
     /** Ends all of the user's access, except the web session [keepSession] (a token hash). */
-    suspend fun setPassword(id: Int, password: String, keepSession: String? = null) {
+    suspend fun setPassword(id: Int, password: String, keepSession: String? = null) = replacePassword(id, password, keepSession)
+
+    /** Only when the password is still the one of [basedOn], if given. */
+    private suspend fun replacePassword(id: Int, password: String, keepSession: String?, basedOn: User? = null) {
         checkPassword(password)
         val hash = hasher.hash(password)
         changes.withLock {
             dbQuery(db) {
                 val user = findById(id) ?: throw UserException(UserError.NotFound)
+                if (basedOn != null && !isCurrentInTransaction(basedOn)) throw UserException(UserError.WrongPassword)
                 Users.update({ Users.id eq id }) {
                     it[passwordHash] = hash
                     it[credentialVersion] = user.credentialVersion + 1
@@ -133,8 +137,8 @@ class UserService(
 
     suspend fun changeOwnPassword(id: Int, current: String, new: String, keepSession: String? = null) {
         val user = dbQuery(db) { findById(id) } ?: throw UserException(UserError.NotFound)
-        verify(user.username, current) ?: throw UserException(UserError.WrongPassword)
-        setPassword(id, new, keepSession)
+        val verified = verify(user.username, current) ?: throw UserException(UserError.WrongPassword)
+        replacePassword(id, new, keepSession, basedOn = verified)
     }
 
     /**

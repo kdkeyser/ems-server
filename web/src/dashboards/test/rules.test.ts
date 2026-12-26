@@ -34,7 +34,7 @@ describe('what goes together', () => {
   });
 
   test('selecting steps gives the exact range they cover', () => {
-    const data = { type: 'over_time' as const, from: 1000, to: 4600, step: 'five_minutes' as const, times: [900, 1200, 1500, 1800, 2100, 4300], values: [] };
+    const data = { type: 'over_time' as const, from: 1000, to: 4600, step: 'five_minutes' as const, times: [900, 1200, 1500, 1800, 2100, 4300], incomplete: [], values: [] };
     expect(selected(data, 1, 3)).toEqual({ type: 'exact', from: 1200, to: 2100 });
     expect(selected(data, 0, 5)).toEqual({ type: 'exact', from: 1000, to: 4600 }); // never beyond what is shown
     expect(selected({ ...data, step: 'one_minute', times: [1200, 1260, 1320] }, 1, 1)).toEqual({ type: 'exact', from: 1260, to: 1560 }); // at least 5 minutes

@@ -45,4 +45,4 @@ export type Summary = { id: number; name: string; owner: string; mine: boolean; 
 
 /** W, Wh or %. Times are the start of each step, in seconds. Null: no readings, or no such device. */
 export type ChartData = OverTimeData | { type: 'heatmap'; values: (number | null)[][] };
-export type OverTimeData = { type: 'over_time'; from: number; to: number; step: Exclude<Step, 'auto'>; times: number[]; values: (number | null)[][] };
+export type OverTimeData = { type: 'over_time'; from: number; to: number; step: Exclude<Step, 'auto'>; times: number[]; /** The steps, by start, that the period cuts off or that aren't over yet. */ incomplete: number[]; values: (number | null)[][] };

@@ -36,6 +36,7 @@ function State({ state, busy, retry }: { state: CarState; busy: boolean; retry: 
     case 'off': return <Typography color="textSecondary">{t.carOff}</Typography>;
     case 'connecting': return <Typography color="textSecondary">{t.carConnecting}</Typography>;
     case 'connected': return <Typography color="success">{t.carConnected}</Typography>;
+    case 'retrying': return <Alert severity="warning">{t.carRetrying}</Alert>;
     case 'approval_needed': {
       const until = new Date(state.expiresAt).toLocaleTimeString(language(), { hour: '2-digit', minute: '2-digit' });
       return (

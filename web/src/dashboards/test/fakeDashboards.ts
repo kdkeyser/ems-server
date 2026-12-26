@@ -20,6 +20,8 @@ export function fakeDashboards(who: string) {
     /** How long the answer to a query takes. */
     delay: (_: Content) => 0,
     empty: false,
+    /** Queries of which the answer was no longer wanted. */
+    cancelled: 0,
     add: (owner: string, name: string, change: Partial<DashboardBody> = {}) => {
       const made = { id: fake.stored.length + 1, version: 1, owner, name, shared: false, period: { type: 'relative', range: 'today' } as Period, charts: [], ...change };
       fake.stored.push(made);
@@ -33,14 +35,18 @@ export function fakeDashboards(who: string) {
     if (!path.startsWith('/api/dashboards')) return others(path, init);
     const call = `${init.method ?? 'GET'} ${path.replace('/api/dashboards', '')}`;
     const body = init.body ? JSON.parse(init.body as string) : undefined;
-    await new Promise((resolve) => setTimeout(resolve, call === 'POST /query' ? fake.delay(body.content) : 1));
+    await new Promise((resolve, reject) => {
+      let waiting = true;
+      setTimeout(() => { waiting = false; resolve(undefined); }, call === 'POST /query' ? fake.delay(body.content) : 1);
+      init.signal?.addEventListener('abort', () => { if (waiting) fake.cancelled++; reject(init.signal!.reason); });
+    });
     if (!shared.session) return reply(401, { error: 'not_signed_in' });
     if (fake.refuse?.call === call) return reply(409, { error: fake.refuse.code });
     if (call === 'POST /query') {
       fake.queries.push(body);
       const n = body.content.type === 'heatmap' ? 7 : body.content.measurements.length;
       const values = Array.from({ length: n }, () => Array(body.content.type === 'heatmap' ? 24 : 2).fill(fake.empty ? null : 1500));
-      return reply(200, (body.content.type === 'heatmap' ? { type: 'heatmap', values } : { type: 'over_time', from: 1798239600, to: 1798246800, step: 'hour', times: [1798239600, 1798243200], values }) satisfies ChartData);
+      return reply(200, (body.content.type === 'heatmap' ? { type: 'heatmap', values } : { type: 'over_time', from: 1798239600, to: 1798246800, step: 'hour', times: [1798239600, 1798243200], incomplete: [1798243200], values }) satisfies ChartData);
     }
     if (call === 'GET ') return reply(200, fake.stored.map(seen).filter((d) => d.mine || d.shared));
     if (call === 'POST ') return reply(201, seen(fake.add(who, body.name, body)));

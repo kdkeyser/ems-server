@@ -29,8 +29,8 @@ const fakeConfig = (): ConfigResponse => ({
 
 const fakeHistory = (): { bars: EnergyBar[]; power: PowerHistory } => ({
   bars: [
-    { date: '2026-12-21', solarWh: 5000, gridImportWh: 9000, gridExportWh: 1000, chargerWh: 4000, heatpumpWh: 3000, batteryChargedWh: 2000, batteryDischargedWh: 1000 },
-    { date: '2026-12-22', solarWh: null, gridImportWh: null, gridExportWh: null, chargerWh: null, heatpumpWh: null, batteryChargedWh: null, batteryDischargedWh: null },
+    { date: '2026-12-21', solarWh: 5000, gridImportWh: 9000, gridExportWh: 1000, chargerWh: 4000, heatpumpWh: 3000, batteryChargedWh: 2000, batteryDischargedWh: 1000, houseWh: 12000 },
+    { date: '2026-12-22', solarWh: null, gridImportWh: null, gridExportWh: null, chargerWh: null, heatpumpWh: null, batteryChargedWh: null, batteryDischargedWh: null, houseWh: null },
   ],
   power: {
     from: 1798239600, to: 1798326000,

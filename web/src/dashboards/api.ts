@@ -11,13 +11,14 @@ export class DashboardFailure extends Error {
 export const failureOf = (e: unknown): Failure => (e instanceof DashboardFailure ? e.code : 'unknown');
 
 /** Not the shared `api`: this feature has its own error codes, so that it can be removed as a whole. */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/dashboards${path}`, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
   } catch {
     throw new DashboardFailure('unreachable');
@@ -39,5 +40,6 @@ export const dashboards = {
   add: (body: DashboardBody) => request<Dashboard>('POST', '', bodyOf(body)),
   save: (id: number, version: number, body: DashboardBody) => request<Dashboard>('PUT', `/${id}?version=${version}`, bodyOf(body)),
   remove: (id: number) => request<void>('DELETE', `/${id}`),
-  data: (content: Content, period: QueryPeriod) => request<ChartData>('POST', '/query', { content, period }),
+  /** Aborting the [signal] makes the server stop too. */
+  data: (content: Content, period: QueryPeriod, signal: AbortSignal) => request<ChartData>('POST', '/query', { content, period }, signal),
 };

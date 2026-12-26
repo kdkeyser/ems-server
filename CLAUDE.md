@@ -42,6 +42,7 @@ src/main/kotlin/
 │   ├── EnergyManager.kt    # Reads World state, emits EMSState, applies ControlDecisions
 │   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
 │   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
+│   ├── Lasting.kt         # How long something goes on without a break, for every delay
 │   └── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
 ├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
 ├── history/                # ClickHouse history: writer, GET /history (raw readings), /api/history (web page /energy)
@@ -108,6 +109,8 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   one in `structuralErrors()` also runs at boot and can stop a server whose config worked before.
 - **History**: solar is stored positive, like in `EMSState`. Days are Belgian days (`HOME_ZONE`), in the server,
   the web app and Grafana's queries; the containers run in UTC. The page is `/energy`, because `/history` is the API.
+- **House usage is unknown while the solar or battery reading is missing**, instead of wrong. `houseSql()` decides it
+  per minute, for the History page and the dashboards; a device counts from its first reading until a week after its last.
 - **Dashboards are removable**: `web/src/dashboards/` and the package `io.konektis.dashboards` may use the rest, but
   nothing may use them, besides the few lines listed in docs/dashboards.md. A test on each side checks this.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
@@ -124,6 +127,9 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   going blind for ~30s, and on graceful shutdown. The inverter's own watchdog is too slow
   (≥15 min) to rely on for crash recovery.
 - **DataCollector**: runs on a fixed-size thread pool (`config.refreshThreads`, default 50). Modbus calls are blocking; they run on `Dispatchers.IO`.
+- **Delays in the control code are times, not cycles** (`Lasting`): a cycle takes longer when a device doesn't answer.
+- **SQLite**: open the database with `openDatabase()` only. Its transactions wait for each other from the start; with
+  the default, two that read before they write fail with "database is locked".
 - **Solar charging sessions**: `SurplusPriorityStrategy` gates session start/stop with hysteresis — start after ~60 s of surplus ≥ min current (6 A × 230 V), stop after ~5 min of sustained deficit (< half the min). A plugged-in car in SOLAR mode does not charge at the min floor all night.
 
 ## Build & Run

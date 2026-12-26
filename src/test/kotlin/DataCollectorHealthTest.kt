@@ -179,4 +179,16 @@ class DataCollectorHealthTest {
         val health = collector.statusStateFlow.value!!.devices.first { it.name == "Sunny Boy 4" }.health
         assertTrue(health is DeviceHealth.Offline)
     }
+
+    @Test
+    fun `an inverter may be called battery or charger`() = runTest {
+        fun inverter(watts: Int) = mockk<Solar>().also {
+            coEvery { it.update() } just runs
+            coEvery { it.getState() } returns DeviceUpdate(TimeSource.Monotonic.markNow(), SolarState(Watt(watts)))
+        }
+        val battery = mockk<Battery>().also { coEvery { it.update() } throws Exception("off") }
+        val world = makeWorld(solar = mapOf("battery" to inverter(1000), "Grid meter" to inverter(500)), battery = battery)
+        val status = DataCollector(1, world).also { it.refresh() }.statusStateFlow.value!!
+        assertEquals(listOf(1500, null, 0), listOf(status.totalSolarW, status.batteryW, status.gridW))
+    }
 }

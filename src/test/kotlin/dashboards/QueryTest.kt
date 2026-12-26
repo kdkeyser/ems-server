@@ -2,6 +2,7 @@ package io.konektis.dashboards
 
 import io.konektis.config.ClickHouseConfig
 import io.konektis.ems.EMSState
+import io.konektis.history.HOME_ZONE
 import io.konektis.history.HistoryPeriod
 import io.konektis.history.HistoryRepository
 import io.konektis.history.HistoryWriter
@@ -37,6 +38,18 @@ class QueryTest {
         assertEquals(24, data.times.size)
         assertEquals(listOf(null, 100, null), data.values[0].take(3))
         assertTrue(data.values[1].all { it == null })
+    }
+
+    @Test fun `steps that are cut off by the period, or not over yet, are incomplete`() = runBlocking {
+        val runner = QueryRunner(config, HttpClient(MockEngine { respond("") }))
+        suspend fun incomplete(period: Period, step: Step, now: String) =
+            (runner.run(lines(Measurement.SOLAR, step = step), period, Instant.parse(now)) as ChartData.OverTime)
+                .incomplete.map { Instant.ofEpochSecond(it).atZone(HOME_ZONE).toLocalDateTime().toString() }
+        // 1 and 31 December are a Tuesday and a Thursday.
+        assertEquals(listOf("2026-11-30T00:00", "2026-12-28T00:00"), incomplete(days("2026-12-01", "2026-12-31"), Step.WEEK, "2027-02-01T12:00:00Z"))
+        assertEquals(emptyList(), incomplete(days("2026-12-01", "2026-12-31"), Step.MONTH, "2027-02-01T12:00:00Z"))
+        assertEquals(listOf("2026-12-26T00:00"), incomplete(Period.Relative(Range.THIS_WEEK), Step.DAY, "2026-12-26T12:00:00Z"))
+        assertEquals(listOf("2026-12-26T13:00"), incomplete(Period.Relative(Range.TODAY), Step.HOUR, "2026-12-26T12:30:00Z"))
     }
 
     @Test fun `too many steps are refused before the database is asked`() = runBlocking {
@@ -107,8 +120,8 @@ class QueryTest {
             // The totals of the History page.
             val history = HistoryRepository(cfg, HttpClient(CIO)).energy(HistoryPeriod.DAY, LocalDate.parse("2026-01-15")).bars.single()
             assertEquals(
-                listOf(history.solarWh, history.gridImportWh, history.gridExportWh, history.chargerWh, history.heatpumpWh, history.batteryChargedWh, history.batteryDischargedWh),
-                listOf(Measurement.SOLAR, Measurement.GRID_IMPORT, Measurement.GRID_EXPORT, Measurement.CHARGER, Measurement.HEATPUMP, Measurement.BATTERY_CHARGED, Measurement.BATTERY_DISCHARGED)
+                listOf(history.solarWh, history.gridImportWh, history.gridExportWh, history.chargerWh, history.heatpumpWh, history.batteryChargedWh, history.batteryDischargedWh, history.houseWh),
+                listOf(Measurement.SOLAR, Measurement.GRID_IMPORT, Measurement.GRID_EXPORT, Measurement.CHARGER, Measurement.HEATPUMP, Measurement.BATTERY_CHARGED, Measurement.BATTERY_DISCHARGED, Measurement.HOUSE)
                     .map { first(it, Calculation.ENERGY, Step.DAY).single() },
             )
 
@@ -118,6 +131,29 @@ class QueryTest {
             assertEquals(2, map.values.flatten().count { it != null })
             for (m in Measurement.entries) for (c in Calculation.entries)
                 if (m != Measurement.BATTERY_LEVEL || c != Calculation.ENERGY) runner.run(ChartContent.Heatmap(m, c), days("2026-01-15"))
+
+            // The house is unknown while the solar panels or battery can't be read, but not before they were installed.
+            suspend fun hours(date: LocalDate, solar: (Int) -> Int?, battery: (Int) -> Int?) {
+                val start = date.atStartOfDay(HOME_ZONE).toInstant()
+                for (h in 0 until 4) for (m in 0L until 60) writer.enqueue(TimestampedEmsState(start.plusSeconds(3600L * h + 60 * m), EMSState(
+                    gridPower = 1000, gridVoltage = 230, chargerPower = null, heatpumpPower = null,
+                    solarPower = solar(h), batteryPower = battery(h), batteryCharge = null,
+                )))
+                writer.flushOnce()
+            }
+            suspend fun house(date: LocalDate) = (runner.run(lines(Measurement.HOUSE), Period.Fixed(date, date)) as ChartData.OverTime).values[0].take(4)
+            val before = LocalDate.parse("2026-01-10").also { hours(it, { null }, { null }) }
+            val outage = LocalDate.parse("2026-01-16").also { d -> hours(d, { if (it == 1) null else 500 }, { if (it == 2) null else -200 }) }
+            val offline = LocalDate.parse("2026-01-18").also { hours(it, { null }, { 0 }) }
+            val removed = LocalDate.parse("2026-01-24").also { hours(it, { null }, { null }) }
+            assertEquals(List(4) { 1000 }, house(before))
+            assertEquals(listOf(1700, null, null, 1700), house(outage))
+            assertEquals(List(4) { null }, house(offline))
+            assertEquals(List(4) { null }, house(removed), "the battery was still there less than a week before")
+            hours(removed.plusDays(8), { null }, { null })
+            assertEquals(List(4) { 1000 }, house(removed.plusDays(8)))
+            val repository = HistoryRepository(cfg, HttpClient(CIO))
+            assertEquals(listOf(4000, 3400, null, 4000), listOf(before, outage, offline, removed.plusDays(8)).map { repository.energy(HistoryPeriod.DAY, it).bars.single().houseWh })
         }
     }
 }

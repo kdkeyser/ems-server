@@ -184,7 +184,7 @@ class ConfigReloaderTest {
 
     @Test fun `a battery that misses the first release is asked again before its connection closes`() = runBlocking<Unit> {
         val battery = mockk<BatteryDevice>(relaxed = true)
-        coEvery { battery.releaseToInverter() } throws java.io.IOException("reset") andThen Unit
+        coEvery { battery.releaseToInverter() } throws java.io.IOException("reset") andThen true
         reloader(WorldHolder(world(battery))) { world() }.apply(renamed)
         coVerify(exactly = 2) { battery.releaseToInverter() }
         coVerifyOrder { battery.releaseToInverter(); battery.close() }

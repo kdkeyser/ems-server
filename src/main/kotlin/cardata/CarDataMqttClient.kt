@@ -41,7 +41,7 @@ class CarDataMqttClient(
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive() // closed on purpose
-                report(CarState.Connecting)
+                report(CarState.Retrying)
                 logger.warn(e, "BMW CarData MQTT error: ${e.message}; reconnecting")
                 delay(reconnectBackoff)
             }

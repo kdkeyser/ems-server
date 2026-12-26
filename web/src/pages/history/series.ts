@@ -23,16 +23,9 @@ export const colorVariables = (theme: Theme) => {
   return { ...variables('light'), ...theme.applyStyles('dark', variables('dark')) };
 };
 
-/** Everything the house used, charger and heat pump included, as on Home. Unknown without a grid meter. */
-export const houseWh = (bar: EnergyBar): number | null =>
-  bar.gridImportWh === null || bar.gridExportWh === null ? null : Math.max(0,
-    (bar.solarWh ?? 0) + bar.gridImportWh - bar.gridExportWh - (bar.batteryChargedWh ?? 0) + (bar.batteryDischargedWh ?? 0));
-
 /** What the house used besides the charger and the heat pump. */
-export function restWh(bar: EnergyBar): number | null {
-  const house = houseWh(bar);
-  return house === null ? null : Math.max(0, house - (bar.chargerWh ?? 0) - (bar.heatpumpWh ?? 0));
-}
+export const restWh = (bar: EnergyBar): number | null =>
+  bar.houseWh === null ? null : Math.max(0, bar.houseWh - (bar.chargerWh ?? 0) - (bar.heatpumpWh ?? 0));
 
 /** The sum over the bars that have a value, or null when none has. */
 export function total(bars: EnergyBar[], value: (bar: EnergyBar) => number | null): number | null {

@@ -147,6 +147,10 @@ class ConfigServiceTest {
     }
 
     @Test
+    fun `a car needs a name, by which it is changed and removed`() =
+        assertEquals(setOf("devices.car[0].name" to ValidationCode.required), errorsOf(withCars(Car(CarType.BMW, name = " "))))
+
+    @Test
     fun `an enabled car needs a reachable broker address`() {
         assertEquals(
             setOf("devices.car[0].brokerHost" to ValidationCode.required, "devices.car[0].brokerPort" to ValidationCode.bad_range),

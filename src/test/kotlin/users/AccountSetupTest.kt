@@ -52,6 +52,13 @@ class AccountSetupTest {
         assertTrue(users.isEmpty())
     }
 
+    @Test fun `a first username that can't be used is explained instead of crashing`() = runBlocking {
+        val problem = prepareAccounts(users, WebSocketConfig("k".repeat(65), "s3cret-long"), deployed = true).single()
+        assertContains(problem, "websocket.username")
+        assertContains(problem, "64")
+        assertTrue(users.isEmpty())
+    }
+
     @Test fun `local development still gets the bundled login`() = runBlocking {
         assertEquals(emptyList(), prepareAccounts(users, WebSocketConfig("user", "password"), deployed = false))
         assertNotNull(users.verify("user", "password"))

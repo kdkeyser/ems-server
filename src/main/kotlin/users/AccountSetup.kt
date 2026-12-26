@@ -23,7 +23,11 @@ suspend fun prepareAccounts(users: UserService, login: WebSocketConfig, deployed
     }
     if (deployed) login.fatalLoginErrors().let { if (it.isNotEmpty()) return it }
     login.loginWarnings().forEach { logger.warn(it) }
-    users.ensureFirstAdmin(login.username, login.password)
+    try {
+        users.ensureFirstAdmin(login.username, login.password)
+    } catch (e: UserException) {
+        return listOf("websocket.username/password in config.yaml can't be used for the first admin: ${e.error.explanation}")
+    }
     logger.info("Created first admin '${login.username}' from config.yaml; from now on that login is managed in the web app")
     return emptyList()
 }

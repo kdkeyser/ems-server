@@ -397,10 +397,12 @@ class OcppService(
 
     // ---- Outbound command helpers ----
 
-    private suspend fun sendCommand(chargePointId: String, action: OutboundAction, payload: JsonObject): CommandResult =
+    private suspend fun sendCommand(
+        chargePointId: String, action: OutboundAction, payload: JsonObject, success: Set<String> = setOf("Accepted"),
+    ): CommandResult =
         when (val result = sendCall(chargePointId, action, payload)) {
             is CallResult.Answered ->
-                if (result.payload["status"]?.jsonPrimitive?.content == "Accepted") CommandResult.Accepted else CommandResult.Refused
+                if (result.payload["status"]?.jsonPrimitive?.content in success) CommandResult.Accepted else CommandResult.Refused
             is CallResult.Failed -> CommandResult.Refused
             CallResult.NotConnected -> CommandResult.NotConnected
             CallResult.TimedOut -> CommandResult.TimedOut
@@ -430,7 +432,8 @@ class OcppService(
         val payload = buildJsonObject {
             if (connectorId != null) put("connectorId", connectorId)
         }
-        return sendCommand(chargePointId, OutboundAction.ClearChargingProfile, payload)
+        // "Unknown" means there was no limit to clear.
+        return sendCommand(chargePointId, OutboundAction.ClearChargingProfile, payload, success = setOf("Accepted", "Unknown"))
     }
 
     suspend fun getConfiguration(chargePointId: String, keys: List<String>? = null): GetConfigurationResponse? {

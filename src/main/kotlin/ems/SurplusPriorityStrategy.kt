@@ -1,10 +1,19 @@
 package io.konektis.ems
 
+import io.konektis.GlobalTimeSource
 import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+/** As long as [EnergyManager] waits before it calls the surplus unknown. */
+private val FORGET_AFTER = 30.seconds
 
 private const val VOLTAGE = 230 // single-phase installation; the only amps<->watts site
 
@@ -25,9 +34,9 @@ private const val VOLTAGE = 230 // single-phase installation; the only amps<->wa
  *
  * Solar charging sessions are hysteresis-gated. Without it the min-amps floor means a plugged-in
  * car in solar mode charges at 6 A forever — all night, drained from the home battery. A session
- * opens only after `available >= chargerMinAmps * 230 V` has held for [startAfterTicks] consecutive
- * ticks (~60 s), and closes only after `available < minW / 2` has held for [stopAfterTicks]
- * consecutive ticks (~5 min) — so passing clouds don't chatter the car's contactor. While a session
+ * opens only after `available >= chargerMinAmps * 230 V` has held for [startAfter], and
+ * closes only after `available < minW / 2` has held for [stopAfter] — so passing clouds don't
+ * chatter the car's contactor. While a session
  * is active the current tracks the surplus but never drops below the minimum (a car won't charge
  * below it; the shortfall is imported and the battery covers it first).
  *
@@ -40,16 +49,22 @@ private const val VOLTAGE = 230 // single-phase installation; the only amps<->wa
 class SurplusPriorityStrategy(
     private val gain: Double = 1.0,
     private val gridDeadbandW: Int = 50,
-    private val startAfterTicks: Int = 12, // ~60 s at 5 s cadence
-    private val stopAfterTicks: Int = 60,  // ~5 min at 5 s cadence
+    private val startAfter: Duration = 60.seconds,
+    private val stopAfter: Duration = 5.minutes,
+    private val time: TimeSource = GlobalTimeSource.source,
 ) : Strategy {
     override val usesSolarSurplus = true
 
     private var sessionActive = false
-    private var startTicks = 0
-    private var stopTicks = 0
+    /** Enough sun to start or, during a session, too little to go on. */
+    private val changeDue = Lasting(time)
+    private var lastDecision: TimeMark? = null
 
     override fun decide(snapshot: WorldSnapshot): ControlDecisions {
+        // After a while without readings, it is unknown whether the sun or the clouds lasted.
+        if (lastDecision?.let { it.elapsedNow() >= FORGET_AFTER } == true) changeDue.reset()
+        lastDecision = time.markNow()
+
         // Available power = what charger + battery currently use, minus any grid import (or plus export).
         // gridPower: negative = exporting (surplus), positive = importing (deficit)
         val available = snapshot.chargerPower.value + snapshot.batteryPower.value - snapshot.gridPower.value
@@ -59,8 +74,7 @@ class SurplusPriorityStrategy(
             // Forced command (Stop / Fixed): sync the session flag so a later switch back to
             // solar starts from reality — unplug resets it, an open fixed session continues.
             sessionActive = override is ChargerCommand.Charge
-            startTicks = 0
-            stopTicks = 0
+            changeDue.reset()
             override
         } else {
             solarSessionCommand(available, snapshot.chargerMinAmps, snapshot.chargerMaxAmps)
@@ -84,20 +98,10 @@ class SurplusPriorityStrategy(
      */
     private fun solarSessionCommand(available: Int, minAmps: Int, maxAmps: Int): ChargerCommand {
         val minW = minAmps * VOLTAGE
-        if (!sessionActive) {
-            startTicks = if (available >= minW) startTicks + 1 else 0
-            if (startTicks >= startAfterTicks) {
-                sessionActive = true
-                startTicks = 0
-                stopTicks = 0
-            }
-        } else {
-            stopTicks = if (available < minW / 2) stopTicks + 1 else 0
-            if (stopTicks >= stopAfterTicks) {
-                sessionActive = false
-                startTicks = 0
-                stopTicks = 0
-            }
+        val change = if (sessionActive) changeDue.lasts(stopAfter, available < minW / 2) else changeDue.lasts(startAfter, available >= minW)
+        if (change) {
+            sessionActive = !sessionActive
+            changeDue.reset()
         }
         if (!sessionActive) return ChargerCommand.Stop
         return ChargerCommand.Charge(Ampere((available / VOLTAGE).coerceIn(minAmps, maxAmps)))

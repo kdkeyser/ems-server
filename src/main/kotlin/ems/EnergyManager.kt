@@ -5,6 +5,7 @@ import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
 import io.konektis.ChargerControl
 import io.konektis.ChargerMode
+import io.konektis.GlobalTimeSource
 import io.konektis.ManagerMode
 import io.konektis.config.Config
 import io.konektis.devices.Ampere
@@ -29,6 +30,7 @@ import java.time.Instant
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Whole amps, both ends included. */
 @Serializable
@@ -41,22 +43,25 @@ class EnergyManager(
     private val controlStore: ControlStore,
     private val carDataService: CarDataService? = null,
     private val heatStorage: HeatStorage = HeatStorage(),
+    time: TimeSource = GlobalTimeSource.source,
 ) : Klogging {
 
     /** Fixed-graph convenience (tests and any caller without hot-reload): static world + config. */
     constructor(
         world: World, config: Config, strategy: Strategy,
         controlStore: ControlStore, carDataService: CarDataService? = null, heatStorage: HeatStorage = HeatStorage(),
-    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService, heatStorage)
+        time: TimeSource = GlobalTimeSource.source,
+    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService, heatStorage, time)
 
     // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
     private val config: Config get() = configProvider()
 
     private var previousMode = ManagerMode.AUTO
-    private var blindTicks = 0
-    /** Cycles in a row in which the solar surplus for the charger was unknown. */
-    private var surplusUnknownTicks = 0
+    /** The grid or battery reading is missing. */
+    private val blind = Lasting(time)
+    /** The solar surplus for the charger is unknown. */
+    private val surplusUnknown = Lasting(time)
 
     val emsStateFlow = MutableStateFlow(EMSState(null, null, null, null, null, null, null))
     val modeFlow = MutableStateFlow(ManagerMode.AUTO)
@@ -156,7 +161,11 @@ class EnergyManager(
 
         when (mode) {
             // Independent charger control (battery already released on transition).
-            ManagerMode.MANUAL -> applyChargerCommand(override ?: ChargerCommand.Stop)
+            ManagerMode.MANUAL -> {
+                blind.reset()
+                surplusUnknown.reset()
+                applyChargerCommand(override ?: ChargerCommand.Stop)
+            }
             ManagerMode.AUTO -> steer(readings(emsState), override)
         }
         steerHeatPump(emsState, mode)
@@ -225,19 +234,19 @@ class EnergyManager(
         when (readings) {
             // Fail toward the inverter.
             Readings.Blind -> {
-                blindTicks++
-                if (blindTicks >= BLIND_RELEASE_TICKS) {
-                    logger.warn("Blind for $blindTicks ticks (>= $BLIND_RELEASE_TICKS) — releasing battery to inverter")
+                if (blind.lasts(UNKNOWN_FOR)) {
                     world.battery?.let { battery ->
-                        runCatchingLog("release battery") { battery.releaseToInverter() }
+                        runCatchingLog("release battery") {
+                            if (battery.releaseToInverter()) logger.warn("No grid or battery reading for $UNKNOWN_FOR: the inverter steers the battery again")
+                        }
                     }
                 }
                 commandChargerWithoutSurplus(override)
             }
             // Run the surplus cascade with the charger override folded in.
             is Readings.Full -> {
-                blindTicks = 0
-                surplusUnknownTicks = 0
+                blind.reset()
+                surplusUnknown.reset()
                 val snapshot = readings.snapshot
                 val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
                 logger.debug(
@@ -248,7 +257,7 @@ class EnergyManager(
             }
             // Steer the battery only.
             is Readings.BatteryOnly -> {
-                blindTicks = 0
+                blind.reset()
                 val target = strategy.decideDegraded(readings.gridPower, readings.batteryPower)
                 logger.debug(
                     "control(degraded): grid=${readings.gridPower.value}W battery=${readings.batteryPower.value}W " +
@@ -267,8 +276,8 @@ class EnergyManager(
      * current for as long as the surplus is unknown, so after a short gap it is stopped.
      */
     private suspend fun commandChargerWithoutSurplus(override: ChargerCommand?) {
-        surplusUnknownTicks++
-        val command = override ?: ChargerCommand.Stop.takeIf { surplusUnknownTicks >= BLIND_RELEASE_TICKS }
+        val unknown = surplusUnknown.lasts(UNKNOWN_FOR)
+        val command = override ?: ChargerCommand.Stop.takeIf { unknown }
         command?.let { applyChargerCommand(it) }
     }
 
@@ -365,9 +374,8 @@ class EnergyManager(
     }
 
     companion object {
-        // ~30 s at the default 5 s poll interval, longer while devices time out — acceptable; the SMA
-        // watchdog is ≥15 min.
-        const val BLIND_RELEASE_TICKS = 6
+        /** Shorter gaps in the readings change nothing. The SMA's own watchdog takes at least 15 minutes. */
+        val UNKNOWN_FOR = 30.seconds
         /** Device readings older than this are treated as missing (a device's getState() retains the
          *  last value forever after its update() starts throwing — without this cap the blind-release
          *  failsafe would never fire when a device drops off the network). 3 missed 5 s polls. */

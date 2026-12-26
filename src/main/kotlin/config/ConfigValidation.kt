@@ -38,6 +38,7 @@ fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
     if (devices.car.size > 1)
         add(ValidationError("devices.car", "at most one car is supported (got ${devices.car.size})", ValidationCode.only_one))
     devices.car.forEachIndexed { i, c ->
+        if (c.name.isBlank()) add(ValidationError("devices.car[$i].name", "name is required", ValidationCode.required))
         if (!c.enabled) return@forEachIndexed
         if (c.clientId.isBlank()) add(ValidationError("devices.car[$i].clientId", "clientId is required for an enabled car", ValidationCode.required))
         if (c.vin.isBlank()) add(ValidationError("devices.car[$i].vin", "vin is required for an enabled car", ValidationCode.required))

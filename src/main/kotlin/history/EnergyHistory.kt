@@ -40,8 +40,10 @@ data class EnergyBar(
     val date: String,
     val solarWh: Int?, val gridImportWh: Int?, val gridExportWh: Int?, val chargerWh: Int?, val heatpumpWh: Int?,
     val batteryChargedWh: Int?, val batteryDischargedWh: Int?,
+    /** Everything the house used, charger and heat pump included. */
+    val houseWh: Int?,
 ) {
-    constructor(date: String) : this(date, null, null, null, null, null, null, null)
+    constructor(date: String) : this(date, null, null, null, null, null, null, null, null)
 }
 
 /** Keep in step with web/src/api.ts, as [PowerHistory]. */
@@ -50,6 +52,19 @@ data class EnergyHistory(val bars: List<EnergyBar>)
 
 @Serializable
 data class PowerHistory(val from: Long, val to: Long, val points: List<PowerPoint>)
+
+/**
+ * What the house uses in a minute, from the averages of that minute: sources minus what goes elsewhere. Null
+ * without the grid, solar or battery reading. A house that has no solar panels or battery, not yet or no
+ * longer, doesn't need theirs: a device counts from its first reading ever until a week after its last.
+ */
+fun houseSql(database: String, grid: String, solar: String, battery: String): String {
+    fun reading(value: String, column: String): String {
+        fun ever(moment: String) = "(SELECT $moment FROM $database.power_1m WHERE isNotNull(finalizeAggregation($column)))"
+        return "ifNull($value, if(ts >= ${ever("min(ts)")} AND ts < ${ever("max(ts) + INTERVAL 7 DAY")}, NULL, 0))"
+    }
+    return "$grid + ${reading(solar, "solar_power")} - ${reading(battery, "battery_power")}"
+}
 
 private fun window(span: DateSpan) = "ts >= toDateTime(${span.fromEpoch}) AND ts < toDateTime(${span.untilEpoch})"
 
@@ -67,7 +82,8 @@ fun buildEnergySql(database: String, period: HistoryPeriod, span: DateSpan): Str
             ${energy("solar_w")} AS solar,
             ${energy("grid_w")} AS grid_import, ${energy("grid_w", "-")} AS grid_export,
             ${energy("charger_w")} AS charger, ${energy("heatpump_w")} AS heatpump,
-            ${energy("battery_w")} AS battery_charged, ${energy("battery_w", "-")} AS battery_discharged
+            ${energy("battery_w")} AS battery_charged, ${energy("battery_w", "-")} AS battery_discharged,
+            greatest(sum(${houseSql(database, "grid_w", "solar_w", "battery_w")}) / 60, 0) AS house
         FROM (
             SELECT ts, avgMerge(solar_power) AS solar_w, avgMerge(grid_power) AS grid_w, avgMerge(charger_power) AS charger_w,
                 avgMerge(heatpump_power) AS heatpump_w, avgMerge(battery_power) AS battery_w
@@ -91,6 +107,7 @@ fun parseEnergy(body: String, period: HistoryPeriod, span: DateSpan): List<Energ
             gridImportWh = intField(o, "grid_import"), gridExportWh = intField(o, "grid_export"),
             chargerWh = intField(o, "charger"), heatpumpWh = intField(o, "heatpump"),
             batteryChargedWh = intField(o, "battery_charged"), batteryDischargedWh = intField(o, "battery_discharged"),
+            houseWh = intField(o, "house"),
         )
     }.associateBy { it.date }
     val next: (LocalDate) -> LocalDate = when (period) {

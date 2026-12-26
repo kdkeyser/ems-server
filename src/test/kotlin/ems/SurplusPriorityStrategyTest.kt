@@ -5,12 +5,17 @@ import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class SurplusPriorityStrategyTest {
 
     // gain = 1.0 (deadbeat: full correction per tick), deadband = 50 W (the production defaults).
     private val strategy = SurplusPriorityStrategy()
+    private val time = TestTimeSource()
 
     private fun snapshot(
         gridPower: Int = 0,       // negative=export, positive=import
@@ -33,8 +38,8 @@ class SurplusPriorityStrategyTest {
     )
 
     /** A strategy whose solar session is already active (surplus held for the whole start window). */
-    private fun activeSessionStrategy(stopAfterTicks: Int = 60): SurplusPriorityStrategy =
-        SurplusPriorityStrategy(startAfterTicks = 1, stopAfterTicks = stopAfterTicks).also {
+    private fun activeSessionStrategy(): SurplusPriorityStrategy =
+        SurplusPriorityStrategy(startAfter = ZERO, time = time).also {
             it.decide(snapshot(gridPower = -5000))
         }
 
@@ -163,41 +168,59 @@ class SurplusPriorityStrategyTest {
         assertEquals(ChargerCommand.Stop, d.chargerCommand)
     }
 
+    /** One cycle, [after] the previous one. */
+    private fun SurplusPriorityStrategy.cycle(gridPower: Int, after: Duration = 5.seconds): ChargerCommand? {
+        time += after
+        return decide(snapshot(gridPower = gridPower)).chargerCommand
+    }
+
+    // available = 2000 W >= 6 A * 230 V = 1380 W: enough to start, at 2000/230 = 8 A.
+    private val sun = -2000
+
     @Test
-    fun `solar session does not start without sustained surplus`() {
-        val s = SurplusPriorityStrategy(startAfterTicks = 3)
-        // available = 2000 W >= 6 A * 230 V = 1380 W, but never 3 ticks in a row.
-        assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = -2000)).chargerCommand)
-        assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = -2000)).chargerCommand)
-        assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = 0)).chargerCommand) // lull resets
-        assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = -2000)).chargerCommand)
+    fun `solar session starts after a minute of surplus, however long the cycles take`() {
+        for (cycle in listOf(1.seconds, 5.seconds, 15.seconds)) {
+            val s = SurplusPriorityStrategy(time = time)
+            s.cycle(sun)
+            repeat((60.seconds / cycle).toInt() - 1) { assertEquals(ChargerCommand.Stop, s.cycle(sun, cycle), "cycles of $cycle") }
+            assertEquals(ChargerCommand.Charge(Ampere(8)), s.cycle(sun, cycle), "cycles of $cycle")
+        }
     }
 
     @Test
-    fun `solar session starts after sustained surplus`() {
-        val s = SurplusPriorityStrategy(startAfterTicks = 3)
-        repeat(2) { assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = -2000)).chargerCommand) }
-        // Third consecutive surplus tick opens the session: 2000/230 = 8 A.
-        assertEquals(ChargerCommand.Charge(Ampere(8)), s.decide(snapshot(gridPower = -2000)).chargerCommand)
+    fun `a lull in the surplus starts the minute again`() {
+        val s = SurplusPriorityStrategy(time = time)
+        repeat(12) { assertEquals(ChargerCommand.Stop, s.cycle(sun)) }
+        assertEquals(ChargerCommand.Stop, s.cycle(0))
+        repeat(12) { assertEquals(ChargerCommand.Stop, s.cycle(sun)) }
+        assertEquals(ChargerCommand.Charge(Ampere(8)), s.cycle(sun))
     }
 
     @Test
-    fun `solar session stops only after a sustained deficit`() {
-        val s = activeSessionStrategy(stopAfterTicks = 3)
-        // available = 0 < 690 W (minW/2): two deficit ticks still hold the 6 A floor.
-        repeat(2) { assertEquals(ChargerCommand.Charge(Ampere(6)), s.decide(snapshot(gridPower = 0)).chargerCommand) }
-        // Third consecutive deficit tick closes the session.
-        assertEquals(ChargerCommand.Stop, s.decide(snapshot(gridPower = 0)).chargerCommand)
+    fun `solar session stops only after five minutes of deficit`() {
+        val s = activeSessionStrategy()
+        // available = 0 < 690 W (minW/2): the 6 A floor holds meanwhile.
+        s.cycle(0)
+        repeat(19) { assertEquals(ChargerCommand.Charge(Ampere(6)), s.cycle(0, 15.seconds)) }
+        assertEquals(ChargerCommand.Stop, s.cycle(0, 15.seconds))
     }
 
     @Test
     fun `brief cloud dip does not stop the session`() {
-        val s = activeSessionStrategy(stopAfterTicks = 3)
-        s.decide(snapshot(gridPower = 0)) // dip tick 1
-        s.decide(snapshot(gridPower = 0)) // dip tick 2
-        // Sun returns before the stop window elapses: counter resets, session continues.
-        assertEquals(ChargerCommand.Charge(Ampere(8)), s.decide(snapshot(gridPower = -2000)).chargerCommand)
-        assertEquals(ChargerCommand.Charge(Ampere(6)), s.decide(snapshot(gridPower = 0)).chargerCommand)
+        val s = activeSessionStrategy()
+        repeat(19) { s.cycle(0, 15.seconds) }
+        assertEquals(ChargerCommand.Charge(Ampere(8)), s.cycle(sun)) // back before the five minutes are over
+        repeat(20) { assertEquals(ChargerCommand.Charge(Ampere(6)), s.cycle(0, 15.seconds)) }
+    }
+
+    @Test
+    fun `time without readings counts neither as sun nor as clouds`() {
+        val starting = SurplusPriorityStrategy(time = time)
+        starting.cycle(sun)
+        assertEquals(ChargerCommand.Stop, starting.cycle(sun, 10.minutes))
+        val charging = activeSessionStrategy()
+        charging.cycle(0)
+        assertEquals(ChargerCommand.Charge(Ampere(6)), charging.cycle(0, 10.minutes))
     }
 
     @Test
@@ -210,7 +233,7 @@ class SurplusPriorityStrategyTest {
 
     @Test
     fun `Charge override marks the session active so solar resumes without the start window`() {
-        val s = SurplusPriorityStrategy(startAfterTicks = 12, stopAfterTicks = 60)
+        val s = SurplusPriorityStrategy()
         s.decide(snapshot(gridPower = 0, chargerOverride = ChargerCommand.Charge(Ampere(10)))) // FIXED mode tick
         // Switch to solar: the open session continues at the floor instead of stopping for a minute.
         assertEquals(ChargerCommand.Charge(Ampere(6)), s.decide(snapshot(gridPower = 0)).chargerCommand)

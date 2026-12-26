@@ -25,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 private fun grid(power: Int): Grid = mockk<Grid>(relaxed = true).also {
     coEvery { it.update() } just runs
@@ -84,9 +86,13 @@ class WorldHotReloadTest {
 
     @Test fun `a new strategy is used in the next cycle, and the same one keeps its memory`() {
         var type = StrategyType.SurplusPriority
-        val strategy = ConfiguredStrategy { type }
-        // Solar charging starts after 12 cycles of surplus, so the 12th only charges if the first 11 are remembered.
-        repeat(11) { assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand) }
+        val time = TestTimeSource()
+        val strategy = ConfiguredStrategy(time) { type }
+        // Solar charging starts after a minute of surplus, so it only does if the cycles before are remembered.
+        repeat(6) {
+            assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand)
+            time += 10.seconds
+        }
         assertIs<ChargerCommand.Charge>(strategy.decide(snapshot()).chargerCommand)
 
         type = StrategyType.SimpleGridCompensation

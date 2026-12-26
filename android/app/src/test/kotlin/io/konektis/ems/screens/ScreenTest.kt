@@ -5,6 +5,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import io.konektis.ems.ui.theme.EmsTheme
@@ -37,7 +38,12 @@ abstract class ScreenTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(hostActivity).around(compose)
 
-    protected fun show(content: @Composable () -> Unit) = compose.setContent { EmsTheme { content() } }
+    private val restoration = StateRestorationTester(compose)
+
+    protected fun show(content: @Composable () -> Unit) = restoration.setContent { EmsTheme { content() } }
+
+    /** Builds the screen anew from its saved state, as Android does when the phone is turned. */
+    protected fun turnPhone() = restoration.emulateSavedInstanceStateRestore()
 
     protected fun text(@StringRes id: Int, vararg args: Any): String =
         ApplicationProvider.getApplicationContext<Application>().getString(id, *args)

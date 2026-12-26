@@ -67,6 +67,12 @@ class ControlWsClient(
                     _connectionState.value = ControlState.Disconnected()
                     return@collectLatest
                 }
+                if (s.username.isBlank()) { // a new install: nothing to sign in with yet
+                    _mode.value = null
+                    _chargerControl.value = null
+                    _connectionState.value = ControlState.Unauthenticated
+                    return@collectLatest
+                }
                 var attempt = 0
                 while (currentCoroutineContext().isActive) {
                     _connectionState.value = ControlState.Connecting

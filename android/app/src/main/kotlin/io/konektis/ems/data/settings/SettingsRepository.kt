@@ -27,10 +27,10 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     val settingsFlow: Flow<Settings> = store.data.map { prefs ->
         Settings(
             serverUrl = prefs[KEY_SERVER_URL] ?: DEFAULT_SERVER_URL,
-            username  = prefs[KEY_USERNAME]   ?: DEFAULT_USERNAME,
-            password  = prefs[KEY_PASSWORD]   ?: DEFAULT_PASSWORD,
+            username  = prefs[KEY_USERNAME]   ?: "",
+            password  = prefs[KEY_PASSWORD]   ?: "",
             useTls    = prefs[KEY_USE_TLS]    ?: DEFAULT_USE_TLS,
-            edgeKey   = prefs[KEY_EDGE_KEY]   ?: DEFAULT_EDGE_KEY
+            edgeKey   = prefs[KEY_EDGE_KEY]   ?: ""
         )
     }
 
@@ -45,11 +45,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     }
 
     companion object {
-        const val DEFAULT_SERVER_URL = "10.0.2.2:8080"
-        const val DEFAULT_USERNAME   = "user"
-        const val DEFAULT_PASSWORD   = "password"
-        const val DEFAULT_USE_TLS    = false
-        const val DEFAULT_EDGE_KEY   = ""
+        const val DEFAULT_SERVER_URL = "ems.kenas.be"
+        const val DEFAULT_USE_TLS    = true
 
         private val KEY_SERVER_URL = stringPreferencesKey("server_url")
         private val KEY_USERNAME   = stringPreferencesKey("username")

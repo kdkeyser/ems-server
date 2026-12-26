@@ -34,6 +34,9 @@ private data class SessionResponse(
     val id: Int, val chargerId: String, val idTag: String?, val startedAt: Long, val stoppedAt: Long?, val energyWh: Int?,
 )
 
+/** With [acceptsUnknown], idTags outside the list may charge as well. */
+@Serializable private data class IdTagsResponse(val idTags: List<String>, val acceptsUnknown: Boolean)
+
 @Serializable private data class AcceptedBody(val accepted: Boolean)
 
 /**
@@ -57,7 +60,8 @@ fun Application.configureChargerSetupApi(ocpp: OcppService) {
                     post("/chargers/{id}/clear-profiles") { call.command(ocpp) { ocpp.clearChargingProfile(it) } }
 
                     get("/idtags") {
-                        call.respond(ocpp.listIdTags().map { it.idTag }.filter { it != OcppService.EMS_ID_TAG }.sorted())
+                        val idTags = ocpp.listIdTags().map { it.idTag }.filter { it != OcppService.EMS_ID_TAG }.sorted()
+                        call.respond(IdTagsResponse(idTags, ocpp.acceptsUnknownIdTags))
                     }
                     put("/idtags/{idTag}") {
                         call.explainingRefusals {

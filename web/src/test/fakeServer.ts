@@ -20,6 +20,7 @@ export function fakeServer(signedInAs?: string) {
       { id: 'CP1', accepted: true, vendor: 'Acme', model: 'X1', online: true, smartChargingSupported: true, powerReadable: true, connectors: [{ connectorId: 1, status: 'Charging', powerW: 7400 }] },
     ] as Charger[],
     idTags: ['TAG1'],
+    acceptsUnknownIdTags: false,
     sessions: [] as ChargingSession[],
     /** Whether the live feed reports a change right after it was requested. */
     confirms: true,
@@ -74,7 +75,7 @@ export function fakeServer(signedInAs?: string) {
     }
     if (call === 'GET /api/chargers') return reply(200, server.chargers);
     if (call === 'GET /api/sessions') return reply(200, server.sessions);
-    if (call === 'GET /api/idtags') return reply(200, server.idTags);
+    if (call === 'GET /api/idtags') return reply(200, { idTags: server.idTags, acceptsUnknown: server.acceptsUnknownIdTags });
     const [, , resource, name] = path.split('/').map(decodeURIComponent);
     if (resource === 'chargers') {
       if (path.endsWith('/accepted')) server.chargers = server.chargers.map((c) => (c.id === name ? { ...c, accepted: body.accepted } : c));

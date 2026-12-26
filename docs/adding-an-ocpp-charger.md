@@ -76,10 +76,10 @@ database:
 
 ### Allow-list and idTag behavior
 
-- **`acceptUnknownChargePoints: true`** (default) — a charger that connects for the first time is
-  automatically accepted and starts working immediately. Set to `false` to require manual approval:
+- **`acceptUnknownChargePoints: true`** — a charger that connects for the first time is
+  automatically accepted and starts working immediately. `false` (the default when left out) requires manual approval:
   an unknown charger is recorded and rejected until you **Accept** it on the web page. A charger you
-  **Revoke** stays revoked with either setting.
+  **Revoke** stays revoked with either setting, until you accept it again.
 - **`acceptUnknownIdTags: true`** (default) — any RFID card / idTag can start a charging session. Set
   to `false` to only allow idTags you've added on the web page.
 

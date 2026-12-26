@@ -15,6 +15,8 @@ export type Charger = {
   powerReadable: boolean;
   connectors: { connectorId: number; status: string; powerW: number | null }[];
 };
+/** With `acceptsUnknown`, idTags outside the list may charge as well. */
+export type IdTags = { idTags: string[]; acceptsUnknown: boolean };
 export type ChargingSession = { id: number; chargerId: string; idTag: string | null; startedAt: number; stoppedAt: number | null; energyWh: number | null };
 
 /** A refusal by the server; `code` is one of its stable error codes. */
@@ -53,7 +55,7 @@ export const api = {
   setChargerAccepted: (id: string, accepted: boolean) => request<void>('PUT', `/chargers/${encodeURIComponent(id)}/accepted`, { accepted }),
   resetCharger: (id: string) => request<void>('POST', `/chargers/${encodeURIComponent(id)}/reset`),
   clearChargerLimits: (id: string) => request<void>('POST', `/chargers/${encodeURIComponent(id)}/clear-profiles`),
-  idTags: () => request<string[]>('GET', '/idtags'),
+  idTags: () => request<IdTags>('GET', '/idtags'),
   addIdTag: (idTag: string) => request<void>('PUT', `/idtags/${encodeURIComponent(idTag)}`),
   removeIdTag: (idTag: string) => request<void>('DELETE', `/idtags/${encodeURIComponent(idTag)}`),
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),

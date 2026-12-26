@@ -297,6 +297,9 @@ class OcppService(
         chargePoints.setAccepted(id, accepted)
         sessions[id]?.registrationStatus = if (accepted) RegistrationStatus.Accepted else RegistrationStatus.Pending
     }
+    /** Whether idTags that are not listed may charge too. */
+    val acceptsUnknownIdTags: Boolean get() = config.acceptUnknownIdTags
+
     suspend fun listIdTags() = idTags.all()
     suspend fun putIdTag(idTag: String, status: String) = idTags.put(idTag, status)
     suspend fun deleteIdTag(idTag: String) = idTags.delete(idTag)

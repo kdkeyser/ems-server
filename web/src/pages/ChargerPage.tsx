@@ -8,7 +8,7 @@ import { useAction } from '../session';
 
 const REFRESH_MS = 10_000;
 
-type Data = { chargers: Charger[]; idTags: string[]; sessions: ChargingSession[] };
+type Data = { chargers: Charger[]; idTags: string[]; acceptsUnknown: boolean; sessions: ChargingSession[] };
 type Confirmation = { title: string; text: string; submitLabel: string; danger?: boolean; action: () => Promise<void> };
 
 /** Setting up chargers and charge cards, for admins. Everything a charger reports is shown as plain text only. */
@@ -65,7 +65,9 @@ export function ChargerPage() {
 
       <Stack component="section" spacing={1}>
         <Typography variant="h5" component="h2">{t.chargeCards}</Typography>
-        <Typography color="textSecondary">{t.chargeCardsText}</Typography>
+        {data && (data.acceptsUnknown
+          ? <Alert severity="info">{t.anyCardText}</Alert>
+          : <Typography color="textSecondary">{t.chargeCardsText}</Typography>)}
         <AddIdTag onDone={refresh} />
         {data?.idTags.length === 0 && <Typography color="textSecondary">{t.noChargeCards}</Typography>}
         {!!data?.idTags.length && (
@@ -75,7 +77,7 @@ export function ChargerPage() {
                 <ListItem key={idTag} divider sx={{ gap: 1 }}>
                   <ListItemText primary={idTag} sx={{ overflowWrap: 'anywhere' }} />
                   <Button size="small" color="error" onClick={() => setConfirmation({
-                    title: t.removeTitle(idTag), text: t.removeCardText, submitLabel: t.remove, danger: true, action: () => api.removeIdTag(idTag),
+                    title: t.removeTitle(idTag), text: data.acceptsUnknown ? t.removeAnyCardText : t.removeCardText, submitLabel: t.remove, danger: true, action: () => api.removeIdTag(idTag),
                   })}>{t.remove}</Button>
                 </ListItem>
               ))}
@@ -112,8 +114,8 @@ function useSetup() {
     void latest.current(async () => {
       while (again.current) {
         again.current = false;
-        const [chargers, idTags, sessions] = await Promise.all([api.chargers(), api.idTags(), api.sessions()]);
-        setData({ chargers, idTags, sessions });
+        const [chargers, { idTags, acceptsUnknown }, sessions] = await Promise.all([api.chargers(), api.idTags(), api.sessions()]);
+        setData({ chargers, idTags, acceptsUnknown, sessions });
       }
     });
   }, []);

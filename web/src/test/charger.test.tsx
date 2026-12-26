@@ -97,6 +97,14 @@ describe('charge cards', () => {
     expect(screen.getByText('No charge cards yet.')).toBeTruthy();
   });
 
+  test('says so when any card may charge, also when removing one', async () => {
+    const { user } = await setup((s) => { s.acceptsUnknownIdTags = true; });
+    expect(await screen.findByText(/any card can start charging/)).toBeTruthy();
+    expect(screen.queryByText(/^These cards/)).toBeNull();
+    await user.click(within(await row('TAG1')).getByRole('button', { name: 'Remove' }));
+    expect(within(screen.getByRole('dialog')).getByText(/can still start charging/)).toBeTruthy();
+  });
+
   test('explains a refusal and keeps what was typed', async () => {
     const { user } = await setup((s) => { s.refuse = { call: 'PUT /api/idtags/EMS', status: 409, code: 'reserved_id_tag' }; });
     await user.type(screen.getByRole('textbox', { name: 'idTag' }), 'EMS');

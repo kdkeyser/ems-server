@@ -97,10 +97,10 @@ class ChargerSetupApiTest {
         for (tag in listOf("TAG1", "a/b c", "é%2F")) {
             val path = "/api/idtags/${tag.encodeURLPathPart()}"
             ok(HttpMethod.Put, path)
-            assertEquals("""["$tag"]""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
+            assertEquals("""{"idTags":["$tag"],"acceptsUnknown":true}""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
             assertEquals("Accepted", ocpp.listIdTags().single { it.idTag == tag }.status)
             ok(HttpMethod.Delete, path)
-            assertEquals("[]", api(HttpMethod.Get, "/api/idtags").bodyAsText())
+            assertEquals("""{"idTags":[],"acceptsUnknown":true}""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
         }
     }
 
@@ -111,7 +111,7 @@ class ChargerSetupApiTest {
     }
 
     @Test fun `the tag the EMS itself charges with is hidden and protected`() = asAdmin {
-        assertEquals("[]", api(HttpMethod.Get, "/api/idtags").bodyAsText())
+        assertEquals("""{"idTags":[],"acceptsUnknown":true}""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
         for (method in listOf(HttpMethod.Put, HttpMethod.Delete))
             assertError(HttpStatusCode.Conflict, "reserved_id_tag", api(method, "/api/idtags/${OcppService.EMS_ID_TAG}"))
         assertNotNull(ocpp.listIdTags().singleOrNull { it.idTag == OcppService.EMS_ID_TAG })

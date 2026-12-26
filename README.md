@@ -90,7 +90,7 @@ devices:
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `WS /ws` | message-based | Live power data stream. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive `PowerUsageUpdate`, mode, charger, and `CarStateUpdate` messages. |
-| `GET /` · `/users` · `/account` | login page | Web app: links to the pages below, user management, own password. |
+| `GET /` · `/charger` · `/users` · `/account` | login page | Web app: live energy flow and charging, charger setup, user management, own password. |
 | `/api/login` · `/api/me` · `/api/users` | web session | API of the web app. |
 | `WS /status-ws` | none | Read-only live device status, for the phone app. |
 | `WS /api/live` | Web session | Everything the web app's Home page shows, live. |
@@ -116,7 +116,8 @@ The default `SurplusPriorityStrategy` allocates surplus solar power in this orde
 The server is itself an OCPP 1.6J central system: a charge point dials in over WebSocket
 to `/ocpp/{chargePointId}`, the EMS reads its power from `MeterValues` and throttles it via
 `SetChargingProfile` (Smart Charging profile required). The web app's `/charger` page manages the
-charge-point allow-list, RFID idTags, transactions, and manual control. State (allow-list,
+charge-point allow-list, RFID idTags, and sessions; everyday charging
+control is on its Home page. State (allow-list,
 idTags, settings, transactions) is persisted in SQLite at `database.path`.
 
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for connecting and

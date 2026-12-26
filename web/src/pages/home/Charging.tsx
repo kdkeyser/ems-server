@@ -35,10 +35,20 @@ export function Charging({ live, amps: range, disabled }: Props) {
     return () => clearTimeout(timer);
   }, [pending]);
 
+  // Nothing else can change while a start or stop is on its way: a running session follows changes at
+  // once, which would undo the stop.
+  const locked = disabled || !!pending;
   const solarAllowed = live.mode === 'AUTO';
   const mode = solarAllowed ? draft.mode ?? control.mode : 'FIXED';
   // A current stored earlier may be outside the range.
   const amps = Math.min(range.max, Math.max(range.min, draft.amps ?? control.fixedAmps));
+
+  // A slider that is disabled or removed during a drag never reports the end of it.
+  useEffect(() => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    setDraft((old) => ({ mode: old.mode }));
+  }, [locked, mode]);
 
   const change = (next: { mode?: ChargerMode; amps?: number }) => {
     setDraft((old) => ({ ...old, ...next }));
@@ -63,9 +73,9 @@ export function Charging({ live, amps: range, disabled }: Props) {
           </Box>
           {connection !== 'NotConnected' && (
             <>
-              <ToggleButtonGroup exclusive fullWidth color="primary" value={mode} disabled={disabled} aria-label={t.chargingMode}
+              <ToggleButtonGroup exclusive fullWidth color="primary" value={mode} disabled={locked} aria-label={t.chargingMode}
                 onChange={(_, value: ChargerMode | null) => value && change({ mode: value })}>
-                <ToggleButton value="SOLAR" disabled={disabled || !solarAllowed}>{t.solarSurplus}</ToggleButton>
+                <ToggleButton value="SOLAR" disabled={locked || !solarAllowed}>{t.solarSurplus}</ToggleButton>
                 <ToggleButton value="FIXED">{t.fixedPower}</ToggleButton>
               </ToggleButtonGroup>
               {!solarAllowed && <Typography variant="body2" color="textSecondary">{t.manualChargingNote}</Typography>}
@@ -77,7 +87,7 @@ export function Charging({ live, amps: range, disabled }: Props) {
                   </Stack>
                   <Box sx={{ px: 1.5 }}>
                     <Slider
-                      aria-labelledby="fixed-current" value={amps} min={range.min} max={range.max} disabled={disabled}
+                      aria-labelledby="fixed-current" value={amps} min={range.min} max={range.max} disabled={locked}
                       marks={[range.min, range.max].map((value) => ({ value, label: `${value} A` }))}
                       onChange={(_, value) => { dragging.current = true; setDraft((old) => ({ ...old, amps: value as number })); }}
                       onChangeCommitted={(_, value) => { dragging.current = false; change({ amps: value as number }); }}
@@ -87,7 +97,7 @@ export function Charging({ live, amps: range, disabled }: Props) {
               )}
               <ErrorAlert code={error} />
               <Button
-                size="large" variant="contained" onClick={toggle} disabled={disabled || !!pending}
+                size="large" variant="contained" onClick={toggle} disabled={locked}
                 color={control.charging ? 'error' : 'primary'}
                 startIcon={pending && <CircularProgress size={18} color="inherit" aria-hidden />}
               >

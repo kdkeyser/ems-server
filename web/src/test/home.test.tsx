@@ -145,6 +145,20 @@ describe('charging, as a normal user', () => {
     await waitFor(() => expect(server.bodies).toEqual([{ ...charging, fixedAmps: 11 }]));
   });
 
+  test('a drag cut off by a lost connection does not leave a wrong current behind', async () => {
+    const { live } = await home();
+    live.send({ charging });
+    fireEvent.pointerDown(slider());
+    const track = slider().closest<HTMLElement>('.MuiSlider-root')!;
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 260, top: 0, height: 10, bottom: 10, right: 260, x: 0, y: 0, toJSON: () => '' });
+    pointer('pointerdown', track, 50);
+    expect(slider().value).toBe('11');
+    live.drop();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 3_000 });
+    live.send({ charging: { ...charging, fixedAmps: 25 } });
+    expect(slider().value).toBe('25');
+  });
+
   test('explains a refusal and shows the real state again', async () => {
     const { server, live } = await home('Anna', (s) => { s.refuse = { call: CHARGE, status: 422, code: 'current_out_of_range' }; });
     live.send({ charging });
@@ -203,6 +217,17 @@ describe('charging, as a normal user', () => {
 describe('waiting for the EMS to confirm', () => {
   beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
   afterEach(() => { vi.useRealTimers(); });
+
+  test('nothing else can be changed meanwhile, so a stop is never undone by accident', async () => {
+    const { server, live } = await home('Anna', (s) => { s.confirms = false; });
+    live.send({ charging });
+    fireEvent.click(button('Stop charging'));
+    expect([slider().disabled, button('Solar surplus').disabled, button('Fixed power').disabled]).toEqual([true, true, true]);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(server.bodies).toEqual([{ ...charging, charging: false }]);
+    live.send({ charging: { ...charging, charging: false } });
+    expect(slider().disabled).toBe(false);
+  });
 
   test('the button shows progress until the live feed agrees, or 30 seconds passed', async () => {
     const { live } = await home('Anna', (s) => { s.confirms = false; });

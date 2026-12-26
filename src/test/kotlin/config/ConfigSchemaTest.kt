@@ -1,5 +1,8 @@
 package io.konektis.config
 
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -8,6 +11,12 @@ import kotlin.test.assertTrue
 class ConfigSchemaTest {
     private val schema = ConfigSchemaBuilder.build()
     private fun field(obj: ObjectSchema, name: String) = obj.fields.single { it.name == name }
+
+    /** The web app checks its labels against this copy. After a change here, replace it by the actual JSON below. */
+    @Test fun `the web app's tests use today's schema`() {
+        val actual = Json { encodeDefaults = true; prettyPrint = true }.encodeToString(schema)
+        assertEquals(actual, File("web/src/test/schema.json").readText().trimEnd())
+    }
 
     @Test fun `exposes every device kind`() {
         assertEquals(DeviceKind.entries.toSet(), schema.deviceKinds.keys)

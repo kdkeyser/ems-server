@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: Object.fromEntries(
-      ['/api', '/status-ws', '/history', '/config-ui'].map((path) => [path, { target: server, ws: true }]),
+      ['/api', '/status-ws', '/history'].map((path) => [path, { target: server, ws: true }]),
     ),
   },
   test: { environment: 'jsdom', restoreMocks: true, unstubGlobals: true },

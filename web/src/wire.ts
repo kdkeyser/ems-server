@@ -15,6 +15,16 @@ export const errorCodes = [
 export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';
 export const toErrorCode = (code: unknown): ErrorCode => errorCodes.find((known) => known === code) ?? 'unknown';
 
+export const configSources = ['file', 'database'] as const;
+export type ConfigSource = (typeof configSources)[number];
+
+/** In the order of the Configuration page. */
+export const deviceKinds = ['solar', 'charger', 'battery', 'heatPump', 'car'] as const;
+export type DeviceKind = (typeof deviceKinds)[number];
+
+export const fieldTypes = ['string', 'int', 'long', 'double', 'boolean', 'enum', 'object'] as const;
+export type FieldType = (typeof fieldTypes)[number];
+
 /** What can be wrong with one field of the configuration. */
 export const validationCodes = ['required', 'only_one', 'duplicate_name', 'bad_range'] as const;
 export type ValidationCode = (typeof validationCodes)[number];

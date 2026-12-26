@@ -1,5 +1,8 @@
 import type { ChargerControl } from './live';
-import { toErrorCode, type ConnectorStatus, type ErrorCode, type ManagerMode, type Permission, type Role } from './wire';
+import {
+  toErrorCode, type CarFailure, type ConfigSource, type ConnectorStatus, type DeviceKind, type ErrorCode, type FieldType,
+  type ManagerMode, type Permission, type Role, type ValidationCode,
+} from './wire';
 
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
 export type User = { id: number; username: string; role: Role; createdAt: number };
@@ -18,9 +21,28 @@ export type Charger = {
 export type IdTags = { idTags: string[]; acceptsUnknown: boolean };
 export type ChargingSession = { id: number; chargerId: string; idTag: string | null; startedAt: number; stoppedAt: number | null; energyWh: number | null };
 
-/** A refusal by the server; the web app has a text for each `code`. */
+export type Values = Record<string, unknown>;
+/** How one field of the configuration is shaped; `fields` for an object, `enumValues` for an enum. */
+export type FieldSchema = {
+  name: string; type: FieldType; required: boolean; nullable: boolean; enumValues?: string[] | null; fields?: FieldSchema[] | null;
+};
+type ObjectSchema = { fields: FieldSchema[] };
+export type ConfigSchema = { grid: ObjectSchema; settings: ObjectSchema; deviceKinds: Record<DeviceKind, ObjectSchema> };
+export type ConfigResponse = {
+  source: ConfigSource;
+  version: number;
+  config: { grid: Values; devices: Record<DeviceKind, (Values & { name: string })[]>; ocpp: Values; strategy: string; pollIntervalMs: number };
+};
+export type FieldProblem = { field: string; code: ValidationCode };
+
+export type CarState =
+  | { type: 'off' | 'connecting' | 'connected' }
+  | { type: 'approval_needed'; url: string | null; code: string; expiresAt: number }
+  | { type: 'failed'; reason: CarFailure };
+
+/** A refusal by the server; the web app has a text for each `code`. `fields` says what is wrong with a configuration. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: ErrorCode) {
+  constructor(readonly status: number, readonly code: ErrorCode, readonly fields: FieldProblem[] = []) {
     super(code);
   }
 }
@@ -38,6 +60,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!response.ok) {
     const body = await response.json().catch(() => undefined);
+    if (Array.isArray(body)) throw new ApiError(response.status, 'invalid_input', body);
     throw new ApiError(response.status, toErrorCode(body?.error));
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
@@ -58,6 +81,16 @@ export const api = {
   addIdTag: (idTag: string) => request<void>('PUT', `/idtags/${encodeURIComponent(idTag)}`),
   removeIdTag: (idTag: string) => request<void>('DELETE', `/idtags/${encodeURIComponent(idTag)}`),
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
+  config: () => request<ConfigResponse>('GET', '/config'),
+  configSchema: () => request<ConfigSchema>('GET', '/config/schema'),
+  saveGrid: (grid: Values) => request<ConfigResponse>('PUT', '/config/grid', grid),
+  saveSettings: (settings: Values) => request<ConfigResponse>('PUT', '/config/settings', settings),
+  addDevice: (kind: DeviceKind, device: Values) => request<ConfigResponse>('POST', `/config/devices/${kind}`, device),
+  replaceDevice: (kind: DeviceKind, name: string, device: Values) =>
+    request<ConfigResponse>('PUT', `/config/devices/${kind}/${encodeURIComponent(name)}`, device),
+  removeDevice: (kind: DeviceKind, name: string) => request<ConfigResponse>('DELETE', `/config/devices/${kind}/${encodeURIComponent(name)}`),
+  carState: () => request<CarState>('GET', '/config/car-state'),
+  retryCar: () => request<void>('POST', '/config/car-state/retry'),
   users: () => request<User[]>('GET', '/users'),
   addUser: (username: string, password: string, role: Role) => request<User>('POST', '/users', { username, password, role }),
   removeUser: (id: number) => request<void>('DELETE', `/users/${id}`),

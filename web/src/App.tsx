@@ -6,6 +6,7 @@ import { api, ApiError, type Me } from './api';
 import { errorText, language, texts } from './i18n';
 import { AccountPage } from './pages/AccountPage';
 import { ChargerPage } from './pages/ChargerPage';
+import { ConfigurationPage } from './pages/ConfigurationPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
@@ -59,8 +60,7 @@ export function App() {
   );
 }
 
-type SetupPage = { label: string } & ({ to: string; href?: undefined } | { href: string; to?: undefined });
-const linkTo = ({ to, href }: SetupPage) => (to ? { component: Link, to } : { component: 'a', href });
+type SetupPage = { to: string; label: string };
 
 function SetupMenu({ pages }: { pages: SetupPage[] }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -69,7 +69,7 @@ function SetupMenu({ pages }: { pages: SetupPage[] }) {
     <>
       <Button color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu">☰ {texts().menu}</Button>
       <Menu anchorEl={anchor} open={!!anchor} onClose={close}>
-        {pages.map((page) => <MenuItem key={page.label} onClick={close} {...linkTo(page)}>{page.label}</MenuItem>)}
+        {pages.map((page) => <MenuItem key={page.to} onClick={close} component={Link} to={page.to}>{page.label}</MenuItem>)}
       </Menu>
     </>
   );
@@ -84,8 +84,7 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const setupPages: SetupPage[] = [
     ...(managesSetup ? [{ to: '/charger', label: t.chargerSetup }] : []),
     ...(managesUsers ? [{ to: '/users', label: t.users }] : []),
-    // Not part of this app yet, so a plain link that leaves it.
-    ...(managesSetup ? [{ href: '/config-ui', label: t.configuration }] : []),
+    ...(managesSetup ? [{ to: '/configuration', label: t.configuration }] : []),
   ];
   return (
     <SessionContext value={{ me, signedOut }}>
@@ -93,7 +92,7 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
         <AppBar position="static">
           <Toolbar sx={{ gap: 1 }}>
             <Button color="inherit" component={Link} to="/">⚡ {t.home}</Button>
-            {!narrow && setupPages.map((page) => <Button key={page.label} color="inherit" {...linkTo(page)}>{page.label}</Button>)}
+            {!narrow && setupPages.map((page) => <Button key={page.to} color="inherit" component={Link} to={page.to}>{page.label}</Button>)}
             {narrow && setupPages.length > 0 && <SetupMenu pages={setupPages} />}
             <Button color="inherit" component={Link} to="/account" sx={{ ml: 'auto' }}>{t.myAccount}</Button>
           </Toolbar>
@@ -102,6 +101,7 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
           <Routes>
             <Route path="/" element={<HomePage />} />
             {managesSetup && <Route path="/charger" element={<ChargerPage />} />}
+            {managesSetup && <Route path="/configuration" element={<ConfigurationPage />} />}
             {managesUsers && <Route path="/users" element={<UsersPage />} />}
             <Route path="/account" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />

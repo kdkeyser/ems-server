@@ -2,6 +2,9 @@ package io.konektis
 
 import io.konektis.cardata.CarFailure
 import io.konektis.cardata.CarState
+import io.konektis.config.ConfigSource
+import io.konektis.config.DeviceKind
+import io.konektis.config.FieldType
 import io.konektis.config.ValidationCode
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.ocpp.ChargePointStatus
@@ -44,6 +47,9 @@ class WireNamesTest {
     @Test fun `the web app knows every value the server sends`() {
         assertEquals(ApiError.entries.map { it.name }.toSet(), web("errorCodes"))
         assertEquals(names(ValidationCode.serializer()), web("validationCodes"))
+        assertEquals(names(ConfigSource.serializer()), web("configSources"))
+        assertEquals(names(DeviceKind.serializer()), web("deviceKinds"))
+        assertEquals(names(FieldType.serializer()), web("fieldTypes"))
         assertEquals(names(Role.serializer()), web("roles"))
         assertEquals(names(Permission.serializer()), web("permissions"))
         assertEquals(names(ManagerMode.serializer()), web("managerModes"))

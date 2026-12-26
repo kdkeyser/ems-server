@@ -2,12 +2,19 @@ package io.konektis.config
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.konektis.ApiError
+import io.konektis.RefusedException
+import io.konektis.cardata.CarDataService
+import io.konektis.cardata.CarState
+import io.konektis.explainingRefusals
+import io.konektis.receiveBody
 import io.konektis.signedIn
 import io.konektis.users.Permission
 import io.konektis.withPermission
-import io.ktor.server.request.*
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -25,36 +32,44 @@ data class ConfigResponse(val source: ConfigSource, val version: Int, val config
 data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIntervalMs: Long)
 
 @Serializable
-private data class ErrorBody(val message: String)
+private data class ErrorBody(val error: ApiError, val message: String)
 
 /**
- * REST config API + a small editor page, for admins.
+ * REST config API, for admins: the web app's Configuration page, and scripts.
  *
- * Designed as a standalone API (automation-friendly), not just for the page: the whole document is
+ * The whole document is
  * editable via `PUT /api/config`, with convenience sub-resources for grid, individual devices and
  * settings. Every mutation is validated and, in `database` mode, persisted; in `file` mode mutations
- * are rejected (409). A successful mutation in `database` mode hot-reloads the live device graph
- * (Phase 3): `ConfigService.update` publishes on `configFlow`, which rebuilds and swaps the `World`.
+ * are rejected (409). A successful mutation applies at once: `ConfigService.update` publishes on
+ * `configFlow`, which [ConfigReloader] and the car connection follow.
  */
-fun Application.configureConfigApi(configService: ConfigService) {
+fun Application.configureConfigApi(configService: ConfigService, car: CarDataService? = null) {
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     // Derived from the @Serializable config model; stable for the process lifetime, so build once.
     val schemaJson = json.encodeToString(ConfigSchemaBuilder.build())
 
     fun current() = configService.current()
 
-    suspend fun RoutingCall.respondConfig(cfg: Config) = respondText(
-        json.encodeToJsonElement(ConfigResponse(configService.source, configService.version, cfg)).withoutSecrets().toString(),
-        ContentType.Application.Json,
-    )
+    suspend fun RoutingCall.respondConfig() {
+        val (version, config) = configService.versioned()
+        respondText(
+            json.encodeToJsonElement(ConfigResponse(configService.source, version, config)).withoutSecrets().toString(),
+            ContentType.Application.Json,
+        )
+    }
 
-    // Validate + persist a candidate, translating the service's failure modes into HTTP status codes.
-    suspend fun RoutingCall.applyCandidate(candidate: Config) {
+    // Apply and persist a change, translating the service's failure modes into HTTP status codes.
+    // With ?version=, a change made on an older version is refused instead of undoing what came after.
+    suspend fun RoutingCall.applyChange(change: (Config) -> Config) {
+        val basedOn = request.queryParameters["version"]?.let { it.toIntOrNull() ?: throw RefusedException(ApiError.invalid_input) }
         try {
-            respondConfig(configService.update(candidate))
+            configService.update(basedOn, change)
+            respondConfig()
+        } catch (_: ConfigChangedException) {
+            throw RefusedException(ApiError.config_changed)
         } catch (e: ConfigReadOnlyException) {
-            respondText(json.encodeToString(ErrorBody(e.message!!)),
-                ContentType.Application.Json, HttpStatusCode.Conflict)
+            respondText(json.encodeToString(ErrorBody(ApiError.config_read_only, e.message!!)),
+                ContentType.Application.Json, ApiError.config_read_only.status)
         } catch (e: ConfigValidationException) {
             respondText(json.encodeToString(e.errors),
                 ContentType.Application.Json, HttpStatusCode.UnprocessableEntity)
@@ -63,20 +78,35 @@ fun Application.configureConfigApi(configService: ConfigService) {
 
     routing {
         signedIn { withPermission(Permission.MANAGE_SETUP) {
-            get("/config-ui") {
-                val bytes = object {}::class.java.getResourceAsStream("/config.html")!!.readBytes()
-                call.respondBytes(bytes, ContentType.Text.Html)
-            }
-
             route("/api/config") {
                 // How config objects are shaped, so clients can render forms without hard-coding fields.
                 get("/schema") { call.respondText(schemaJson, ContentType.Application.Json) }
 
-                get { call.respondConfig(current()) }
-                put { call.applyCandidate(call.receive<Config>()) }
+                get { call.respondConfig() }
+                put {
+                    call.explainingRefusals {
+                        val candidate = receiveBody<Config>()
+                        applyChange { candidate }
+                    }
+                }
+
+                // How the connection to the car is doing, including the approval BMW asks for.
+                get("/car-state") {
+                    val state = car?.stateFlow?.value ?: CarState.Off
+                    call.respondText(json.encodeToString<CarState>(state), ContentType.Application.Json)
+                }
+                post("/car-state/retry") {
+                    car?.retry()
+                    call.respond(HttpStatusCode.NoContent)
+                }
 
                 get("/grid") { call.respondText(json.encodeToString(current().grid), ContentType.Application.Json) }
-                put("/grid") { call.applyCandidate(current().copy(grid = call.receive<Grid>())) }
+                put("/grid") {
+                    call.explainingRefusals {
+                        val grid = receiveBody<Grid>()
+                        applyChange { it.copy(grid = grid) }
+                    }
+                }
 
                 get("/settings") {
                     val c = current()
@@ -84,65 +114,38 @@ fun Application.configureConfigApi(configService: ConfigService) {
                         ContentType.Application.Json)
                 }
                 put("/settings") {
-                    val s = call.receive<Settings>()
-                    call.applyCandidate(current().copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs))
+                    call.explainingRefusals {
+                        val s = receiveBody<Settings>()
+                        applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs) }
+                    }
                 }
 
                 get("/devices") { call.respondText(json.encodeToString(current().devices), ContentType.Application.Json) }
                 get("/devices/{kind}") {
-                    val d = current().devices
-                    val out = when (call.parameters["kind"]) {
-                        "solar" -> json.encodeToString(d.solar)
-                        "charger" -> json.encodeToString(d.charger)
-                        "battery" -> json.encodeToString(d.battery)
-                        "heatPump" -> json.encodeToString(d.heatPump)
-                        "car" -> json.encodeToString(d.car)
-                        else -> null
-                    } ?: return@get call.respond(HttpStatusCode.NotFound)
-                    call.respondText(out, ContentType.Application.Json)
+                    call.explainingRefusals { respondText(kind().list(current().devices, json), ContentType.Application.Json) }
                 }
 
                 // Add one device of the given kind. The body is the device object for that kind.
                 post("/devices/{kind}") {
-                    val d = current().devices
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.copy(solar = d.solar + call.receive<Solar>())
-                        "charger" -> d.copy(charger = d.charger + call.receive<Charger>())
-                        "battery" -> d.copy(battery = d.battery + call.receive<Battery>())
-                        "heatPump" -> d.copy(heatPump = d.heatPump + call.receive<HeatPump>())
-                        "car" -> d.copy(car = d.car + call.receive<Car>())
-                        else -> return@post call.respond(HttpStatusCode.NotFound)
+                    call.explainingRefusals {
+                        val add = readingInput { kind().add(receiveText()) }
+                        applyChange { it.copy(devices = add(it.devices)) }
                     }
-                    call.applyCandidate(current().copy(devices = devices))
                 }
 
                 // Replace the device with the given name (within its kind).
                 put("/devices/{kind}/{name}") {
-                    val d = current().devices
-                    val name = call.parameters["name"]!!
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.solar.replaceByName(name, call.receive<Solar>()) { it.name }?.let { d.copy(solar = it) }
-                        "charger" -> d.charger.replaceByName(name, call.receive<Charger>()) { it.name }?.let { d.copy(charger = it) }
-                        "battery" -> d.battery.replaceByName(name, call.receive<Battery>()) { it.name }?.let { d.copy(battery = it) }
-                        "heatPump" -> d.heatPump.replaceByName(name, call.receive<HeatPump>()) { it.name }?.let { d.copy(heatPump = it) }
-                        "car" -> d.car.replaceByName(name, call.receive<Car>()) { it.name }?.let { d.copy(car = it) }
-                        else -> return@put call.respond(HttpStatusCode.NotFound)
-                    } ?: return@put call.respond(HttpStatusCode.NotFound)
-                    call.applyCandidate(current().copy(devices = devices))
+                    call.explainingRefusals {
+                        val replace = readingInput { kind().replace(parameters["name"]!!, receiveText()) }
+                        applyChange { it.copy(devices = replace(it.devices) ?: throw RefusedException(ApiError.device_not_found)) }
+                    }
                 }
 
                 delete("/devices/{kind}/{name}") {
-                    val d = current().devices
-                    val name = call.parameters["name"]!!
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.copy(solar = d.solar.filterNot { it.name == name })
-                        "charger" -> d.copy(charger = d.charger.filterNot { it.name == name })
-                        "battery" -> d.copy(battery = d.battery.filterNot { it.name == name })
-                        "heatPump" -> d.copy(heatPump = d.heatPump.filterNot { it.name == name })
-                        "car" -> d.copy(car = d.car.filterNot { it.name == name })
-                        else -> return@delete call.respond(HttpStatusCode.NotFound)
+                    call.explainingRefusals {
+                        val remove = kind().remove(parameters["name"]!!)
+                        applyChange { it.copy(devices = remove(it.devices)) }
                     }
-                    call.applyCandidate(current().copy(devices = devices))
                 }
             }
         } }
@@ -159,8 +162,11 @@ private fun JsonElement.withoutSecrets(): JsonElement {
     return JsonObject(jsonObject + ("config" to JsonObject(config - "websocket" + ("clickhouse" to clickhouse))))
 }
 
-/** Replace the single element whose name matches; null (→ 404) if no element matched. */
-private inline fun <T> List<T>.replaceByName(name: String, replacement: T, nameOf: (T) -> String): List<T>? {
-    if (none { nameOf(it) == name }) return null
-    return map { if (nameOf(it) == name) replacement else it }
+private fun RoutingCall.kind(): KindOfDevice<*> =
+    DeviceKind.of(parameters["kind"])?.devices() ?: throw RefusedException(ApiError.device_not_found)
+
+private inline fun <T> readingInput(read: () -> T): T = try {
+    read()
+} catch (_: SerializationException) {
+    throw RefusedException(ApiError.invalid_input)
 }

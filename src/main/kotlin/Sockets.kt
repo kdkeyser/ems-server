@@ -152,11 +152,6 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                         energyManager.setCharging(message.control)
                                     }
                                 }
-                                else -> {
-                                    if (!isAuthenticated()) {
-                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-                                    }
-                                }
                             }
                         } catch (e: Exception) {
                             close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "Invalid Message"))

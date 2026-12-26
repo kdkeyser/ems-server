@@ -25,7 +25,7 @@ sealed class DeviceHealth {
 data class DeviceStatus(
     val name: String,
     val health: DeviceHealth,
-    val category: String
+    val category: DeviceCategory
 )
 
 @Serializable
@@ -37,5 +37,5 @@ data class StatusState(
     val batteryCharge: Int?,
     val chargerW: Int?,
     val heatpumpW: Int?,
-    val chargerConnection: String? = null
+    val chargerConnection: ChargerConnection? = null
 )

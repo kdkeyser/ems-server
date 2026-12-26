@@ -1,8 +1,31 @@
 import { vi } from 'vitest';
-import type { Charger, ChargingSession } from '../api';
+import type { CarState, Charger, ChargingSession, ConfigResponse } from '../api';
+import type { DeviceKind, ErrorCode, ValidationCode } from '../wire';
 import { fakeLive } from './fakeLive';
+import schema from './schema.json';
 
 type Account = { id: number; username: string; role: 'admin' | 'user'; password: string; createdAt: number };
+
+const fakeConfig = (): ConfigResponse => ({
+  source: 'database',
+  version: 1,
+  config: {
+    grid: { type: 'P1HomeWizard', host: '10.0.0.1' },
+    devices: {
+      solar: [{ type: 'SMA_Sunny_Boy', name: 'Roof/east', host: '10.0.0.2' }, { type: 'SMA_Sunny_Boy', name: 'Garage', host: '10.0.0.3' }],
+      charger: [{ type: 'OCPP', name: 'Carport', host: null, chargingCurrent: { min: 6, max: 32 }, chargePointId: 'CP1', connectorId: 1 }],
+      battery: [],
+      heatPump: [],
+      car: [{ type: 'BMW', name: 'Car', enabled: true, clientId: 'client-1', vin: 'WBA1', brokerHost: 'broker.example', brokerPort: 9000 }],
+    },
+    strategy: 'SurplusPriority',
+    pollIntervalMs: 5000,
+    ocpp: {
+      enabled: true, heartbeatInterval: 60, connectionTimeout: 77, callTimeoutSeconds: 30,
+      acceptUnknownChargePoints: false, acceptUnknownIdTags: true, autoProbeOnBoot: true,
+    },
+  },
+});
 
 /** Stands in for the EMS server's /api, with the same status codes and error codes. */
 export function fakeServer(signedInAs?: string) {
@@ -25,7 +48,11 @@ export function fakeServer(signedInAs?: string) {
     /** Whether the live feed reports a change right after it was requested. */
     confirms: true,
     /** Refuses this call with this error. */
-    refuse: undefined as { call: string; status: number; code: string } | undefined,
+    refuse: undefined as { call: string; status: number; code: ErrorCode } | undefined,
+    /** Refuses the next change of the configuration because of these fields. */
+    invalid: undefined as { field: string; code: ValidationCode }[] | undefined,
+    config: fakeConfig(),
+    carState: { type: 'connected' } as CarState,
     offline: false,
     /** Answers this call once, then nothing: the connection dropped. */
     offlineAfter: (call: string) => { lastCall = call; },
@@ -36,7 +63,7 @@ export function fakeServer(signedInAs?: string) {
 
   const reply = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-  const error = (status: number, code: string) => reply(status, { error: code });
+  const error = (status: number, code: ErrorCode) => reply(status, { error: code });
 
   vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
     const call = `${init.method ?? 'GET'} ${path}`;
@@ -76,7 +103,31 @@ export function fakeServer(signedInAs?: string) {
     if (call === 'GET /api/chargers') return reply(200, server.chargers);
     if (call === 'GET /api/sessions') return reply(200, server.sessions);
     if (call === 'GET /api/idtags') return reply(200, { idTags: server.idTags, acceptsUnknown: server.acceptsUnknownIdTags });
-    const [, , resource, name] = path.split('/').map(decodeURIComponent);
+    const [, , resource, name, kind, device] = path.split('?')[0]!.split('/').map(decodeURIComponent);
+    if (resource === 'config') {
+      const { config } = server.config;
+      if (name === 'schema') return reply(200, schema);
+      if (name === 'car-state') {
+        if (init.method !== 'POST') return reply(200, server.carState);
+        server.carState = { type: 'connecting' };
+        return reply(204);
+      }
+      if (init.method && init.method !== 'GET') {
+        if (server.config.source === 'file') return error(409, 'config_read_only');
+        if (!path.endsWith(`?version=${server.config.version}`)) return error(409, 'config_changed');
+        if (server.invalid) return reply(422, server.invalid.map((problem) => ({ ...problem, message: 'in English' })));
+        if (name === 'grid') config.grid = body;
+        if (name === 'settings') Object.assign(config, body);
+        if (name === 'devices') {
+          const devices = config.devices[kind as DeviceKind];
+          const index = device === undefined ? devices.length : devices.findIndex((d) => d.name === device);
+          if (index < 0) return error(404, 'device_not_found');
+          devices.splice(index, 1, ...(init.method === 'DELETE' ? [] : [body]));
+        }
+        server.config = { ...server.config, version: server.config.version + 1 };
+      }
+      return reply(200, server.config);
+    }
     if (resource === 'chargers') {
       if (path.endsWith('/accepted')) server.chargers = server.chargers.map((c) => (c.id === name ? { ...c, accepted: body.accepted } : c));
       return reply(204);
@@ -95,7 +146,7 @@ export function fakeServer(signedInAs?: string) {
     }
     const id = Number(path.split('/')[3]);
     const target = server.accounts.find((a) => a.id === id);
-    if (!target) return error(404, 'not_found');
+    if (!target) return error(404, 'user_not_found');
     if (init.method === 'DELETE') { server.accounts = server.accounts.filter((a) => a !== target); return reply(204); }
     target.password = body.password;
     return reply(204);

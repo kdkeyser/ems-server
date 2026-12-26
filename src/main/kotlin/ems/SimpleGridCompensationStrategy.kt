@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 /**
  * The simplest correct control law: steer *only* the battery so its new power cancels the grid
- * imbalance, leaving the charger and heat pump untouched.
+ * imbalance. The charger only does what a user asks for, and the heat pump is left untouched.
  *
  * Sign conventions (all power: + = consuming/importing, - = producing/exporting):
  *   gridPower    : + = importing (deficit)   - = exporting (surplus)
@@ -24,10 +24,11 @@ import kotlin.math.abs
 class SimpleGridCompensationStrategy(
     private val gridDeadbandW: Int = 50,
 ) : Strategy {
+    override val chargesOnSolar = false
 
     override fun decide(snapshot: WorldSnapshot): ControlDecisions =
         ControlDecisions(
-            chargerCommand = null,        // leave the charger alone
+            chargerCommand = snapshot.chargerOverride, // only what a user asks for
             batteryCommand = BatteryCommand.SetPower(compensate(snapshot.batteryPower, snapshot.gridPower)),
             heatpumpConsumeMode = null,   // leave the heat pump alone
         )

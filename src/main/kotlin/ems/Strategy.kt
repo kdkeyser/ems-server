@@ -23,6 +23,9 @@ data class ControlDecisions(
 )
 
 interface Strategy {
+    /** Whether this steers a car that charges on solar surplus. If not, the EMS stops it: it would go on at its last current. */
+    val chargesOnSolar: Boolean
+
     /** Full-data decision (tier 1). */
     fun decide(snapshot: WorldSnapshot): ControlDecisions
 

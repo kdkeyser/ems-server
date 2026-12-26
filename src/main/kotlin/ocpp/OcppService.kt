@@ -5,10 +5,13 @@ import io.konektis.GlobalTimeSource
 import io.konektis.config.OcppConfig
 import io.konektis.ocpp.db.*
 import io.ktor.websocket.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,17 +75,24 @@ data class OcppChargePointView(
 )
 
 @Serializable
-data class OcppConnectorView(val connectorId: Int, val status: String, val powerW: Int?, val transactionId: Int?)
+data class OcppConnectorView(val connectorId: Int, val status: ChargePointStatus, val powerW: Int?, val transactionId: Int?)
 
 class OcppService(
     private val chargePoints: ChargePointStore,
     private val idTags: IdTagStore,
     private val transactions: TransactionStore,
-    private val config: OcppConfig,
+    /** Read at every use, so a saved change applies from the next message on. */
+    private val options: () -> OcppConfig,
 ) : Klogging {
+    /** Fixed options, for callers without a changing configuration. */
+    constructor(chargePoints: ChargePointStore, idTags: IdTagStore, transactions: TransactionStore, options: OcppConfig) :
+        this(chargePoints, idTags, transactions, { options })
+
+    private val config: OcppConfig get() = options()
 
     private val sessions = ConcurrentHashMap<String, ChargePointSession>()
-    private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()
+    private class PendingCall(val connection: DefaultWebSocketSession, val answer: CompletableDeferred<CallResult>)
+    private val pending = ConcurrentHashMap<String, PendingCall>()
     private val transactionIdCounter = AtomicInteger(1)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -96,7 +106,7 @@ class OcppService(
         transactionIdCounter.set(transactions.maxTransactionId() + 1)
         // The EMS authorises its own RemoteStartTransactions with this tag; seed it so charging
         // keeps working even when acceptUnknownIdTags is turned off.
-        runBlocking { if (idTags.get(EMS_ID_TAG) == null) idTags.put(EMS_ID_TAG, "Accepted") }
+        runBlocking { if (idTags.get(EMS_ID_TAG) == null) idTags.put(EMS_ID_TAG, AuthorizationStatus.Accepted) }
     }
 
     fun getSession(id: String): ChargePointSession? = sessions[id]
@@ -119,6 +129,8 @@ class OcppService(
     }
 
     suspend fun unregisterSession(chargePointId: String, session: DefaultWebSocketSession) {
+        // No answer can come any more; don't let the control loop wait for one.
+        pending.values.filter { it.connection === session }.forEach { it.answer.complete(CallResult.NotConnected) }
         // Only evict the session this connection registered: on a quick reconnect the new
         // connection has already replaced the map entry, and the old handler's close must
         // not remove it — that would leave a connected charger invisible to the EMS.
@@ -165,7 +177,7 @@ class OcppService(
         if (idTag.isBlank()) return AuthorizationStatus.Invalid
         val record = idTags.get(idTag)
         return when {
-            record != null -> runCatching { AuthorizationStatus.valueOf(record.status) }.getOrDefault(AuthorizationStatus.Invalid)
+            record != null -> record.status
             config.acceptUnknownIdTags -> AuthorizationStatus.Accepted
             else -> AuthorizationStatus.Invalid
         }
@@ -206,7 +218,7 @@ class OcppService(
                 transactionId = tx.transactionId, chargePointId = chargePointId, connectorId = tx.connectorId,
                 idTag = tx.idTag, meterStart = tx.meterStart, meterStop = request.meterStop,
                 startTime = tx.startTime.toEpochMilli(), stopTime = Instant.now().toEpochMilli(),
-                stopReason = request.reason?.name,
+                stopReason = request.reason,
             )
         }
         recomputeState()
@@ -301,7 +313,7 @@ class OcppService(
     val acceptsUnknownIdTags: Boolean get() = config.acceptUnknownIdTags
 
     suspend fun listIdTags() = idTags.all()
-    suspend fun putIdTag(idTag: String, status: String) = idTags.put(idTag, status)
+    suspend fun putIdTag(idTag: String, status: AuthorizationStatus) = idTags.put(idTag, status)
     suspend fun deleteIdTag(idTag: String) = idTags.delete(idTag)
 
     /** Update SmartCharging support from a GetConfiguration reply (SupportedFeatureProfiles). */
@@ -334,52 +346,68 @@ class OcppService(
                     smartChargingSupported = s.smartChargingSupported,
                     powerReadable = s.powerImportSeen,
                     connectors = s.connectors.values.map { c ->
-                        OcppConnectorView(c.connectorId, c.status.name, c.lastPower?.watts, c.currentTransactionId)
+                        OcppConnectorView(c.connectorId, c.status, c.lastPower?.watts, c.currentTransactionId)
                     }.sortedBy { it.connectorId },
                 )
             }.sortedBy { it.chargePointId },
         )
     }
 
-    /** Send a CALL to a charge point and await its CALL_RESULT payload, or null on timeout/error/unknown. */
-    suspend fun sendCall(chargePointId: String, action: Action, payload: JsonObject): JsonObject? {
+    /** Send a CALL to a charge point and await the answer. */
+    suspend fun sendCall(chargePointId: String, action: OutboundAction, payload: JsonObject): CallResult {
         val session = sessions[chargePointId] ?: run {
-            logger.warn("sendCall: no session for {cp}", chargePointId); return null
+            logger.warn("sendCall: no session for {cp}", chargePointId); return CallResult.NotConnected
         }
         val uniqueId = UUID.randomUUID().toString()
-        val deferred = CompletableDeferred<JsonObject>()
-        pending[uniqueId] = deferred
+        val answer = CompletableDeferred<CallResult>()
+        pending[uniqueId] = PendingCall(session.session, answer)
         val frame = buildJsonArray {
             add(MessageType.CALL.value); add(uniqueId); add(action.name); add(payload)
         }.toString()
         return try {
             session.session.send(Frame.Text(frame))
             logger.debug("Sent {action} to {cp}", action.name, chargePointId)
-            withTimeoutOrNull(config.callTimeoutSeconds.seconds) { deferred.await() }
-                ?: run { logger.warn("{action} to {cp} timed out", action.name, chargePointId); null }
+            val result = withTimeoutOrNull(config.callTimeoutSeconds.seconds) { answer.await() } ?: CallResult.TimedOut
+            when (result) {
+                is CallResult.Answered -> Unit
+                is CallResult.Failed -> logger.error("{action} to {cp} failed: {err}", action.name, chargePointId, result.reason)
+                CallResult.TimedOut -> logger.warn("{action} to {cp} timed out", action.name, chargePointId)
+                CallResult.NotConnected -> logger.warn("{action} to {cp}: not connected", action.name, chargePointId)
+            }
+            result
+        } catch (e: CancellationException) {
+            // A socket that closes while sending also reports a cancellation; only pass on our own.
+            currentCoroutineContext().ensureActive()
+            CallResult.NotConnected
         } catch (e: Exception) {
             logger.error("sendCall {action} to {cp} failed: {err}", action.name, chargePointId, e.message)
-            null
+            CallResult.NotConnected
         } finally {
             pending.remove(uniqueId)
         }
     }
 
     fun completeCall(uniqueId: String, payload: JsonObject) {
-        pending[uniqueId]?.complete(payload)
+        pending[uniqueId]?.answer?.complete(CallResult.Answered(payload))
     }
 
     fun failCall(uniqueId: String, reason: String) {
-        pending[uniqueId]?.completeExceptionally(RuntimeException(reason))
+        pending[uniqueId]?.answer?.complete(CallResult.Failed(reason))
     }
 
     // ---- Outbound command helpers ----
 
-    private fun JsonObject?.isAccepted(): Boolean =
-        this?.get("status")?.jsonPrimitive?.content == "Accepted"
+    private suspend fun sendCommand(chargePointId: String, action: OutboundAction, payload: JsonObject): CommandResult =
+        when (val result = sendCall(chargePointId, action, payload)) {
+            is CallResult.Answered ->
+                if (result.payload["status"]?.jsonPrimitive?.content == "Accepted") CommandResult.Accepted else CommandResult.Refused
+            is CallResult.Failed -> CommandResult.Refused
+            CallResult.NotConnected -> CommandResult.NotConnected
+            CallResult.TimedOut -> CommandResult.TimedOut
+        }
 
-    /** Apply a charging limit to a connector. limit is in the given unit (A or W). Returns true if Accepted. */
-    suspend fun setChargingProfile(chargePointId: String, connectorId: Int, limit: Double, unit: ChargingRateUnitType): Boolean {
+    /** Apply a charging limit to a connector. limit is in the given unit (A or W). */
+    suspend fun setChargingProfile(chargePointId: String, connectorId: Int, limit: Double, unit: ChargingRateUnitType): CommandResult {
         val profile = ChargingProfile(
             chargingProfileId = 1,
             stackLevel = 0,
@@ -391,47 +419,49 @@ class OcppService(
             ),
         )
         val payload = json.encodeToJsonElement(SetChargingProfileRequest(connectorId, profile)).jsonObject
-        return sendCall(chargePointId, Action.SetChargingProfile, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.SetChargingProfile, payload)
     }
 
     /**
      * Clear charging profiles on a connector (or all of them when [connectorId] is null). Used to
-     * unstick a charger left at a 0 A limit. Returns true if the charge point replied Accepted.
+     * unstick a charger left at a 0 A limit.
      */
-    suspend fun clearChargingProfile(chargePointId: String, connectorId: Int? = null): Boolean {
+    suspend fun clearChargingProfile(chargePointId: String, connectorId: Int? = null): CommandResult {
         val payload = buildJsonObject {
             if (connectorId != null) put("connectorId", connectorId)
         }
-        return sendCall(chargePointId, Action.ClearChargingProfile, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.ClearChargingProfile, payload)
     }
 
     suspend fun getConfiguration(chargePointId: String, keys: List<String>? = null): GetConfigurationResponse? {
         val payload = json.encodeToJsonElement(GetConfigurationRequest(keys)).jsonObject
-        val reply = sendCall(chargePointId, Action.GetConfiguration, payload) ?: return null
-        return runCatching { json.decodeFromJsonElement<GetConfigurationResponse>(reply) }.getOrNull()
+        return when (val result = sendCall(chargePointId, OutboundAction.GetConfiguration, payload)) {
+            is CallResult.Answered -> runCatching { json.decodeFromJsonElement<GetConfigurationResponse>(result.payload) }.getOrNull()
+            is CallResult.Failed, CallResult.NotConnected, CallResult.TimedOut -> null
+        }
     }
 
-    suspend fun remoteStart(chargePointId: String, idTag: String, connectorId: Int? = null): Boolean {
+    suspend fun remoteStart(chargePointId: String, idTag: String, connectorId: Int? = null): CommandResult {
         val payload = json.encodeToJsonElement(RemoteStartTransactionRequest(idTag = idTag, connectorId = connectorId)).jsonObject
-        return sendCall(chargePointId, Action.RemoteStartTransaction, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.RemoteStartTransaction, payload)
     }
 
-    suspend fun remoteStop(chargePointId: String, transactionId: Int): Boolean {
+    suspend fun remoteStop(chargePointId: String, transactionId: Int): CommandResult {
         val payload = json.encodeToJsonElement(RemoteStopTransactionRequest(transactionId)).jsonObject
-        return sendCall(chargePointId, Action.RemoteStopTransaction, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.RemoteStopTransaction, payload)
     }
 
-    suspend fun reset(chargePointId: String, type: ResetType): Boolean {
+    suspend fun reset(chargePointId: String, type: ResetType): CommandResult {
         val payload = json.encodeToJsonElement(ResetRequest(type)).jsonObject
-        return sendCall(chargePointId, Action.Reset, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.Reset, payload)
     }
 
-    suspend fun triggerMessage(chargePointId: String, requestedMessage: String, connectorId: Int? = null): Boolean {
+    suspend fun triggerMessage(chargePointId: String, requestedMessage: String, connectorId: Int? = null): CommandResult {
         val payload = buildJsonObject {
             put("requestedMessage", requestedMessage)
             if (connectorId != null) put("connectorId", connectorId)
         }
-        return sendCall(chargePointId, Action.TriggerMessage, payload).isAccepted()
+        return sendCommand(chargePointId, OutboundAction.TriggerMessage, payload)
     }
 
     private fun currentTimestamp(): String =

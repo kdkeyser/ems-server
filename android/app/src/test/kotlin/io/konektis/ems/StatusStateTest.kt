@@ -1,5 +1,7 @@
 package io.konektis.ems
 
+import io.konektis.ems.data.model.ChargerConnection
+import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
 import io.konektis.ems.data.model.StatusState
@@ -32,8 +34,8 @@ class StatusStateTest {
     fun `StatusState full round-trip`() {
         val state = StatusState(
             devices = listOf(
-                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), "grid"),
-                DeviceStatus("Webasto", DeviceHealth.Offline(null, "timeout"), "charger")
+                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), DeviceCategory.GRID),
+                DeviceStatus("Webasto", DeviceHealth.Offline(null, "timeout"), DeviceCategory.CHARGER)
             ),
             totalSolarW = 3200, gridW = -800, batteryW = 200,
             batteryCharge = 62, chargerW = 0, heatpumpW = null
@@ -79,7 +81,7 @@ class StatusStateTest {
             devices = emptyList(),
             totalSolarW = null, gridW = null, batteryW = null,
             batteryCharge = null, chargerW = 0, heatpumpW = null,
-            chargerConnection = "Connected"
+            chargerConnection = ChargerConnection.Connected
         )
         assertEquals(state, Json.decodeFromString<StatusState>(Json.encodeToString(state)))
     }

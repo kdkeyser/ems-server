@@ -2,7 +2,7 @@
 
 Exposes the EMS app's two WebSocket endpoints (`/ws`, `/status-ws`) at
 `https://ems.kenas.be` over TLS, without a fixed IP or open ports. The charger
-endpoint (`/ocpp/{id}`) and the local admin pages (the web app, `/config-ui`) stay LAN-only.
+endpoint (`/ocpp/{id}`) and the local admin pages (the web app) stay LAN-only.
 
 New to this? Start with the [Getting Started guide](remote-access-getting-started.md).
 See the design spec: `docs/superpowers/specs/2026-06-03-remote-access-cloudflare-design.md`.

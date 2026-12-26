@@ -4,8 +4,9 @@ import { api } from '../../api';
 import { ErrorAlert } from '../../components';
 import { ageText, formatWatts } from '../../format';
 import { texts } from '../../i18n';
-import type { ChargerControl, ChargerMode, LiveState } from '../../live';
+import type { ChargerControl, LiveState } from '../../live';
 import { useAction } from '../../session';
+import type { ChargerMode } from '../../wire';
 
 /** The control loop runs every few seconds; after this long the button stops waiting for it. */
 const CONFIRM_MS = 30_000;
@@ -141,7 +142,8 @@ function carStatus({ status, charging }: LiveState): string {
     case 'NotConnected': return t.noCar;
     case 'Charging': return watts === null ? t.charging : `${t.charging} — ${formatWatts(watts)}`;
     case 'Connected': return charging.charging ? t.carNotDrawing : t.connectedIdle;
-    default: return watts === null ? t.chargerStatusUnavailable : `${t.chargerOnline} — ${formatWatts(watts)}`;
+    case 'Unknown': case null: case undefined:
+      return watts === null ? t.chargerStatusUnavailable : `${t.chargerOnline} — ${formatWatts(watts)}`;
   }
 }
 

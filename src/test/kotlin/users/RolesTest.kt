@@ -83,10 +83,11 @@ class RolesTest {
         Endpoint(HttpMethod.Put, "/api/idtags/NEW"),
         Endpoint(HttpMethod.Delete, "/api/idtags/KEEP"),
         Endpoint(HttpMethod.Get, "/api/sessions"),
-        Endpoint(HttpMethod.Get, "/config-ui"),
         Endpoint(HttpMethod.Get, "/api/config"),
         Endpoint(HttpMethod.Get, "/api/config/schema"),
         Endpoint(HttpMethod.Get, "/api/config/grid"),
+        Endpoint(HttpMethod.Get, "/api/config/car-state"),
+        Endpoint(HttpMethod.Post, "/api/config/car-state/retry"),
         Endpoint(HttpMethod.Get, "/api/config/settings"),
         Endpoint(HttpMethod.Get, "/api/config/devices"),
         Endpoint(HttpMethod.Get, "/api/config/devices/solar"),
@@ -110,7 +111,7 @@ class RolesTest {
 
     @Test fun `setup endpoints refuse a normal user and change nothing`() = server {
         startApplication()
-        ocpp.putIdTag("KEEP", "Accepted")
+        ocpp.putIdTag("KEEP", AuthorizationStatus.Accepted)
         ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
         for (e in adminsOnly)
             assertEquals(HttpStatusCode.Forbidden, call(e.method, e.path, e.body, family).status, "${e.method} ${e.path}")

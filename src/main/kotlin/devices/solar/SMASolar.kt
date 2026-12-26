@@ -33,6 +33,8 @@ class SMASolar(private val host: String) : NoCoLogging, Solar {
         return SolarState(Watt(if (power > 0) power else 0 ))
     }
 
+    override fun close() = client.close()
+
     override suspend fun update() {
         mutex.withLock {
             internalState = DeviceUpdate(GlobalTimeSource.source.markNow(), getSolarState())

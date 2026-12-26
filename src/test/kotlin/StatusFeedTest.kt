@@ -32,8 +32,8 @@ class StatusFeedTest {
     fun `WS slash status-ws sends StatusState JSON when flow emits`() = testApplication {
         val state = StatusState(
             devices = listOf(
-                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), "grid"),
-                DeviceStatus("Webasto", DeviceHealth.Offline(null, "Connection refused"), "charger")
+                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), DeviceCategory.GRID),
+                DeviceStatus("Webasto", DeviceHealth.Offline(null, "Connection refused"), DeviceCategory.CHARGER)
             ),
             totalSolarW = null,
             gridW = -800,

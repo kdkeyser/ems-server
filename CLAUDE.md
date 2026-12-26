@@ -15,10 +15,17 @@ src/main/kotlin/
 ├── Security.kt             # Sign-in (session cookie / Basic), withPermission, cross-site check
 ├── LiveFeed.kt             # WebSocket /api/live — everything the web Home page shows
 ├── ControlApi.kt           # /api/charging (everyone), /api/mode (admins)
+├── ApiErrors.kt            # Every error code of the API, with its HTTP status
 ├── WebApp.kt               # Serves the compiled web app (from web/) at /
 ├── Sockets.kt              # WebSocket /ws — pushes EMSState to authenticated clients
 ├── config/
-│   └── Config.kt           # Hoplite config data classes; loaded from config.yaml
+│   ├── Config.kt           # Hoplite config data classes; loaded from config.yaml
+│   ├── ConfigService.kt    # The configuration in use: from the file, or from SQLite (configSource)
+│   ├── ConfigReloader.kt   # Applies a saved change to the running devices, between two cycles
+│   ├── ConfigValidation.kt # What may be saved, and what the server can start with
+│   ├── ConfigSchema.kt     # Describes the fields, for the forms of the Configuration page
+│   └── ConfigApi.kt        # /api/config (admins)
+├── cardata/                # BMW battery level: login, MQTT connection, CarState for the web app
 ├── devices/
 │   ├── Devices.kt          # Shared types: Watt, Volt, Ampere, DeviceUpdate<T>
 │   ├── World.kt            # Holds all live device instances; built from Config
@@ -50,6 +57,7 @@ The web app is in `web/` (TypeScript, React, MUI; tests in `web/src/test`). Grad
 jar; Node is a build tool only and all backend logic stays in Kotlin.
 
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to configure and connect an OCPP charger.
+See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store and the `GET /history` API.
 See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for the LAN-only Grafana dashboards over the ClickHouse history.
 
@@ -86,6 +94,14 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   `Role.permissions()` is the only mapping. **Every user must be able to start and stop charging.**
   `/status-ws` is a deliberately open, read-only feed for the phone app; the web app uses `/api/live`,
   which needs a session and a page of our own (Origin check). A new WebSocket for the web needs both too. `RolesTest` pins the rest.
+- **Cases are types, not strings**: use a sealed type where cases carry data and an enum where they don't,
+  and a `when` without `else` (in TypeScript a union with a `switch` or `Record`), so that the compiler
+  shows every place a new case touches. Convert text at the edge, where it comes in, and say there what
+  an unknown value means. Names that cross to the web or phone app are compared by `WireNamesTest`; the
+  JSON itself is pinned by `WireFormatTest`, because installed phone apps read it.
+- **Configuration applies live** (`configSource: database`): never copy a setting at startup. Read it from
+  `ConfigService` when it is used, or follow `configFlow`. A new validation rule belongs in `validate()`;
+  one in `structuralErrors()` also runs at boot and can stop a server whose config worked before.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

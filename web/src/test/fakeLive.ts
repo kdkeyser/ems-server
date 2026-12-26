@@ -1,9 +1,10 @@
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { DeviceStatus, LiveState } from '../live';
+import type { DeviceCategory } from '../wire';
 
-export const online = (name: string, category: string, powerW = 0): DeviceStatus => ({ name, category, health: { type: 'online', lastSeenAt: 0, powerW } });
-export const offline = (name: string, category: string): DeviceStatus => ({ name, category, health: { type: 'offline', lastError: 'timed out' } });
+export const online = (name: string, category: DeviceCategory, powerW = 0): DeviceStatus => ({ name, category, health: { type: 'online', lastSeenAt: 0, powerW } });
+export const offline = (name: string, category: DeviceCategory): DeviceStatus => ({ name, category, health: { type: 'offline', lastError: 'timed out' } });
 
 const start: LiveState = {
   status: {

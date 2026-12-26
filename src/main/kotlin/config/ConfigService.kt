@@ -13,9 +13,6 @@ import kotlinx.serialization.json.Json
  * Boot ([resolve]) picks the source and, in [ConfigSource.database] mode, seeds the DB from the yaml
  * file on first use. [update] validates and persists a new config (database mode only) and publishes
  * it on [configFlow].
- *
- * Phase 2 applies persisted changes on the next restart; the live device graph is still the boot
- * snapshot. A later phase subscribes to [configFlow] to rebuild [io.konektis.devices.World] in place.
  */
 class ConfigService(
     private val fileConfig: Config,
@@ -62,24 +59,40 @@ class ConfigService(
     }
 
     /**
-     * Validate and persist a new config, returning the new effective config. Bootstrap fields in the
-     * candidate are ignored (always taken from the file).
+     * Validate and persist a changed config, returning the new effective config. [change] gets the
+     * current config; changes run one at a time, so two admins saving at once don't undo each other.
+     * Bootstrap fields in the result are ignored (always taken from the file).
      *
+     * @param basedOn the [version] the change was made on, or null to skip that check.
+     * @throws ConfigChangedException if someone saved another version since.
      * @throws ConfigReadOnlyException in [ConfigSource.file] mode (the file is the source of truth).
-     * @throws ConfigValidationException if the candidate is structurally invalid.
+     * @throws ConfigValidationException if the result is invalid.
      */
-    fun update(candidate: Config): Config {
+    @Synchronized
+    fun update(basedOn: Int? = null, change: (Config) -> Config): Config {
         if (source == ConfigSource.file) throw ConfigReadOnlyException()
-        val effective = candidate.withBootstrapFrom(fileConfig).validatedOrThrow()
+        if (basedOn != null && basedOn != version) throw ConfigChangedException()
+        val effective = change(current()).withBootstrapFrom(fileConfig)
+        effective.validate().orThrow()
         version = store.save(json.encodeToString(effective))
         _configFlow.value = effective
         return effective
     }
 
+    /** The config with its own version, never one with the other's. */
+    @Synchronized
+    fun versioned(): Pair<Int, Config> = version to current()
+
+    /** Replaces the whole config. */
+    fun update(candidate: Config): Config = update { candidate }
+
     companion object {
         val DEFAULT_JSON = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     }
 }
+
+/** Thrown when a change was made on a config that someone else has changed since. */
+class ConfigChangedException : Exception("The config was changed since it was read")
 
 /** Thrown when a config write is attempted while the file is the source of truth (`configSource: file`). */
 class ConfigReadOnlyException :

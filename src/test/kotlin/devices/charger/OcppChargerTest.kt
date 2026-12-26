@@ -1,5 +1,7 @@
 package io.konektis.devices.charger
 
+import io.konektis.ocpp.CommandResult
+
 import io.konektis.GlobalTimeSource
 import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
@@ -107,7 +109,7 @@ class OcppChargerTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 7 // session already open: no start attempt
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -133,8 +135,8 @@ class OcppChargerTest {
         every { svc.activeTransactionId("CP1", 1) } returns null
         every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Preparing
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.remoteStart("CP1", "EMS", 1) } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.remoteStart("CP1", "EMS", 1) } returns CommandResult.Accepted
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -147,7 +149,7 @@ class OcppChargerTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 42
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -161,7 +163,7 @@ class OcppChargerTest {
         every { svc.activeTransactionId("CP1", 1) } returns null
         every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Available
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -174,7 +176,7 @@ class OcppChargerTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 7
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -188,7 +190,7 @@ class OcppChargerTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 7
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -203,7 +205,7 @@ class OcppChargerTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 7
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returnsMany listOf(false, true)
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returnsMany listOf(CommandResult.Refused, CommandResult.Accepted)
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -218,8 +220,8 @@ class OcppChargerTest {
         every { svc.activeTransactionId("CP1", 1) } returns null
         every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Preparing
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.remoteStart("CP1", "EMS", 1) } returns false
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.remoteStart("CP1", "EMS", 1) } returns CommandResult.Refused
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -234,7 +236,7 @@ class OcppChargerTest {
         every { svc.activeTransactionId("CP1", 1) } returns null
         every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Faulted
         every { svc.isPowerControlCapable("CP1") } returns true
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Charge(Ampere(16)))
@@ -246,7 +248,7 @@ class OcppChargerTest {
     fun `Stop stops the active transaction and sends no profile`() = runTest {
         val svc = mockk<OcppService>()
         every { svc.activeTransactionId("CP1", 1) } returns 42
-        coEvery { svc.remoteStop("CP1", 42) } returns true
+        coEvery { svc.remoteStop("CP1", 42) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         charger.apply(ChargerCommand.Stop)

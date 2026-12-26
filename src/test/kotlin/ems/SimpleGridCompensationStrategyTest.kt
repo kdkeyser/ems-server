@@ -1,9 +1,12 @@
 package io.konektis.ems
 
+import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
+import io.konektis.devices.charger.ChargerCommand
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -50,9 +53,12 @@ class SimpleGridCompensationStrategyTest {
     }
 
     @Test
-    fun `it never touches the charger or the heat pump`() {
+    fun `the charger only does what a user asks, and the heat pump is never touched`() {
         val d = strategy.decide(snapshot(gridPower = 1000, batteryPower = 0))
         assertNull(d.chargerCommand)
+        assertFalse(strategy.chargesOnSolar)
+        val fixed = ChargerCommand.Charge(Ampere(10))
+        assertEquals(fixed, strategy.decide(snapshot(gridPower = 1000).copy(chargerOverride = fixed)).chargerCommand)
         assertNull(d.heatpumpConsumeMode)
     }
 

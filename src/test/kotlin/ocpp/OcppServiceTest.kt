@@ -59,7 +59,7 @@ class OcppServiceTest {
         svc.handleStatusNotification("CP04",
             StatusNotificationRequest(connectorId = 1, errorCode = ChargePointErrorCode.NoError, status = ChargePointStatus.Available))
         val cp = svc.stateFlow.value.chargePoints.single { it.chargePointId == "CP04" }
-        assertEquals("Available", cp.connectors.single().status)
+        assertEquals(ChargePointStatus.Available, cp.connectors.single().status)
     }
 
     @Test
@@ -156,7 +156,7 @@ class OcppServiceTest {
             OcppConfig(true, 300, 60, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
         ).also { it.initStores() }
         val tag = svc.listIdTags().single { it.idTag == "EMS" }
-        assertEquals("Accepted", tag.status)
+        assertEquals(AuthorizationStatus.Accepted, tag.status)
     }
 
     @Test
@@ -242,5 +242,22 @@ class OcppServiceTest {
         svcB.registerSession("CPX", mockk(relaxed = true))
         assertEquals(RegistrationStatus.Accepted,
             svcB.handleBootNotification("CPX", BootNotificationRequest("Acme", "X1")).status)
+    }
+
+    @Test
+    fun `OCPP options apply to the next message`() = runTest {
+        val db = freshTestDb()
+        var options = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+            acceptUnknownChargePoints = true, acceptUnknownIdTags = true, autoProbeOnBoot = false)
+        val svc = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db)) { options }.also { it.initStores() }
+        svc.registerSession("CP", mockk(relaxed = true))
+        assertEquals(300, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
+        assertEquals(AuthorizationStatus.Accepted, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+
+        options = options.copy(heartbeatInterval = 60, acceptUnknownIdTags = false)
+
+        assertEquals(60, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
+        assertEquals(AuthorizationStatus.Invalid, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+        assertFalse(svc.acceptsUnknownIdTags)
     }
 }

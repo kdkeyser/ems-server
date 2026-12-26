@@ -1,7 +1,16 @@
 package io.konektis.config
 
+import io.konektis.cardata.CarDataConfig
+import io.konektis.devices.World
+import io.konektis.ocpp.OcppService
+import io.konektis.ocpp.db.ChargePointStore
+import io.konektis.ocpp.db.IdTagStore
+import io.konektis.ocpp.db.TransactionStore
 import io.konektis.ocpp.freshTestDb
 import kotlinx.serialization.encodeToString
+import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -112,5 +121,113 @@ class ConfigServiceTest {
 
         assertEquals("/data/ems.db", resolved.database.path, "DB path is bootstrap — from the file")
         assertEquals("filepass", resolved.websocket.password, "ws password is bootstrap — from the file")
+    }
+
+    private fun errorsOf(config: Config) = config.validate().map { it.field to it.code }.toSet()
+
+    private val base = cfg(ConfigSource.database)
+    private val car = Car(CarType.BMW, enabled = true, clientId = "client", vin = "VIN1")
+    private val charger = Charger(
+        ChargerType.OCPP, "Garage", chargingCurrent = ChargingCurrent(6.0, 16.0), chargePointId = "CP1",
+    )
+
+    private fun withCars(vararg cars: Car) = base.copy(devices = Devices(car = cars.toList()))
+    private fun withCurrent(min: Double, max: Double) =
+        base.copy(devices = Devices(charger = listOf(charger.copy(chargingCurrent = ChargingCurrent(min, max)))))
+
+    @Test
+    fun `an enabled car needs a client ID and VIN`() {
+        assertEquals(emptySet(), errorsOf(withCars(car)))
+        assertEquals(
+            setOf("devices.car[0].clientId" to ValidationCode.required, "devices.car[0].vin" to ValidationCode.required),
+            errorsOf(withCars(car.copy(clientId = " ", vin = ""))),
+        )
+        assertEquals(emptySet(), errorsOf(withCars(Car(CarType.BMW))), "a disabled car needs neither")
+        assertEquals(setOf("devices.car" to ValidationCode.only_one), errorsOf(withCars(car, car.copy(name = "Second"))))
+    }
+
+    @Test
+    fun `an enabled car needs a reachable broker address`() {
+        assertEquals(
+            setOf("devices.car[0].brokerHost" to ValidationCode.required, "devices.car[0].brokerPort" to ValidationCode.bad_range),
+            errorsOf(withCars(car.copy(brokerHost = "", brokerPort = 70_000))),
+        )
+    }
+
+    @Test
+    fun `the poll interval stays between 250 ms and 10 s`() {
+        for (ok in listOf(250L, 10_000L)) assertEquals(emptySet(), errorsOf(base.copy(pollIntervalMs = ok)))
+        for (bad in listOf(-1L, 249L, 10_001L))
+            assertEquals(setOf("pollIntervalMs" to ValidationCode.bad_range), errorsOf(base.copy(pollIntervalMs = bad)), "$bad")
+    }
+
+    @Test
+    fun `call timeout and heartbeat are at least 1 s`() {
+        assertEquals(
+            setOf("ocpp.callTimeoutSeconds" to ValidationCode.bad_range, "ocpp.heartbeatInterval" to ValidationCode.bad_range),
+            errorsOf(base.copy(ocpp = base.ocpp.copy(callTimeoutSeconds = 0, heartbeatInterval = 0))),
+        )
+        assertEquals(emptySet(), errorsOf(base.copy(ocpp = base.ocpp.copy(callTimeoutSeconds = 1, heartbeatInterval = 1))))
+    }
+
+    @Test
+    fun `a charging current above 63 A is refused`() {
+        assertEquals(emptySet(), errorsOf(withCurrent(6.0, 63.0)))
+        val refused = setOf("devices.charger[0].chargingCurrent" to ValidationCode.bad_range)
+        assertEquals(refused, errorsOf(withCurrent(6.0, 63.1)))
+        assertEquals(refused, errorsOf(withCurrent(16.0, 6.0)))
+    }
+
+    @Test
+    fun `every accepted config can be built`() {
+        val db = freshTestDb()
+        val ocpp = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db), base.ocpp).also { it.initStores() }
+        val everything = Devices(
+            solar = listOf(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1"), Solar(SolarType.SMA_Sunny_Boy, "Shed", "127.0.0.1")),
+            heatPump = listOf(HeatPump(HeatPumpType.DaikinHomeHub, "Heat pump", "127.0.0.1")),
+            charger = listOf(charger),
+            battery = listOf(Battery(BatteryType.SMA_Sunny_Boy_Storage, "Battery", "127.0.0.1")),
+            car = listOf(car),
+        )
+        for (config in listOf(base, base.copy(devices = everything), withCars(Car(CarType.BMW)))) {
+            assertEquals(emptyList(), config.validate())
+            assertEquals(config.devices.solar.size, World.fromConfig(config, ocpp).solar.size)
+            config.devices.car.forEach { CarDataConfig(it.enabled, it.clientId, it.vin, "soc").validated() }
+        }
+    }
+
+    @Test
+    fun `the yaml file still boots with values the page would refuse`() {
+        val db = freshTestDb()
+        val ocpp = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db), base.ocpp).also { it.initStores() }
+        World.fromConfig(base.copy(configSource = ConfigSource.file, pollIntervalMs = 20_000), ocpp)
+        assertFailsWith<ConfigValidationException> { World.fromConfig(base.copy(grid = Grid(GridMeterType.P1HomeWizard, "")), ocpp) }
+    }
+
+    @Test
+    fun `simultaneous changes both survive`() {
+        val service = ConfigService(base, ConfigStore(freshTestDb()).also { it.init() }).also { it.resolve() }
+        val before = service.version
+        val failures = ConcurrentLinkedQueue<Throwable>()
+        (1..20).map { n ->
+            thread {
+                runCatching {
+                    service.update { c ->
+                        c.copy(devices = c.devices.copy(solar = c.devices.solar + Solar(SolarType.SMA_Sunny_Boy, "Roof $n", "127.0.0.1")))
+                    }
+                }.onFailure(failures::add)
+            }
+        }.forEach { it.join() }
+        assertEquals(emptyList(), failures.toList())
+        assertEquals(20, service.current().devices.solar.size)
+        assertEquals(before + 20, service.version)
+    }
+
+    @Test
+    fun `the bundled config and the deploy template are valid`() {
+        assertEquals(emptyList(), loadConfig("/config.yaml", null).validate())
+        val template = File.createTempFile("template", ".yaml").apply { deleteOnExit() }
+        File("deploy/config.yaml.template").copyTo(template, overwrite = true)
+        assertEquals(emptyList(), loadConfig("/config.yaml", template.path).validate())
     }
 }

@@ -70,7 +70,7 @@ private class SessionAuthenticationProvider(
             context.principal(EmsPrincipal(session.user, session.tokenHash))
         } else if (required) {
             context.challenge(SESSION, AuthenticationFailedCause.NoCredentials) { challenge, challenged ->
-                challenged.respondError(HttpStatusCode.Unauthorized, "not_signed_in")
+                challenged.respondError(ApiError.not_signed_in)
                 challenge.complete()
             }
         }
@@ -97,14 +97,14 @@ fun Route.withPermission(permission: Permission, build: Route.() -> Unit): Route
         on(AuthenticationChecked) { call ->
             // Without a principal, sign-in has already answered 401.
             if (call.principal<EmsPrincipal>() != null && !call.may(permission))
-                call.respondError(HttpStatusCode.Forbidden, "forbidden")
+                call.respondError(ApiError.forbidden)
         }
     })
     route.build()
     return route
 }
 
-suspend fun ApplicationCall.respondError(status: HttpStatusCode, code: String) = respond(status, mapOf("error" to code))
+suspend fun ApplicationCall.respondError(error: ApiError) = respond(error.status, mapOf("error" to error.name))
 
 fun ApplicationCall.appendSessionCookie(token: String) = setSessionCookie(token, SESSION_LIFETIME.inWholeSeconds.toInt())
 
@@ -126,7 +126,7 @@ private fun Application.refuseChangesFromOtherSites() {
         val origin = call.request.header(HttpHeaders.Origin)
         if (origin == null || call.request.httpMethod in readOnly) return@intercept
         if (!isSameSite(origin, call.request.header(HttpHeaders.Host))) {
-            call.respondError(HttpStatusCode.Forbidden, "wrong_origin")
+            call.respondError(ApiError.wrong_origin)
             finish()
         }
     }

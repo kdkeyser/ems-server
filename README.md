@@ -90,13 +90,13 @@ devices:
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `WS /ws` | message-based | Live power data stream. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive `PowerUsageUpdate`, mode, charger, and `CarStateUpdate` messages. |
-| `GET /` · `/charger` · `/users` · `/account` | login page | Web app: live energy flow and charging, charger setup, user management, own password. |
+| `GET /` · `/charger` · `/configuration` · `/users` · `/account` | login page | Web app: live energy flow and charging, charger setup, devices and settings, user management, own password. |
 | `/api/login` · `/api/me` · `/api/users` | web session | API of the web app. |
 | `WS /status-ws` | none | Read-only live device status, for the phone app. |
 | `WS /api/live` | Web session | Everything the web app's Home page shows, live. |
 | `PUT /api/charging` · `PUT /api/mode` | Web session; mode needs admin | Start/stop charging, solar or fixed current; automatic/manual. |
 | `GET /history` | Sign-in | Power history (ClickHouse). Params `range` (`1h`…`365d`) and `resolution` (`5s`/`1m`). Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
-| `GET /config-ui` · `/api/config/*` | Sign-in, admin | Device and settings configuration. |
+| `/api/config/*` | Sign-in, admin | Device and settings configuration, and the state of the car connection. See [docs/runtime-config-api.md](docs/runtime-config-api.md). |
 | `/api/chargers` · `/api/idtags` · `/api/sessions` | Web session, admin | Charger setup: allow-list, reset, charge cards, last sessions. |
 | `WS /ocpp/{id}` · `WS /ocpp/1.6/{id}` | OCPP subprotocol | OCPP 1.6J endpoints that charge points dial into (subprotocol `ocpp1.6`). |
 

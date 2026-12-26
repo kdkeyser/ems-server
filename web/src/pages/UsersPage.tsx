@@ -1,9 +1,10 @@
 import { Button, List, ListItem, ListItemText, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { api, ApiError, type Role, type User } from '../api';
+import { api, ApiError, type User } from '../api';
 import { ErrorAlert, FormDialog, PasswordField } from '../components';
 import { texts } from '../i18n';
 import { useAction, useSession } from '../session';
+import type { Role } from '../wire';
 
 type OpenDialog = { kind: 'add' } | { kind: 'password' | 'remove'; user: User };
 
@@ -86,7 +87,7 @@ function RemoveDialog({ user, onClose, onDone }: DialogProps & { user: User }) {
       await api.removeUser(user.id);
     } catch (e) {
       // Already removed, for example from another tab: that is what was asked for.
-      if (!(e instanceof ApiError && e.code === 'not_found')) throw e;
+      if (!(e instanceof ApiError && e.code === 'user_not_found')) throw e;
     }
     onDone();
   };

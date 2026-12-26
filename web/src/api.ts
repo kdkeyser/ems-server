@@ -1,7 +1,9 @@
-import type { ChargerControl, ManagerMode } from './live';
+import type { ChargerControl } from './live';
+import {
+  toErrorCode, type CarFailure, type ConfigSource, type ConnectorStatus, type DeviceKind, type ErrorCode, type FieldType,
+  type ManagerMode, type Permission, type Role, type ValidationCode,
+} from './wire';
 
-export type Role = 'admin' | 'user';
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETUP' | 'CHANGE_MODE';
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
 export type User = { id: number; username: string; role: Role; createdAt: number };
 
@@ -13,15 +15,34 @@ export type Charger = {
   online: boolean;
   smartChargingSupported: boolean;
   powerReadable: boolean;
-  connectors: { connectorId: number; status: string; powerW: number | null }[];
+  connectors: { connectorId: number; status: ConnectorStatus; powerW: number | null }[];
 };
 /** With `acceptsUnknown`, idTags outside the list may charge as well. */
 export type IdTags = { idTags: string[]; acceptsUnknown: boolean };
 export type ChargingSession = { id: number; chargerId: string; idTag: string | null; startedAt: number; stoppedAt: number | null; energyWh: number | null };
 
-/** A refusal by the server; `code` is one of its stable error codes. */
+export type Values = Record<string, unknown>;
+/** How one field of the configuration is shaped; `fields` for an object, `enumValues` for an enum. */
+export type FieldSchema = {
+  name: string; type: FieldType; required: boolean; nullable: boolean; enumValues?: string[] | null; fields?: FieldSchema[] | null;
+};
+type ObjectSchema = { fields: FieldSchema[] };
+export type ConfigSchema = { grid: ObjectSchema; settings: ObjectSchema; deviceKinds: Record<DeviceKind, ObjectSchema> };
+export type ConfigResponse = {
+  source: ConfigSource;
+  version: number;
+  config: { grid: Values; devices: Record<DeviceKind, (Values & { name: string })[]>; ocpp: Values; strategy: string; pollIntervalMs: number };
+};
+export type FieldProblem = { field: string; code: ValidationCode };
+
+export type CarState =
+  | { type: 'off' | 'connecting' | 'connected' }
+  | { type: 'approval_needed'; url: string | null; code: string; expiresAt: number }
+  | { type: 'failed'; reason: CarFailure };
+
+/** A refusal by the server; the web app has a text for each `code`. `fields` says what is wrong with a configuration. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: ErrorCode, readonly fields: FieldProblem[] = []) {
     super(code);
   }
 }
@@ -38,8 +59,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'unreachable');
   }
   if (!response.ok) {
-    const { error } = await response.json().catch(() => ({ error: 'unknown' }));
-    throw new ApiError(response.status, error);
+    const body = await response.json().catch(() => undefined);
+    if (Array.isArray(body)) throw new ApiError(response.status, 'invalid_input', body);
+    throw new ApiError(response.status, toErrorCode(body?.error));
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
@@ -59,6 +81,19 @@ export const api = {
   addIdTag: (idTag: string) => request<void>('PUT', `/idtags/${encodeURIComponent(idTag)}`),
   removeIdTag: (idTag: string) => request<void>('DELETE', `/idtags/${encodeURIComponent(idTag)}`),
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
+  config: () => request<ConfigResponse>('GET', '/config'),
+  configSchema: () => request<ConfigSchema>('GET', '/config/schema'),
+  // Each change names the version it was made on, so that it can't undo what someone else saved since.
+  saveGrid: (version: number, grid: Values) => request<ConfigResponse>('PUT', `/config/grid?version=${version}`, grid),
+  saveSettings: (version: number, settings: Values) => request<ConfigResponse>('PUT', `/config/settings?version=${version}`, settings),
+  addDevice: (version: number, kind: DeviceKind, device: Values) =>
+    request<ConfigResponse>('POST', `/config/devices/${kind}?version=${version}`, device),
+  replaceDevice: (version: number, kind: DeviceKind, name: string, device: Values) =>
+    request<ConfigResponse>('PUT', `/config/devices/${kind}/${encodeURIComponent(name)}?version=${version}`, device),
+  removeDevice: (version: number, kind: DeviceKind, name: string) =>
+    request<ConfigResponse>('DELETE', `/config/devices/${kind}/${encodeURIComponent(name)}?version=${version}`),
+  carState: () => request<CarState>('GET', '/config/car-state'),
+  retryCar: () => request<void>('POST', '/config/car-state/retry'),
   users: () => request<User[]>('GET', '/users'),
   addUser: (username: string, password: string, role: Role) => request<User>('POST', '/users', { username, password, role }),
   removeUser: (id: number) => request<void>('DELETE', `/users/${id}`),

@@ -151,8 +151,8 @@ class UserApiTest {
         assertError(HttpStatusCode.UnprocessableEntity, "invalid_input", add("""{"username":"a","password":"password1","role":"boss"}"""))
         assertError(HttpStatusCode.UnprocessableEntity, "invalid_input", add("not json"))
         assertError(HttpStatusCode.Conflict, "cannot_remove_self", admin.json(HttpMethod.Delete, "/api/users/${accounts.admin.id}"))
-        assertError(HttpStatusCode.NotFound, "not_found", admin.json(HttpMethod.Delete, "/api/users/999"))
-        assertError(HttpStatusCode.NotFound, "not_found", admin.json(HttpMethod.Delete, "/api/users/abc"))
+        assertError(HttpStatusCode.NotFound, "user_not_found", admin.json(HttpMethod.Delete, "/api/users/999"))
+        assertError(HttpStatusCode.NotFound, "user_not_found", admin.json(HttpMethod.Delete, "/api/users/abc"))
     }
 
     @Test fun `changing your own password keeps this session and ends your others`() = api {

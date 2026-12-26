@@ -245,7 +245,7 @@ class EnergyManagerTest {
 
     @Test fun `loadChargerControl restores persisted fixed amps`() = runTest {
         val store = FakeChargerControlStore()
-        store.put("c", "FIXED", 10, true) // config() charger name is "c"
+        store.put("c", io.konektis.ChargerMode.FIXED, 10, true) // config() charger name is "c"
         val ch = charger(0)
         val world = World(grid(0), ch, emptyMap(), heatpump(0), battery(0))
         val m = EnergyManager(world, config(), SurplusPriorityStrategy(), store)

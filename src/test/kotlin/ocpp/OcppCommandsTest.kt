@@ -21,7 +21,7 @@ class OcppCommandsTest {
         mockk<DefaultWebSocketSession>(relaxed = true).also { coEvery { it.send(any()) } answers { into.add(firstArg()) } }
 
     @Test
-    fun setChargingProfileSendsProfileAndReturnsTrueOnAccepted() = runTest {
+    fun setChargingProfileSendsProfileAndReportsAccepted() = runTest {
         val svc = newService()
         val sent = mutableListOf<Frame>()
         svc.registerSession("CP1", capturingSession(sent))
@@ -31,7 +31,7 @@ class OcppCommandsTest {
         val arr = Json.parseToJsonElement((sent.single() as Frame.Text).readText()).jsonArray
         assertEquals("SetChargingProfile", arr[2].jsonPrimitive.content)
         svc.completeCall(arr[1].jsonPrimitive.content, buildJsonObject { put("status", "Accepted") })
-        assertTrue(job.await())
+        assertEquals(CommandResult.Accepted, job.await())
     }
 
     @Test
@@ -45,7 +45,7 @@ class OcppCommandsTest {
         val arr = Json.parseToJsonElement((sent.single() as Frame.Text).readText()).jsonArray
         assertEquals("Reset", arr[2].jsonPrimitive.content)
         svc.completeCall(arr[1].jsonPrimitive.content, buildJsonObject { put("status", "Accepted") })
-        assertTrue(job.await())
+        assertEquals(CommandResult.Accepted, job.await())
     }
 
     @Test
@@ -60,7 +60,7 @@ class OcppCommandsTest {
         assertEquals("ClearChargingProfile", arr[2].jsonPrimitive.content)
         assertEquals(1, arr[3].jsonObject["connectorId"]?.jsonPrimitive?.int)
         svc.completeCall(arr[1].jsonPrimitive.content, buildJsonObject { put("status", "Accepted") })
-        assertTrue(job.await())
+        assertEquals(CommandResult.Accepted, job.await())
     }
 
     @Test
@@ -75,11 +75,11 @@ class OcppCommandsTest {
         assertEquals("ClearChargingProfile", arr[2].jsonPrimitive.content)
         assertFalse(arr[3].jsonObject.containsKey("connectorId"))
         svc.completeCall(arr[1].jsonPrimitive.content, buildJsonObject { put("status", "Accepted") })
-        assertTrue(job.await())
+        assertEquals(CommandResult.Accepted, job.await())
     }
 
     @Test
-    fun commandReturnsFalseWhenChargerRepliesError() = runTest {
+    fun commandIsRefusedWhenChargerRepliesError() = runTest {
         val svc = newService()
         val sent = mutableListOf<Frame>()
         svc.registerSession("CP1", capturingSession(sent))
@@ -87,8 +87,24 @@ class OcppCommandsTest {
         val job = async { svc.reset("CP1", ResetType.Soft) }
         runCurrent()
         val arr = Json.parseToJsonElement((sent.single() as Frame.Text).readText()).jsonArray
-        // Charger replies with a CALL_ERROR -> failCall -> sendCall returns null -> reset() returns false
+        // Charger replies with a CALL_ERROR -> failCall -> Failed -> Refused
         svc.failCall(arr[1].jsonPrimitive.content, "InternalError: boom")
-        assertFalse(job.await())
+        assertEquals(CommandResult.Refused, job.await())
+    }
+
+    @Test
+    fun commandDistinguishesRefusedTimedOutAndNotConnected() = runTest {
+        val svc = newService()
+        assertEquals(CommandResult.NotConnected, svc.reset("CP1", ResetType.Soft))
+
+        val sent = mutableListOf<Frame>()
+        svc.registerSession("CP1", capturingSession(sent))
+        assertEquals(CommandResult.TimedOut, svc.reset("CP1", ResetType.Soft))
+
+        val job = async { svc.reset("CP1", ResetType.Soft) }
+        runCurrent()
+        val id = Json.parseToJsonElement((sent.last() as Frame.Text).readText()).jsonArray[1].jsonPrimitive.content
+        svc.completeCall(id, buildJsonObject { put("status", "Rejected") })
+        assertEquals(CommandResult.Refused, job.await())
     }
 }

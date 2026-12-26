@@ -12,4 +12,7 @@ data class GridState(
 interface Grid {
     suspend fun update()
     suspend fun getState(): DeviceUpdate<GridState>?
+
+    /** Ends the connection for good; called when the configuration replaces this driver. */
+    fun close() {}
 }

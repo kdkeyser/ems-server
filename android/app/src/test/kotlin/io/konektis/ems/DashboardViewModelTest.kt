@@ -5,6 +5,7 @@ package io.konektis.ems
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
 import io.konektis.ems.data.model.ManagerMode
@@ -36,7 +37,7 @@ class DashboardViewModelTest {
     fun tearDown() { Dispatchers.resetMain() }
 
     private fun makeState(gridW: Int) = StatusState(
-        devices = listOf(DeviceStatus("Grid meter", DeviceHealth.Online(0L, gridW), "grid")),
+        devices = listOf(DeviceStatus("Grid meter", DeviceHealth.Online(0L, gridW), DeviceCategory.GRID)),
         totalSolarW = null, gridW = gridW, batteryW = null,
         batteryCharge = null, chargerW = null, heatpumpW = null
     )

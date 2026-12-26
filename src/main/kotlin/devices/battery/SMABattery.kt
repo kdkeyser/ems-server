@@ -15,10 +15,11 @@ import org.kotlincrypto.bitops.endian.Endian
 interface BatteryModbus {
     suspend fun readInput(register: Int, count: Int): ReadInputRegistersResponse
     suspend fun writeRegisters(register: Int, count: Int, values: ByteArray)
+    fun close() {}
 }
 
-private class RealBatteryModbus(host: String) : BatteryModbus {
-    private val client = ModbusTCPClient(host)
+private class RealBatteryModbus(host: String, port: Int) : BatteryModbus {
+    private val client = ModbusTCPClient(host, port)
 
     override suspend fun readInput(register: Int, count: Int): ReadInputRegistersResponse =
         client.withClient { it.readInputRegisters(3, ReadInputRegistersRequest(register, count)) }
@@ -26,10 +27,12 @@ private class RealBatteryModbus(host: String) : BatteryModbus {
     override suspend fun writeRegisters(register: Int, count: Int, values: ByteArray) {
         client.withClient { it.writeMultipleRegisters(3, WriteMultipleRegistersRequest(register, count, values)) }
     }
+
+    override fun close() = client.close()
 }
 
 class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
-    constructor(host: String) : this(RealBatteryModbus(host))
+    constructor(host: String, port: Int = 502) : this(RealBatteryModbus(host, port))
 
     private var internalState: DeviceUpdate<BatteryState>? = null
     private val mutex = Mutex()
@@ -99,6 +102,8 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
             lastTarget = null
         }
     }
+
+    override fun close() = modbus.close()
 
     override suspend fun update() {
         mutex.withLock {

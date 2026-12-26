@@ -2,10 +2,11 @@ import { Box, Card, CardContent, Typography } from '@mui/material';
 import { formatWatts } from '../../format';
 import { texts } from '../../i18n';
 import type { Status } from '../../live';
+import { deviceCategories, type DeviceCategory } from '../../wire';
 
 const HOUSE = { x: 50, y: 50 };
 type Tone = 'success' | 'warning' | 'idle';
-type Node = { category: string; icon: string; label: string; watts: number | null; words: [negative: string, positive: string]; producing?: 'positive' | 'negative'; extra?: string; x: number; y: number };
+type Node = { category: DeviceCategory; icon: string; label: string; watts: number | null; words: [negative: string, positive: string]; producing?: 'positive' | 'negative'; extra?: string; x: number; y: number };
 
 /** Where power comes from and goes to right now. Only shows the devices this house has. */
 export function EnergyFlow({ status }: { status: Status | null }) {
@@ -13,15 +14,15 @@ export function EnergyFlow({ status }: { status: Status | null }) {
   if (!status) return <Card variant="outlined"><CardContent><Typography color="textSecondary">{t.waitingForData}</Typography></CardContent></Card>;
 
   const using: [string, string] = [t.using, t.using];
-  const all: Node[] = [
-    { category: 'solar', icon: '☀️', label: t.solar, watts: status.totalSolarW, words: [t.using, t.producing], producing: 'positive', x: 50, y: 14 },
-    { category: 'grid', icon: '🔌', label: t.grid, watts: status.gridW, words: [t.exporting, t.importing], producing: 'negative', x: 16, y: 50 },
-    { category: 'battery', icon: '🔋', label: t.battery, watts: status.batteryW, words: [t.discharging, t.batteryCharging], producing: 'negative', x: 84, y: 50,
+  const all: Record<DeviceCategory, Omit<Node, 'category'>> = {
+    solar: { icon: '☀️', label: t.solar, watts: status.totalSolarW, words: [t.using, t.producing], producing: 'positive', x: 50, y: 14 },
+    grid: { icon: '🔌', label: t.grid, watts: status.gridW, words: [t.exporting, t.importing], producing: 'negative', x: 16, y: 50 },
+    battery: { icon: '🔋', label: t.battery, watts: status.batteryW, words: [t.discharging, t.batteryCharging], producing: 'negative', x: 84, y: 50,
       extra: status.batteryCharge === null ? undefined : `${status.batteryCharge}%` },
-    { category: 'charger', icon: '🚗', label: t.charger, watts: status.chargerW, words: using, x: 28, y: 86 },
-    { category: 'heatpump', icon: '♨️', label: t.heatPump, watts: status.heatpumpW, words: using, x: 72, y: 86 },
-  ];
-  const nodes = all.filter((node) => status.devices.some((d) => d.category === node.category));
+    charger: { icon: '🚗', label: t.charger, watts: status.chargerW, words: using, x: 28, y: 86 },
+    heatpump: { icon: '♨️', label: t.heatPump, watts: status.heatpumpW, words: using, x: 72, y: 86 },
+  };
+  const nodes: Node[] = deviceCategories.map((category) => ({ category, ...all[category] })).filter((node) => status.devices.some((d) => d.category === node.category));
 
   // What the whole house uses, charger and heat pump included. Unknown while a source is.
   const sources = nodes.filter((node) => ['solar', 'grid', 'battery'].includes(node.category));

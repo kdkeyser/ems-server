@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { useSession } from './session';
+import type { ChargerConnection, ChargerMode, DeviceCategory, ManagerMode } from './wire';
 
-export type ChargerMode = 'SOLAR' | 'FIXED';
 export type ChargerControl = { mode: ChargerMode; fixedAmps: number; charging: boolean };
-export type ManagerMode = 'AUTO' | 'MANUAL';
 export type DeviceStatus = {
   name: string;
-  category: string;
+  category: DeviceCategory;
   health: { type: 'online'; lastSeenAt: number; powerW: number } | { type: 'offline'; lastSeenAt?: number | null; lastError?: string | null };
 };
 
@@ -20,7 +19,7 @@ export type Status = {
   batteryCharge: number | null;
   chargerW: number | null;
   heatpumpW: number | null;
-  chargerConnection?: string | null;
+  chargerConnection?: ChargerConnection | null;
 };
 
 /** What the server's /api/live sends; see LiveFeed.kt. */

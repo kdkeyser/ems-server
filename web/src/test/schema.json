@@ -1,0 +1,345 @@
+{
+    "grid": {
+        "name": "Grid",
+        "fields": [
+            {
+                "name": "type",
+                "type": "enum",
+                "required": true,
+                "nullable": false,
+                "enumValues": [
+                    "P1HomeWizard"
+                ],
+                "fields": null
+            },
+            {
+                "name": "host",
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "enumValues": null,
+                "fields": null
+            }
+        ]
+    },
+    "settings": {
+        "name": "Settings",
+        "fields": [
+            {
+                "name": "ocpp",
+                "type": "object",
+                "required": true,
+                "nullable": false,
+                "enumValues": null,
+                "fields": [
+                    {
+                        "name": "enabled",
+                        "type": "boolean",
+                        "required": true,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "heartbeatInterval",
+                        "type": "int",
+                        "required": true,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "connectionTimeout",
+                        "type": "int",
+                        "required": true,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "callTimeoutSeconds",
+                        "type": "int",
+                        "required": false,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "acceptUnknownChargePoints",
+                        "type": "boolean",
+                        "required": false,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "acceptUnknownIdTags",
+                        "type": "boolean",
+                        "required": false,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    },
+                    {
+                        "name": "autoProbeOnBoot",
+                        "type": "boolean",
+                        "required": false,
+                        "nullable": false,
+                        "enumValues": null,
+                        "fields": null
+                    }
+                ]
+            },
+            {
+                "name": "strategy",
+                "type": "enum",
+                "required": true,
+                "nullable": false,
+                "enumValues": [
+                    "SurplusPriority",
+                    "SimpleGridCompensation"
+                ],
+                "fields": null
+            },
+            {
+                "name": "pollIntervalMs",
+                "type": "long",
+                "required": true,
+                "nullable": false,
+                "enumValues": null,
+                "fields": null
+            }
+        ]
+    },
+    "deviceKinds": {
+        "solar": {
+            "name": "Solar",
+            "fields": [
+                {
+                    "name": "type",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": [
+                        "SMA_Sunny_Boy"
+                    ],
+                    "fields": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "host",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                }
+            ]
+        },
+        "charger": {
+            "name": "Charger",
+            "fields": [
+                {
+                    "name": "type",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": [
+                        "WebastoUnite",
+                        "OCPP"
+                    ],
+                    "fields": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "host",
+                    "type": "string",
+                    "required": false,
+                    "nullable": true,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "chargingCurrent",
+                    "type": "object",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": [
+                        {
+                            "name": "min",
+                            "type": "double",
+                            "required": true,
+                            "nullable": false,
+                            "enumValues": null,
+                            "fields": null
+                        },
+                        {
+                            "name": "max",
+                            "type": "double",
+                            "required": true,
+                            "nullable": false,
+                            "enumValues": null,
+                            "fields": null
+                        }
+                    ]
+                },
+                {
+                    "name": "chargePointId",
+                    "type": "string",
+                    "required": false,
+                    "nullable": true,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "connectorId",
+                    "type": "int",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                }
+            ]
+        },
+        "battery": {
+            "name": "Battery",
+            "fields": [
+                {
+                    "name": "type",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": [
+                        "SMA_Sunny_Boy_Storage"
+                    ],
+                    "fields": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "host",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                }
+            ]
+        },
+        "heatPump": {
+            "name": "HeatPump",
+            "fields": [
+                {
+                    "name": "type",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": [
+                        "DaikinHomeHub"
+                    ],
+                    "fields": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "host",
+                    "type": "string",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                }
+            ]
+        },
+        "car": {
+            "name": "Car",
+            "fields": [
+                {
+                    "name": "type",
+                    "type": "enum",
+                    "required": true,
+                    "nullable": false,
+                    "enumValues": [
+                        "BMW"
+                    ],
+                    "fields": null
+                },
+                {
+                    "name": "name",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "enabled",
+                    "type": "boolean",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "clientId",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "vin",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "brokerHost",
+                    "type": "string",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "brokerPort",
+                    "type": "int",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                }
+            ]
+        }
+    }
+}

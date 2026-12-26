@@ -1,5 +1,9 @@
 package io.konektis.ocpp.db
 
+import io.konektis.ChargerMode
+import io.konektis.ocpp.AuthorizationStatus
+import io.konektis.ocpp.Reason
+
 import io.konektis.ocpp.freshTestDb
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
@@ -35,8 +39,8 @@ class OcppStoresTest {
         store.init()
 
         assertNull(store.get("TAG1"))
-        store.put("TAG1", "Accepted")
-        assertEquals("Accepted", store.get("TAG1")?.status)
+        store.put("TAG1", AuthorizationStatus.Accepted)
+        assertEquals(AuthorizationStatus.Accepted, store.get("TAG1")?.status)
     }
 
     @Test
@@ -47,7 +51,7 @@ class OcppStoresTest {
 
         store.record(
             transactionId = 1, chargePointId = "CP01", connectorId = 1, idTag = "TAG1",
-            meterStart = 0, meterStop = 1500, startTime = 1000L, stopTime = 2000L, stopReason = "Local"
+            meterStart = 0, meterStop = 1500, startTime = 1000L, stopTime = 2000L, stopReason = Reason.Local
         )
         val recent = store.recent(10)
         assertEquals(1, recent.size)
@@ -82,9 +86,9 @@ class OcppStoresTest {
         val store = IdTagStore(db)
         store.init()
 
-        store.put("TAG1", "Accepted")
-        store.put("TAG1", "Blocked")
-        assertEquals("Blocked", store.get("TAG1")?.status)
+        store.put("TAG1", AuthorizationStatus.Accepted)
+        store.put("TAG1", AuthorizationStatus.Blocked)
+        assertEquals(AuthorizationStatus.Blocked, store.get("TAG1")?.status)
         assertEquals(1, store.all().size)
     }
 
@@ -94,7 +98,7 @@ class OcppStoresTest {
         val store = IdTagStore(db)
         store.init()
 
-        store.put("TAG1", "Accepted")
+        store.put("TAG1", AuthorizationStatus.Accepted)
         store.delete("TAG1")
         assertNull(store.get("TAG1"))
     }
@@ -106,15 +110,15 @@ class OcppStoresTest {
         store.init()
 
         assertNull(store.get("CP01"))
-        store.put("CP01", mode = "FIXED", fixedAmps = 16, charging = true)
+        store.put("CP01", mode = ChargerMode.FIXED, fixedAmps = 16, charging = true)
         val c = store.get("CP01")!!
-        assertEquals("FIXED", c.mode)
+        assertEquals(ChargerMode.FIXED, c.mode)
         assertEquals(16, c.fixedAmps)
         assertTrue(c.charging)
 
-        store.put("CP01", mode = "SOLAR", fixedAmps = 10, charging = false)
+        store.put("CP01", mode = ChargerMode.SOLAR, fixedAmps = 10, charging = false)
         val c2 = store.get("CP01")!!
-        assertEquals("SOLAR", c2.mode)
+        assertEquals(ChargerMode.SOLAR, c2.mode)
         assertEquals(10, c2.fixedAmps)
         assertFalse(c2.charging)
     }
@@ -143,5 +147,20 @@ class OcppStoresTest {
 
         val all = store.recent(10)
         assertEquals(3, all.size)
+    }
+
+    @Test
+    fun storedValuesThisVersionDoesNotKnowFallBackSafely() = runTest {
+        val db = freshTestDb()
+        val tags = IdTagStore(db).also { it.init() }
+        val control = SqlChargerControlStore(db).also { it.init() }
+        tags.put("TAG1", AuthorizationStatus.Accepted)
+        control.put("CP1", ChargerMode.FIXED, 10, true)
+        org.jetbrains.exposed.sql.transactions.transaction(db) {
+            exec("UPDATE ${OcppIdTags.tableName} SET status = 'Someday'")
+            exec("UPDATE ${OcppChargerControl.tableName} SET mode = 'SOMEDAY'")
+        }
+        assertEquals(AuthorizationStatus.Invalid, tags.get("TAG1")?.status, "an unknown status may not allow charging")
+        assertEquals(ChargerControlRecord("CP1", ChargerMode.SOLAR, 10, true), control.get("CP1"))
     }
 }

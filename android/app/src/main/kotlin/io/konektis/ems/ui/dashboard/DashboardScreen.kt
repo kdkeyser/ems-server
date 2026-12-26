@@ -171,13 +171,15 @@ private fun ModeCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.idle)
-                val subtitle = when {
-                    controlState is ControlState.Connecting -> stringResource(R.string.conn_connecting)
-                    controlState !is ControlState.Authenticated -> stringResource(R.string.conn_disconnected)
-                    mode == null -> stringResource(R.string.ems_mode_waiting)
-                    mode == ManagerMode.AUTO -> stringResource(R.string.ems_mode_auto_subtitle)
-                    else -> stringResource(R.string.ems_mode_manual_subtitle)
-                }
+                val subtitle = stringResource(when (controlState) {
+                    is ControlState.Connecting -> R.string.conn_connecting
+                    is ControlState.Unauthenticated, is ControlState.Disconnected -> R.string.conn_disconnected
+                    is ControlState.Authenticated -> when (mode) {
+                        null -> R.string.ems_mode_waiting
+                        ManagerMode.AUTO -> R.string.ems_mode_auto_subtitle
+                        ManagerMode.MANUAL -> R.string.ems_mode_manual_subtitle
+                    }
+                })
                 Text(
                     when (mode) {
                         ManagerMode.AUTO -> stringResource(R.string.ems_mode_auto)

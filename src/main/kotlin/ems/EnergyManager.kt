@@ -48,8 +48,7 @@ class EnergyManager(
         chargerControlStore: ChargerControlStore, carDataService: CarDataService? = null,
     ) : this(WorldHolder(world), { config }, strategy, chargerControlStore, carDataService)
 
-    // The live device graph and config, re-read on every access so a hot-reload is picked up. Strategy
-    // and the per-device thread pool stay boot-fixed (a strategy/refreshThreads change needs a restart).
+    // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
     private val config: Config get() = configProvider()
 
@@ -90,13 +89,24 @@ class EnergyManager(
     val chargerControlFlow: StateFlow<ChargerControl> = _chargerControlFlow.asStateFlow()
     private val chargerControl: ChargerControl get() = _chargerControlFlow.value
 
+    /** The charger the current choice is stored for. */
+    private var storedKey: String? = chargerKey
+
+    /** The choice is stored by the charger's name or ID, so a renamed charger needs it stored again. */
+    private suspend fun keepChoiceForChangedCharger() {
+        val key = chargerKey ?: return
+        if (key == storedKey) return
+        storedKey = key
+        setCharging(chargerControl)
+    }
+
     /** Load the persisted control on startup (call once before run()). */
     suspend fun loadChargerControl() {
         chargerControlStore.init()
         val key = chargerKey ?: return
         val rec = chargerControlStore.get(key) ?: return
         _chargerControlFlow.value = ChargerControl(
-            mode = runCatching { ChargerMode.valueOf(rec.mode) }.getOrDefault(ChargerMode.SOLAR),
+            mode = rec.mode,
             fixedAmps = rec.fixedAmps,
             charging = rec.charging,
         )
@@ -106,7 +116,7 @@ class EnergyManager(
         _chargerControlFlow.value = control
         val key = chargerKey ?: return
         runCatchingLog("persist charger control") {
-            chargerControlStore.put(key, control.mode.name, control.fixedAmps, control.charging)
+            chargerControlStore.put(key, control.mode, control.fixedAmps, control.charging)
         }
     }
 
@@ -119,6 +129,8 @@ class EnergyManager(
         val emsState = buildEMSState()
         emsStateFlow.value = emsState
         _emsHistoryFlow.tryEmit(TimestampedEmsState(Instant.now(), emsState))
+
+        keepChoiceForChangedCharger()
 
         val mode = modeFlow.value
         // AUTO -> MANUAL transition: hand everything back to its own logic, once.
@@ -133,15 +145,49 @@ class EnergyManager(
         val connected = emsState.chargerConnection != ChargerConnection.NotConnected
         val override = configMaxAmps()?.let { effectiveChargerCommand(it, connected) }
 
-        if (mode != ManagerMode.AUTO) {
-            // MANUAL: independent charger control (battery/heat pump already released on transition).
-            applyChargerCommand(override ?: ChargerCommand.Stop)
-            return
+        when (mode) {
+            // Independent charger control (battery/heat pump already released on transition).
+            ManagerMode.MANUAL -> applyChargerCommand(override ?: ChargerCommand.Stop)
+            ManagerMode.AUTO -> steer(readings(emsState), override)
         }
+    }
 
-        when {
-            // Tier 3 — blind: grid or battery reading missing. Fail toward the inverter.
-            emsState.gridPower == null || emsState.batteryPower == null -> {
+    /** What can be steered with the readings of this cycle. */
+    private sealed interface Readings {
+        /** Tier 1: enough for the whole surplus cascade. */
+        data class Full(val snapshot: WorldSnapshot) : Readings
+        /** Tier 2, degraded: grid and battery only. */
+        data class BatteryOnly(val gridPower: Watt, val batteryPower: Watt) : Readings
+        /** Tier 3: the grid or battery reading is missing. */
+        data object Blind : Readings
+    }
+
+    private fun readings(state: EMSState): Readings {
+        val grid = state.gridPower ?: return Readings.Blind
+        val battery = state.batteryPower ?: return Readings.Blind
+        val batteryOnly = Readings.BatteryOnly(Watt(grid), Watt(battery))
+        val charger = state.chargerPower ?: return batteryOnly
+        val heatPump = state.heatpumpPower ?: return batteryOnly
+        // Missing only for the moment between saving a configuration without charger and applying it.
+        val limits = config.devices.charger.firstOrNull()?.chargingCurrent ?: return batteryOnly
+        return Readings.Full(
+            WorldSnapshot(
+                gridPower = Watt(grid),
+                solarPower = Watt(state.solarPower ?: 0),
+                batteryCharge = (state.batteryCharge ?: 0).toUShort(),
+                batteryPower = Watt(battery),
+                chargerPower = Watt(charger),
+                heatpumpPower = Watt(heatPump),
+                chargerMinAmps = limits.min.toInt(),
+                chargerMaxAmps = limits.max.toInt(),
+            )
+        )
+    }
+
+    private suspend fun steer(readings: Readings, override: ChargerCommand?) {
+        when (readings) {
+            // Fail toward the inverter.
+            Readings.Blind -> {
                 blindTicks++
                 if (blindTicks >= BLIND_RELEASE_TICKS) {
                     logger.warn("Blind for $blindTicks ticks (>= $BLIND_RELEASE_TICKS) — releasing battery to inverter")
@@ -155,25 +201,23 @@ class EnergyManager(
                 // Stop/Fixed are still enforced without surplus data; solar surplus (null) is left as-is.
                 override?.let { applyChargerCommand(it) }
             }
-            // Tier 1 — full data: run the surplus cascade with the charger override folded in.
-            emsState.chargerPower != null && emsState.heatpumpPower != null -> {
+            // Run the surplus cascade with the charger override folded in.
+            is Readings.Full -> {
                 blindTicks = 0
-                val snapshot = buildWorldSnapshot(emsState)
-                if (snapshot != null) {
-                    val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
-                    logger.debug(
-                        "control: grid=${emsState.gridPower}W battery=${emsState.batteryPower}W " +
-                            "charger=$override -> ${decisions.batteryCommand} (target >0 = charge, <0 = discharge)"
-                    )
-                    applyDecisions(decisions)
-                }
-            }
-            // Tier 2 — degraded: grid + battery present; steer the battery only.
-            else -> {
-                blindTicks = 0
-                val target = strategy.decideDegraded(Watt(emsState.gridPower!!), Watt(emsState.batteryPower!!))
+                val snapshot = readings.snapshot
+                val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
                 logger.debug(
-                    "control(degraded): grid=${emsState.gridPower}W battery=${emsState.batteryPower}W " +
+                    "control: grid=${snapshot.gridPower.value}W battery=${snapshot.batteryPower.value}W " +
+                        "charger=$override -> ${decisions.batteryCommand} (target >0 = charge, <0 = discharge)"
+                )
+                applyDecisions(decisions)
+            }
+            // Steer the battery only.
+            is Readings.BatteryOnly -> {
+                blindTicks = 0
+                val target = strategy.decideDegraded(readings.gridPower, readings.batteryPower)
+                logger.debug(
+                    "control(degraded): grid=${readings.gridPower.value}W battery=${readings.batteryPower.value}W " +
                         "-> target=${target.value}W (>0 = charge, <0 = discharge)"
                 )
                 world.battery?.let { battery ->
@@ -238,7 +282,7 @@ class EnergyManager(
                 val amps = c.fixedAmps.coerceIn(0, maxAmps)
                 if (amps == 0) ChargerCommand.Stop else ChargerCommand.Charge(Ampere(amps))
             }
-            ChargerMode.SOLAR -> null
+            ChargerMode.SOLAR -> if (strategy.chargesOnSolar) null else ChargerCommand.Stop
         }
     }
 
@@ -246,21 +290,6 @@ class EnergyManager(
         world.charger?.let { charger ->
             runCatchingLog("set charger power") { charger.apply(cmd) }
         }
-    }
-
-    private fun buildWorldSnapshot(emsState: EMSState): WorldSnapshot? {
-        val chargerConfig = config.devices.charger.firstOrNull() ?: return null
-        if (emsState.gridPower == null || emsState.chargerPower == null) return null
-        return WorldSnapshot(
-            gridPower = Watt(emsState.gridPower),
-            solarPower = Watt(emsState.solarPower ?: 0),
-            batteryCharge = (emsState.batteryCharge ?: 0).toUShort(),
-            batteryPower = Watt(emsState.batteryPower ?: 0),
-            chargerPower = Watt(emsState.chargerPower),
-            heatpumpPower = Watt(emsState.heatpumpPower ?: 0),
-            chargerMinAmps = chargerConfig.chargingCurrent.min.toInt(),
-            chargerMaxAmps = chargerConfig.chargingCurrent.max.toInt()
-        )
     }
 
     private suspend fun applyDecisions(decisions: ControlDecisions) {
@@ -305,8 +334,8 @@ class EnergyManager(
     }
 
     companion object {
-        // ~30 s at nominal 5 s cadence. In the merged loop a poll timeout (10 s) stretches a tick to
-        // ~15 s, so worst-case blind release takes up to 90 s — acceptable; the SMA watchdog is ≥15 min.
+        // ~30 s at the default 5 s poll interval, longer while devices time out — acceptable; the SMA
+        // watchdog is ≥15 min.
         const val BLIND_RELEASE_TICKS = 6
         /** Device readings older than this are treated as missing (a device's getState() retains the
          *  last value forever after its update() starts throwing — without this cap the blind-release

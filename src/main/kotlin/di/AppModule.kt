@@ -4,21 +4,19 @@ import io.konektis.DataCollector
 import io.konektis.cardata.CarBatteryStore
 import io.konektis.cardata.CarDataAuth
 import io.konektis.cardata.CarDataConfig
-import io.konektis.cardata.CarDataEndpoints
 import io.konektis.cardata.CarDataMqttClient
 import io.konektis.cardata.CarDataService
 import io.konektis.cardata.CarDataTokenStore
 import io.konektis.cardata.SqlCarBatteryStore
 import io.konektis.cardata.SqlCarDataTokenStore
+import io.konektis.cardata.toCarDataConfig
 import io.konektis.config.Config
 import io.konektis.config.ConfigService
-import io.konektis.config.StrategyType
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
+import io.konektis.ems.ConfiguredStrategy
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.Strategy
-import io.konektis.ems.SurplusPriorityStrategy
-import io.konektis.ems.SimpleGridCompensationStrategy
 import io.konektis.history.HistoryRepository
 import io.konektis.history.HistoryWriter
 import io.konektis.ocpp.OcppService
@@ -33,6 +31,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import me.tatarka.inject.annotations.Provides
 import org.jetbrains.exposed.sql.Database
@@ -64,10 +63,7 @@ interface AppModule {
         DataCollector(config.refreshThreads, worldHolder)
 
     @Provides
-    fun provideStrategy(config: Config): Strategy = when (config.strategy) {
-        StrategyType.SurplusPriority -> SurplusPriorityStrategy()
-        StrategyType.SimpleGridCompensation -> SimpleGridCompensationStrategy()
-    }
+    fun provideStrategy(configService: ConfigService): Strategy = ConfiguredStrategy { configService.current().strategy }
 
     @ApplicationScope
     @Provides
@@ -86,11 +82,11 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
-    fun provideOcppService(config: Config, database: Database): OcppService =
+    fun provideOcppService(configService: ConfigService, database: Database): OcppService =
         OcppService(
             ChargePointStore(database), IdTagStore(database),
-            TransactionStore(database), config.ocpp,
-        ).also { it.initStores() }
+            TransactionStore(database),
+        ) { configService.current().ocpp }.also { it.initStores() }
 
     @ApplicationScope
     @Provides
@@ -105,20 +101,13 @@ interface AppModule {
     @ApplicationScope
     @Provides
     fun provideCarDataService(
-        config: Config, tokenStore: CarDataTokenStore, batteryStore: CarBatteryStore, httpClient: HttpClient,
+        configService: ConfigService, tokenStore: CarDataTokenStore, batteryStore: CarBatteryStore, httpClient: HttpClient,
     ): CarDataService {
-        val car = config.devices.car.firstOrNull()
-        val cfg = if (car != null) CarDataConfig(
-            enabled = car.enabled,
-            clientId = car.clientId,
-            vin = car.vin,
-            socDescriptor = CarDataEndpoints.SOC_DESCRIPTOR,
-            brokerHost = car.brokerHost,
-            brokerPort = car.brokerPort,
-        ).validated() else CarDataConfig()
-        val auth = CarDataAuth(cfg, tokenStore, httpClient)
-        val mqtt = CarDataMqttClient(cfg, auth)
-        return CarDataService(cfg, batteryStore, auth, mqtt)
+        fun Config.car() = devices.car.firstOrNull()?.toCarDataConfig() ?: CarDataConfig()
+        configService.current().car().validated() // a yaml file that can't work stops the boot, with the reason
+        return CarDataService(configService.configFlow.map { it.car() }, batteryStore, { car, report ->
+            CarDataMqttClient(car, CarDataAuth(car, tokenStore, httpClient, report), report)
+        })
     }
 
     @ApplicationScope

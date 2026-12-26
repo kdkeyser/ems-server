@@ -115,7 +115,7 @@ class ControlWsClient(
                                         is Message.ChargerControlUpdate -> _chargerControl.value = msg.control
                                         is Message.CarStateUpdate -> 
                                             _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
-                                        else -> Unit
+                                        is Message.PowerUsageUpdate -> Unit // the status feed has these
                                     }
                                 }
                             }

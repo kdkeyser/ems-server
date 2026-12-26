@@ -1,5 +1,6 @@
 import { Alert, Button, Chip, CircularProgress, List, ListItem, ListItemText, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { api, type Charger, type ChargingSession } from '../api';
 import { ErrorAlert, FormDialog } from '../components';
 import { formatEnergy, formatWatts } from '../format';
@@ -66,7 +67,7 @@ export function ChargerPage() {
       <Stack component="section" spacing={1}>
         <Typography variant="h5" component="h2">{t.chargeCards}</Typography>
         {data && (data.acceptsUnknown
-          ? <Alert severity="info">{t.anyCardText}</Alert>
+          ? <Alert severity="info" action={<Button color="inherit" size="small" component={Link} to="/configuration">{t.configuration}</Button>}>{t.anyCardText}</Alert>
           : <Typography color="textSecondary">{t.chargeCardsText}</Typography>)}
         <AddIdTag onDone={refresh} />
         {data?.idTags.length === 0 && <Typography color="textSecondary">{t.noChargeCards}</Typography>}

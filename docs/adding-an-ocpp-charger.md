@@ -33,7 +33,9 @@ devices:
 | `chargingCurrent.min` / `.max` | yes | Amps. Bounds what the surplus strategy will request. Below `min`, the charger is set to 0 A. |
 | `host` | no | **Unused for OCPP** (the charger connects to us). Only the Webasto Modbus charger uses `host`. |
 
-> Note: changes to `config.yaml` take effect on server restart (the config is loaded once at startup).
+> Changes to `config.yaml` take effect when the server restarts. With `configSource: database`, the charger and the
+> OCPP settings are changed on the web app's **Configuration** page instead, and apply at once; see
+> [runtime-config-api.md](runtime-config-api.md).
 
 ## 2. Point the charger at the server
 

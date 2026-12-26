@@ -51,7 +51,7 @@ suspend fun resetPasswordCommand(
     try {
         users.setPassword(user.id, password)
     } catch (e: UserException) {
-        print("Not changed: ${e.error.name.replace('_', ' ')} (at least $MIN_PASSWORD_LENGTH characters)")
+        print("Not changed: ${e.error.explanation}")
         return 1
     }
     print("Password changed. Restart the server to close connections that are already open.")

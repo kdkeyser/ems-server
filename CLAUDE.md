@@ -43,6 +43,7 @@ src/main/kotlin/
 │   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
 │   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
 │   └── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
+├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
 ├── history/                # ClickHouse history: writer, GET /history (raw readings), /api/history (web page /energy)
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
@@ -60,6 +61,7 @@ jar; Node is a build tool only and all backend logic stays in Kotlin.
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to configure and connect an OCPP charger.
 See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
 See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
+See [docs/dashboards.md](docs/dashboards.md) for the dashboards users build themselves, and how to remove that feature.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store and the `GET /history` API.
 See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for the LAN-only Grafana dashboards over the ClickHouse history.
 
@@ -106,6 +108,8 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   one in `structuralErrors()` also runs at boot and can stop a server whose config worked before.
 - **History**: solar is stored positive, like in `EMSState`. Days are Belgian days (`HOME_ZONE`), in the server,
   the web app and Grafana's queries; the containers run in UTC. The page is `/energy`, because `/history` is the API.
+- **Dashboards are removable**: `web/src/dashboards/` and the package `io.konektis.dashboards` may use the rest, but
+  nothing may use them, besides the few lines listed in docs/dashboards.md. A test on each side checks this.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

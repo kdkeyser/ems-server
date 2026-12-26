@@ -1,0 +1,150 @@
+import type { EChartsOption } from 'echarts';
+import { clock } from '../dates';
+import { formatEnergy, formatWatts } from '../format';
+import { language } from '../i18n';
+import { unitOf } from './rules';
+import { texts } from './texts';
+import type { ChartData, Content, Measurement, OverTime, Step } from './types';
+
+/** As on the History page: one hue per device. Net, in and out of one device differ in lightness. */
+const colors: Record<Measurement, [light: string, dark: string]> = {
+  solar: ['#f2a600', '#d28e05'], house: ['#6a4ce2', '#9887ef'], charger: ['#ee7fac', '#e24d8b'], heatpump: ['#f47230', '#e76624'],
+  grid: ['#1757ac', '#84b9f3'], grid_import: ['#257de0', '#338ced'], grid_export: ['#84b9f3', '#1b64be'],
+  battery: ['#007a62', '#5fd9c2'], battery_charged: ['#00b894', '#00a888'], battery_discharged: ['#7ed9c7', '#00705a'], battery_level: ['#00b894', '#00a888'],
+};
+const inks = {
+  light: { text: '#666666', strong: '#191919', grid: '#e7e7e7', axis: '#c2c2c2', surface: '#ffffff', few: '#cce3fd', much: '#0e3d7e', middle: '#efefef', negative: '#ec4647', positive: '#257de0' },
+  dark: { text: '#9c9c9c', strong: '#efefef', grid: '#303030', axis: '#474747', surface: '#1e1e1e', few: '#0e3d7e', much: '#cce3fd', middle: '#383838', negative: '#eb6263', positive: '#338ced' },
+};
+
+/** With its unit; the values are in W, Wh or %. */
+export function formatValue(content: Content, value: number | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  const size = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
+  switch (unitOf(content)) {
+    case '%': return `${value}%`;
+    case 'kWh': return sign + (size < 1000 ? `${size} Wh` : formatEnergy(size)); // a step of 5 minutes has little energy
+    case 'kW': return sign + formatWatts(size);
+  }
+}
+
+const scale = (content: Content) => (unitOf(content) === '%' ? 1 : 1000);
+
+const HOME_ZONE = 'Europe/Brussels'; // as in ../dates.ts
+const day = (seconds: number, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(language(), { timeZone: HOME_ZONE, ...options }).format(seconds * 1000);
+
+type StepName = { long: string; short: string };
+
+/** What a step is called: long in the tooltip and table, short under the chart, where only some have room. */
+export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepName[] {
+  const short = { day: 'numeric', month: 'short' } as const;
+  switch (step) {
+    case 'five_minutes':
+    case 'quarter':
+    case 'hour': {
+      const severalDays = times.at(-1)! - times[0]! > 2 * 86_400;
+      return times.map((time) => {
+        const at = clock(new Date(time * 1000));
+        const long = `${day(time, { weekday: 'short', ...short })} ${at}`;
+        if (severalDays) return { long, short: at === '00:00' ? day(time, short) : '' };
+        return { long, short: /^(00|03|06|09|12|15|18|21):00$/.test(at) ? at : '' };
+      });
+    }
+    case 'day': return times.map((time) => ({ long: day(time, { weekday: 'short', ...short, year: 'numeric' }), short: day(time, short) }));
+    case 'week': return times.map((time) => ({ long: texts().weekOf(day(time, { ...short, year: 'numeric' })), short: day(time, short) }));
+    case 'month': return times.map((time) => ({
+      long: day(time, { month: 'long', year: 'numeric' }),
+      short: day(time, times.length > 12 ? { month: 'short', year: '2-digit' } : { month: 'short' }),
+    }));
+  }
+}
+
+/** Monday to Sunday. */
+export const weekdayNames = (): string[] =>
+  [5, 6, 7, 8, 9, 10, 11].map((d) => new Intl.DateTimeFormat(language(), { timeZone: 'UTC', weekday: 'short' }).format(Date.UTC(2026, 0, d)));
+
+/** Turns the data of a chart into what ECharts draws. */
+export function chartOption(content: Content, data: ChartData, dark: boolean): EChartsOption {
+  const ink = inks[dark ? 'dark' : 'light'];
+  const base = {
+    animation: false,
+    textStyle: { fontFamily: '"Roboto Variable", sans-serif', color: ink.text },
+    grid: { left: 4, right: 16, top: 12, bottom: 4, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
+  } satisfies EChartsOption;
+  const tooltip = { backgroundColor: ink.surface, borderColor: ink.axis, textStyle: { color: ink.strong, fontSize: 13 }, confine: true };
+  if (content.type === 'over_time' && data.type === 'over_time') return { ...base, ...overTime(content, data, dark, base.grid, tooltip) };
+  if (content.type === 'heatmap' && data.type === 'heatmap') return { ...base, ...heatmap(content, data, ink, base.grid, tooltip) };
+  return base; // the data of the previous choice, for a moment
+}
+
+function overTime(content: OverTime, data: Extract<ChartData, { type: 'over_time' }>, dark: boolean, grid: object, tooltip: object): EChartsOption {
+  const ink = inks[dark ? 'dark' : 'light'];
+  const names = stepNames(data.step, data.times);
+  const labelled = (index: number) => names[index]?.short !== '';
+  const bars = content.style === 'bars';
+  const several = content.measurements.length > 1;
+  return {
+    grid: { ...grid, top: several ? 40 : 12 },
+    legend: { show: several, type: 'scroll', top: 0, textStyle: { color: ink.strong }, itemHeight: 10, icon: bars ? 'rect' : undefined },
+    tooltip: { ...tooltip, trigger: 'axis', valueFormatter: (kilo) => formatValue(content, typeof kilo === 'number' ? Math.round(kilo * scale(content)) : null) },
+    xAxis: {
+      type: 'category', data: names.map((name) => name.long), boundaryGap: bars,
+      axisLabel: { color: ink.text, hideOverlap: true, interval: labelled, formatter: (_: string, index: number) => names[index]?.short ?? '' },
+      axisTick: { show: !bars, interval: labelled }, axisLine: { onZero: true, lineStyle: { color: ink.axis } },
+    },
+    yAxis: {
+      type: 'value', ...(unitOf(content) === '%' && { min: 0, max: 100 }),
+      axisLabel: { color: ink.text, formatter: (value: number) => value.toLocaleString(language()) }, splitLine: { lineStyle: { color: ink.grid } },
+    },
+    series: content.measurements.map((m, i) => {
+      const values = (data.values[i] ?? []).map((value) => (value === null ? null : value / scale(content)));
+      const alone = (at: number) => values[at] !== null && (values[at - 1] ?? null) === null && (values[at + 1] ?? null) === null;
+      const dots = values.length <= 62 ? 'all' : values.some((_, at) => alone(at)) ? 'alone' : 'none';
+      const common = {
+        name: texts().measurement[m], color: colors[m][dark ? 1 : 0], stack: content.stacked ? 'all' : undefined,
+        data: values,
+      };
+      return bars
+        ? { ...common, type: 'bar' as const, barMaxWidth: 24, itemStyle: content.stacked ? { borderColor: ink.surface, borderWidth: 0.5 } : { borderRadius: 3 } }
+        : {
+            ...common, type: 'line' as const, lineStyle: { width: 2 }, showSymbol: dots !== 'none', symbolSize: 6, connectNulls: false,
+            // No line can be drawn through a reading between two gaps, so it always gets a dot.
+            ...(dots === 'alone' && { showAllSymbol: true, symbol: 'none', data: values.map((value, at) => (alone(at) ? { value, symbol: 'circle' } : value)) }),
+            ...(content.style === 'area' && { areaStyle: { opacity: content.stacked ? 0.7 : 0.12 } }),
+          };
+    }),
+  };
+}
+
+function heatmap(
+  content: Extract<Content, { type: 'heatmap' }>, data: Extract<ChartData, { type: 'heatmap' }>, ink: (typeof inks)['light'], grid: object, tooltip: object,
+): EChartsOption {
+  const days = weekdayNames();
+  const kilo = (value: number) => value / scale(content);
+  const cells = data.values.flatMap((hours, d) => hours.flatMap((value, h) => (value === null ? [] : [[h, d, kilo(value)]])));
+  const values = cells.map((cell) => cell[2]!);
+  const most = Math.max(...values.map(Math.abs), 0);
+  const net = values.some((value) => value < 0);
+  return {
+    grid: { ...grid, bottom: 44 },
+    tooltip: {
+      ...tooltip,
+      formatter: (point) => {
+        const [h, d, value] = (Array.isArray(point) ? point[0] : point)?.value as [number, number, number];
+        return `${days[d]} ${h}:00–${h + 1}:00<br><b>${formatValue(content, Math.round(value * scale(content)))}</b>`;
+      },
+    },
+    xAxis: { type: 'category', data: Array.from({ length: 24 }, (_, h) => `${h}`), axisLabel: { color: ink.text }, axisTick: { show: false }, axisLine: { show: false } },
+    yAxis: { type: 'category', data: days, inverse: true, axisLabel: { color: ink.text }, axisTick: { show: false }, axisLine: { show: false } },
+    visualMap: {
+      // Around zero both directions get a colour of their own; otherwise more is simply stronger.
+      min: net ? -most : unitOf(content) === '%' ? 0 : Math.min(0, ...values), max: unitOf(content) === '%' ? 100 : most || 1,
+      inRange: { color: net ? [ink.negative, ink.middle, ink.positive] : [ink.few, ink.much] },
+      orient: 'horizontal', left: 'center', bottom: 0, itemHeight: 140, itemWidth: 10, calculable: false, textStyle: { color: ink.text },
+      text: [formatValue(content, Math.round((unitOf(content) === '%' ? 100 : most) * scale(content))), net ? formatValue(content, Math.round(-most * scale(content))) : `0`],
+    },
+    series: [{ type: 'heatmap', data: cells, itemStyle: { borderColor: ink.surface, borderWidth: 1 } }],
+  };
+}

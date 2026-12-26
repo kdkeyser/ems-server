@@ -2,31 +2,26 @@ import {
   Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField, ToggleButton,
   ToggleButtonGroup, Typography, useMediaQuery,
 } from '@mui/material';
-import { useState } from 'react';
 import { ChartView } from './ChartView';
 import { PeriodPicker } from './PeriodPicker';
-import { allowedSteps, allowsCalculation, allowsStacking, isValid, MAX_MEASUREMENTS, measurementsOf, settle, titleOf, toggle, withKind } from './rules';
+import { allowedSteps, allowsCalculation, allowsStacking, fit, isValid, MAX_MEASUREMENTS, measurementsOf, settle, titleOf, toggle, withKind } from './rules';
 import { texts } from './texts';
 import { calculations, measurements, styles, type Calculation, type Chart, type Content, type Measurement, type Period, type Step, type Style } from './types';
 
-type Props = { heading: string; chart: Chart; dashboardPeriod: Period; onDone: (chart: Chart) => void; onClose: () => void };
+type Props = { heading: string; chart: Chart; dashboardPeriod: Period; onChange: (chart: Chart) => void; onDone: (chart: Chart) => void; onClose: () => void };
 
 /** All choices of one chart, with the chart itself above them. Offers only what goes together. */
-export function ChartForm({ heading, chart, dashboardPeriod, onDone, onClose }: Props) {
+export function ChartForm({ heading, chart: draft, dashboardPeriod, onChange, onDone, onClose }: Props) {
   const t = texts();
   const phone = useMediaQuery('(max-width: 600px)');
-  const [draft, setDraft] = useState(chart);
-  const { content } = draft;
   const period = draft.period ?? dashboardPeriod;
+  const content = fit(draft.content, period);
   const chosen = measurementsOf(content);
 
-  const change = (next: Partial<Chart>) => setDraft((old) => {
-    const made = { ...old, ...next };
-    // A longer period may not fit the chosen step any more.
-    const steps = allowedSteps(made.period ?? dashboardPeriod);
-    const fits = made.content.type === 'heatmap' || steps.includes(made.content.step);
-    return fits ? made : { ...made, content: { ...made.content, step: 'auto' } as Content };
-  });
+  const change = (next: Partial<Chart>) => {
+    const made = { ...draft, content, ...next };
+    onChange({ ...made, content: fit(made.content, made.period ?? dashboardPeriod) });
+  };
   const changeContent = (next: Content) => change({ content: settle(next) });
 
   return (
@@ -87,7 +82,7 @@ export function ChartForm({ heading, chart, dashboardPeriod, onDone, onClose }: 
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t.cancel}</Button>
-        <Button variant="contained" disabled={!chosen.length || !isValid(period)} onClick={() => onDone(draft)}>{t.apply}</Button>
+        <Button variant="contained" disabled={!chosen.length || !isValid(period)} onClick={() => onDone({ ...draft, content })}>{t.apply}</Button>
       </DialogActions>
     </Dialog>
   );

@@ -41,6 +41,13 @@ describe('over time', () => {
     expect(series.connectNulls).toBe(false);
   });
 
+  test('a reading on its own is visible, also between many', () => {
+    const times = hours(100);
+    const dots = (values: (number | null)[]) => draw({ ...content, measurements: ['solar'] }, data(times, values)).match(/<path[^>]*fill="#f2a600"|<path[^>]*stroke="#f2a600"[^>]*fill="#fff/g)?.length ?? 0;
+    expect(dots(times.map(() => 5))).toBe(0);
+    expect(dots(times.map((_, i) => (i === 50 ? 5 : null)))).toBe(1);
+  });
+
   test('stacked bars and one measurement draw as well', () => {
     draw({ ...content, measurements: ['solar', 'charger'], style: 'bars', stacked: true }, data(hours(3), [1, 2, 3], [1, null, 3]));
     expect(labels(draw({ ...content, measurements: ['battery_level'], style: 'area' }, data(hours(3), [40, 50, null])))).toEqual(expect.arrayContaining(['0', '100']));
@@ -80,6 +87,7 @@ test('values are written with their unit and direction', () => {
   const of = (change: Partial<OverTime>, value: number | null) => formatValue({ ...content, ...change }, value);
   expect([of({}, -1200), of({}, 350), of({ calculation: 'energy' }, 1500), of({ measurements: ['battery_level'] }, 64), of({}, null)])
     .toEqual(['−1.2 kW', '350 W', '1.5 kWh', '64%', '—']);
+  expect([42, -42, 0, -2500].map((value) => of({ calculation: 'energy' }, value))).toEqual(['42 Wh', '−42 Wh', '0 Wh', '−2.5 kWh']);
 });
 
 test('devices have the colours of the History page', () => {

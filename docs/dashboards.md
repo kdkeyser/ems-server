@@ -26,7 +26,8 @@ It needs the ClickHouse history to be on; see [adding-clickhouse-history.md](add
 ## Removing it
 
 1. Delete `web/src/dashboards/`, `src/main/kotlin/dashboards/`, `src/test/kotlin/dashboards/` and this file.
-2. `web/src/App.tsx`: remove `DashboardsPage`, its menu entry and route, and `lazy` and `Suspense` from the import.
+2. `web/src/App.tsx`: remove `DashboardsPage`, its menu entry and route, and `lazy` and `Suspense` from the import. The
+   width below which the menu folds can go back from 900 to 750 px.
 3. `src/main/kotlin/Application.kt`: remove `configureDashboards` and its import.
 4. `src/main/kotlin/WebApp.kt`: remove `"/dashboards"` from `PAGES`.
 5. The lists in `web/src/test/roles.test.tsx` and `src/test/kotlin/WebAppTest.kt`: remove `/dashboards`.

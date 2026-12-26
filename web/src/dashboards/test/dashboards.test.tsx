@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { EChartsOption } from 'echarts';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { language, open } from '../../test/helpers';
 import { chart, fakeDashboards } from './fakeDashboards';
 
@@ -8,6 +8,19 @@ import { chart, fakeDashboards } from './fakeDashboards';
 vi.mock('../EChart', () => ({
   EChart: ({ label, option }: { label: string; option: EChartsOption }) => <div role="img" aria-label={label}>{JSON.stringify(option.series)}</div>,
 }));
+
+// Chromium calls the listeners of window in the order they were added, also those for the capture phase; jsdom doesn't.
+beforeEach(() => {
+  const add = window.addEventListener.bind(window);
+  const remove = window.removeEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => add(type, listener, type === 'popstate' ? true : options));
+  vi.spyOn(window, 'removeEventListener').mockImplementation((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => remove(type, listener, type === 'popstate' ? true : options));
+});
+afterEach(async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 20)); // a step back in the history is taken a moment later
+  vi.restoreAllMocks();
+});
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const drawings = () => screen.queryAllByRole('img').map((img) => img.getAttribute('aria-label'));
@@ -28,6 +41,7 @@ describe('from nothing to a saved dashboard', () => {
     await user.click(button('Create'));
 
     await user.click(await screen.findByRole('button', { name: 'Add chart' }));
+    expect(window.history.state.usr).toBeNull(); // so that reloading later doesn't start editing again
     let form = screen.getByRole('dialog', { name: 'Add chart' });
     await user.click(checkbox('House'));
     await user.click(checkbox('Charger'));
@@ -135,6 +149,18 @@ describe('looking at a dashboard', () => {
     await user.click(await screen.findByText('Als tabel tonen'));
     const rows = within(await screen.findByRole('table')).getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
     expect(rows).toEqual([['', 'Zon'], ['za 26 dec 00:00', '1,5 kW'], ['za 26 dec 01:00', '1,5 kW']]);
+  });
+
+  test('a step too fine for the chosen period becomes automatic, without changing the chart', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A', { step: 'five_minutes' })] });
+    const user = open('/dashboards?id=1');
+    const steps = () => server.queries.map((q) => q.content.type === 'over_time' && q.content.step);
+    await waitFor(() => expect(steps()).toEqual(['five_minutes']));
+    await choose(user, 'Period', 'This year');
+    await waitFor(() => expect(steps()).toEqual(['five_minutes', 'auto']));
+    await choose(user, 'Period', 'Today');
+    await waitFor(() => expect(steps()).toEqual(['five_minutes', 'auto', 'five_minutes']));
   });
 
   test('removing asks first', async () => {
@@ -266,8 +292,59 @@ describe('changing a dashboard', () => {
     const dialog = await question();
     await waitFor(() => expect(window.location.search).toBe('?id=1'));
     expect(screen.getByDisplayValue('Mine!')).toBeTruthy();
-    await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => window.history.back());
+    await user.click(within(await question()).getByRole('button', { name: 'Leave' }));
     expect(await screen.findByRole('button', { name: 'New dashboard' })).toBeTruthy();
     expect(window.location.search).toBe('');
+  });
+
+  test('after saving, Back goes to the previous page at once', async () => {
+    const { user } = await editing();
+    await rename(user);
+    await user.click(button('Save'));
+    await screen.findByRole('heading', { name: 'Mine!' });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    act(() => window.history.back());
+    expect(await screen.findByRole('button', { name: 'New dashboard' })).toBeTruthy();
+  });
+
+  test('what was chosen in the chart form counts as a change too', async () => {
+    const { user } = await editing({ charts: [chart(1, 'A')] });
+    await user.click(button('Change'));
+    await user.click(checkbox('Charger'));
+    act(() => window.history.back());
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    expect(checkbox('Charger').checked).toBe(true);
+    await user.click(within(screen.getByRole('dialog', { name: 'Change chart' })).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeTruthy(); // still editing the dashboard
+  });
+
+  test('cancelling after a conflict shows what is stored now, which can be edited', async () => {
+    const { server, user } = await editing();
+    await rename(user);
+    Object.assign(server.stored[0]!, { version: 5, name: 'Theirs' });
+    await user.click(button('Save'));
+    await screen.findByText(/changed somewhere else meanwhile/);
+    await user.click(button('Cancel'));
+    await user.click(within(await question()).getByRole('button', { name: 'Leave' }));
+    await screen.findByRole('heading', { name: 'Theirs' });
+    await user.click(button('Edit'));
+    await rename(user);
+    await user.click(button('Save'));
+    await screen.findByRole('heading', { name: 'Theirs!' });
+  });
+
+  test('a menu that was open closes when leaving is confirmed', async () => {
+    const { user } = await editing();
+    await rename(user);
+    const seen = vi.fn();
+    screen.getByRole('link', { name: 'My account' }).addEventListener('click', seen);
+    await user.click(screen.getByRole('link', { name: 'My account' }));
+    await question();
+    expect(seen).toHaveBeenCalled(); // the menu closes itself on this click
   });
 });

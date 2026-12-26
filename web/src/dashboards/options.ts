@@ -20,10 +20,12 @@ const inks = {
 /** With its unit; the values are in W, Wh or %. */
 export function formatValue(content: Content, value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
+  const size = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
   switch (unitOf(content)) {
     case '%': return `${value}%`;
-    case 'kWh': return formatEnergy(value);
-    case 'kW': return `${value < 0 ? '−' : ''}${formatWatts(value)}`;
+    case 'kWh': return sign + (size < 1000 ? `${size} Wh` : formatEnergy(size)); // a step of 5 minutes has little energy
+    case 'kW': return sign + formatWatts(size);
   }
 }
 
@@ -97,14 +99,19 @@ function overTime(content: OverTime, data: Extract<ChartData, { type: 'over_time
       axisLabel: { color: ink.text, formatter: (value: number) => value.toLocaleString(language()) }, splitLine: { lineStyle: { color: ink.grid } },
     },
     series: content.measurements.map((m, i) => {
+      const values = (data.values[i] ?? []).map((value) => (value === null ? null : value / scale(content)));
+      const alone = (at: number) => values[at] !== null && (values[at - 1] ?? null) === null && (values[at + 1] ?? null) === null;
+      const dots = values.length <= 62 ? 'all' : values.some((_, at) => alone(at)) ? 'alone' : 'none';
       const common = {
         name: texts().measurement[m], color: colors[m][dark ? 1 : 0], stack: content.stacked ? 'all' : undefined,
-        data: (data.values[i] ?? []).map((value) => (value === null ? null : value / scale(content))),
+        data: values,
       };
       return bars
         ? { ...common, type: 'bar' as const, barMaxWidth: 24, itemStyle: content.stacked ? { borderColor: ink.surface, borderWidth: 0.5 } : { borderRadius: 3 } }
         : {
-            ...common, type: 'line' as const, lineStyle: { width: 2 }, showSymbol: data.times.length <= 62, symbolSize: 6, connectNulls: false,
+            ...common, type: 'line' as const, lineStyle: { width: 2 }, showSymbol: dots !== 'none', symbolSize: 6, connectNulls: false,
+            // No line can be drawn through a reading between two gaps, so it always gets a dot.
+            ...(dots === 'alone' && { showAllSymbol: true, symbol: 'none', data: values.map((value, at) => (alone(at) ? { value, symbol: 'circle' } : value)) }),
             ...(content.style === 'area' && { areaStyle: { opacity: content.stacked ? 0.7 : 0.12 } }),
           };
     }),

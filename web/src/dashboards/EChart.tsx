@@ -22,6 +22,11 @@ export function EChart({ option, label, height = 280 }: { option: EChartsOption;
       created.dispose();
     };
   }, []);
-  useEffect(() => { chart.current?.setOption(option, { notMerge: true }); }, [option]);
+  useEffect(() => {
+    // Everything is replaced, except what was switched off by clicking in the legend.
+    const [legend] = (chart.current?.getOption()?.legend ?? []) as { selected?: Record<string, boolean> }[];
+    const kept = legend?.selected && option.legend ? { ...option, legend: { ...option.legend, selected: legend.selected } } : option;
+    chart.current?.setOption(kept, { notMerge: true });
+  }, [option]);
   return <Box ref={box} role="img" aria-label={label} sx={{ height, width: 1 }} />;
 }

@@ -16,9 +16,15 @@ import type { Chart, Dashboard, DashboardBody, Period } from './types';
 export function DashboardView({ id, startEditing }: { id: number; startEditing: boolean }) {
   const t = texts();
   const session = useContext(SessionContext);
+  const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<Dashboard>();
   const [failure, setFailure] = useState<Failure>();
   const [editing, setEditing] = useState(startEditing);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    // Only this once: not again when the page is reloaded or returned to.
+    if (startEditing) void navigate(`/dashboards?id=${id}`, { replace: true });
+  }, []);
   useEffect(() => {
     let outdated = false;
     dashboards.get(id).then((loaded) => { if (!outdated) setDashboard(loaded); }, (e: unknown) => {
@@ -27,12 +33,12 @@ export function DashboardView({ id, startEditing }: { id: number; startEditing: 
       else setFailure(failureOf(e));
     });
     return () => { outdated = true; };
-  }, [id]);
+  }, [id, attempt]);
 
   if (failure) return <Alert severity="error">{t.failures[failure]}</Alert>;
   if (!dashboard) return <CircularProgress sx={{ alignSelf: 'center' }} />;
   return editing && dashboard.mine
-    ? <Editor dashboard={dashboard} onSaved={(saved) => { setDashboard(saved); setEditing(false); }} onCancel={() => setEditing(false)} />
+    ? <Editor dashboard={dashboard} onSaved={(saved) => { setDashboard(saved); setEditing(false); }} onCancel={() => { setEditing(false); setDashboard(undefined); setAttempt((n) => n + 1); }} />
     : <Viewer dashboard={dashboard} onEdit={() => setEditing(true)} />;
 }
 
@@ -82,16 +88,17 @@ function Charts({ charts, period, actions }: { charts: Chart[]; period: Period; 
 
 function Editor({ dashboard, onSaved, onCancel }: { dashboard: Dashboard; onSaved: (saved: Dashboard) => void; onCancel: () => void }) {
   const t = texts();
-  const navigate = useNavigate();
   const [draft, setDraft] = useState<DashboardBody>(() => {
     const { name, shared, period, charts } = dashboard;
     return { name, shared, period, charts };
   });
-  /** The chart in the form; it is a new one when the dashboard doesn't have it yet. */
-  const [open, setOpen] = useState<Chart>();
+  /** The chart in the form, before and after; it is a new one when the dashboard doesn't have it yet. */
+  const [form, setForm] = useState<{ before: Chart; chart: Chart }>();
+  const setOpen = (chart?: Chart) => setForm(chart && { before: chart, chart });
   const { busy, failure, run } = useRequest();
   const unsaved = (Object.keys(draft) as (keyof DashboardBody)[]).some((key) => JSON.stringify(draft[key]) !== JSON.stringify(dashboard[key]));
-  const { question, guarded } = useLeaveGuard(unsaved);
+  const formChanged = !!form && JSON.stringify(form.chart) !== JSON.stringify(form.before);
+  const { question, guarded, go } = useLeaveGuard(unsaved || formChanged);
 
   const change = (next: Partial<DashboardBody>) => setDraft((old) => ({ ...old, ...next }));
   const changeCharts = (next: (charts: Chart[]) => Chart[]) => setDraft((old) => ({ ...old, charts: next(old.charts) }));
@@ -128,7 +135,7 @@ function Editor({ dashboard, onSaved, onCancel }: { dashboard: Dashboard; onSave
         <Alert
           severity="error"
           action={failure === 'dashboard_changed' && (
-            <Button color="inherit" disabled={busy} onClick={() => void run(async () => { const copy = await dashboards.add(copyOf(draft)); onCancel(); void navigate(`/dashboards?id=${copy.id}`); })}>{t.saveCopy}</Button>
+            <Button color="inherit" disabled={busy} onClick={() => void run(async () => { const copy = await dashboards.add(copyOf(draft)); go(`/dashboards?id=${copy.id}`); })}>{t.saveCopy}</Button>
           )}
         >
           {t.failures[failure]}
@@ -139,12 +146,12 @@ function Editor({ dashboard, onSaved, onCancel }: { dashboard: Dashboard; onSave
           variant="contained" disabled={busy || !draft.name.trim() || !isValid(draft.period)}
           onClick={() => void run(async () => onSaved(await dashboards.save(dashboard.id, dashboard.version, draft)))}
         >{t.save}</Button>
-        <Button disabled={busy} onClick={() => guarded(onCancel)}>{t.cancel}</Button>
+        <Button disabled={busy} onClick={() => guarded(onCancel, unsaved)}>{t.cancel}</Button>
       </Stack>
-      {open && (
+      {form && (
         <ChartForm
-          heading={draft.charts.some((c) => c.id === open.id) ? t.changeChart : t.addChart} chart={open} dashboardPeriod={draft.period}
-          onDone={put} onClose={() => setOpen(undefined)}
+          heading={draft.charts.some((c) => c.id === form.chart.id) ? t.changeChart : t.addChart} chart={form.chart} dashboardPeriod={draft.period}
+          onChange={(chart) => setForm({ ...form, chart })} onDone={put} onClose={() => guarded(() => setOpen(undefined), formChanged, t.leaveChartText)}
         />
       )}
       {question}

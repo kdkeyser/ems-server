@@ -5,7 +5,7 @@ import { SessionContext } from '../session';
 import { dashboards, failureOf, type Failure } from './api';
 import { EChart } from './EChart';
 import { chartOption, formatValue, stepNames, weekdayNames } from './options';
-import { isValid, measurementsOf, titleOf, unitOf } from './rules';
+import { fit, isValid, measurementsOf, titleOf, unitOf } from './rules';
 import { texts } from './texts';
 import type { ChartData, Content, Period } from './types';
 
@@ -54,7 +54,8 @@ function useChartData(content: Content, period: Period) {
 }
 
 /** One chart with its title, whatever state it is in. */
-export function ChartView({ title, content, period }: { title: string; content: Content; period: Period }) {
+export function ChartView({ title, content: chosen, period }: { title: string; content: Content; period: Period }) {
+  const content = fit(chosen, period);
   const t = texts();
   const dark = useMediaQuery('(prefers-color-scheme: dark)');
   const { shown, failure, busy, reload } = useChartData(content, period);

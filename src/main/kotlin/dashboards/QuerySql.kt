@@ -7,7 +7,7 @@ import io.konektis.history.HOME_ZONE
  * name are filled in. Nothing a user typed can get here.
  */
 
-/** From the averages of one minute. Null while a reading it needs is missing. */
+/** From the averages of one minute. Null while a reading it needs is missing; for the house, only that of the grid, as on the History page. */
 private val Measurement.sql: String get() = when (this) {
     Measurement.SOLAR -> "solar"
     // Sources minus what goes elsewhere; a house without solar panels or battery has none of that.

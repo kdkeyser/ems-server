@@ -59,6 +59,10 @@ const daysIn = (period: Period) => (period.type === 'relative' ? DAYS[period.ran
 
 export const allowedSteps = (period: Period): Step[] => steps.filter((step) => daysIn(period) * PER_DAY[step] <= MAX_STEPS);
 
+/** A dashboard can be shown for a longer period than a chart was made for; its steps may then be too small. */
+export const fit = (content: Content, period: Period): Content =>
+  content.type === 'heatmap' || allowedSteps(period).includes(content.step) ? content : { ...content, step: 'auto' };
+
 export const newChart = (charts: Chart[]): Chart => ({
   id: nextId(charts), title: '', wide: false, period: null,
   content: { type: 'over_time', measurements: ['solar', 'house'], calculation: 'average', step: 'auto', style: 'lines', stacked: false },

@@ -1,9 +1,12 @@
 package io.konektis.devices.battery
 
+import com.digitalpetri.modbus.pdu.ReadInputRegistersResponse
 import io.konektis.devices.Watt
 import kotlinx.coroutines.test.runTest
+import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -12,8 +15,13 @@ private class FakeBatteryModbus : BatteryModbus {
     val writes = mutableListOf<Pair<Int, Int>>()
     var failNextWrite = false
 
-    override suspend fun readInput(register: Int, count: Int) =
-        throw UnsupportedOperationException("not needed for guard tests")
+    /** What each input register holds, as an unsigned 32-bit value. */
+    val inputs = mutableMapOf<Int, Long>()
+
+    override suspend fun readInput(register: Int, count: Int): ReadInputRegistersResponse {
+        val v = inputs[register] ?: throw UnsupportedOperationException("register $register has no value in this test")
+        return ReadInputRegistersResponse(ByteBuffer.allocate(4).putInt(v.toInt()).array())
+    }
 
     override suspend fun writeRegisters(register: Int, count: Int, values: ByteArray) {
         if (failNextWrite) { failNextWrite = false; throw RuntimeException("modbus write failed") }
@@ -108,5 +116,43 @@ class SMABatteryGuardTest {
         // next call must retry the target (lastTarget not advanced to 2000)
         b.setChargingPower(Watt(2000))
         assertEquals(listOf(POWER to -2000), m.writes)
+    }
+
+    private val SOC = 30845
+    private val CHARGING = 31393
+    private val DISCHARGING = 31395
+    private val NO_VALUE_U32 = 0xFFFFFFFFL
+    private val NO_VALUE_S32 = 0x80000000L
+
+    private fun reading(soc: Long, charging: Long, discharging: Long) = FakeBatteryModbus().apply {
+        inputs[SOC] = soc; inputs[CHARGING] = charging; inputs[DISCHARGING] = discharging
+    }
+
+    @Test fun `power is charging minus discharging, and the charge is the percentage`() = runTest {
+        val charging = SMABattery(reading(soc = 57, charging = 1200, discharging = 0))
+        charging.update()
+        assertEquals(BatteryState(57u, Watt(1200)), charging.getState()?.update)
+
+        val discharging = SMABattery(reading(soc = 100, charging = 0, discharging = 800))
+        discharging.update()
+        assertEquals(BatteryState(100u, Watt(-800)), discharging.getState()?.update)
+    }
+
+    @Test fun `a register without a value fails the read instead of giving a wrong reading`() = runTest {
+        for (noValue in listOf(NO_VALUE_U32, NO_VALUE_S32)) {
+            for (m in listOf(
+                reading(soc = noValue, charging = 0, discharging = 0),
+                reading(soc = 50, charging = noValue, discharging = 0),
+                reading(soc = 50, charging = 0, discharging = noValue),
+            )) {
+                val b = SMABattery(m)
+                assertFailsWith<IllegalStateException> { b.update() }
+                assertEquals(null, b.getState())
+            }
+        }
+    }
+
+    @Test fun `a charge above 100 percent fails the read`() = runTest {
+        assertFailsWith<IllegalStateException> { SMABattery(reading(soc = 101, charging = 0, discharging = 0)).update() }
     }
 }

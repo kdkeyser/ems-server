@@ -270,4 +270,38 @@ class OcppChargerTest {
         coVerify(exactly = 0) { svc.setChargingProfile(any(), any(), any(), any()) }
     }
 
+    @Test
+    fun `a RemoteStop is not repeated every cycle, but after the backoff window`() = runTest {
+        for (answer in listOf(CommandResult.Accepted, CommandResult.Refused)) { // accepted: the charger still has to end it
+            val time = TestTimeSource()
+            val svc = mockk<OcppService>()
+            every { svc.activeTransactionId("CP1", 1) } returns 42
+            coEvery { svc.remoteStop("CP1", 42) } returns answer
+            val charger = OcppCharger("CP1", 1, svc, time = time)
+
+            charger.apply(ChargerCommand.Stop)
+            time += 5.seconds
+            charger.apply(ChargerCommand.Stop) // the next cycle
+            coVerify(exactly = 1) { svc.remoteStop("CP1", 42) }
+
+            time += 25.seconds
+            charger.apply(ChargerCommand.Stop)
+            coVerify(exactly = 2) { svc.remoteStop("CP1", 42) }
+        }
+    }
+
+    @Test
+    fun `another transaction is stopped at once`() = runTest {
+        val time = TestTimeSource()
+        val svc = mockk<OcppService>()
+        every { svc.activeTransactionId("CP1", 1) } returnsMany listOf(42, 43)
+        coEvery { svc.remoteStop("CP1", any()) } returns CommandResult.Accepted
+        val charger = OcppCharger("CP1", 1, svc, time = time)
+
+        charger.apply(ChargerCommand.Stop)
+        time += 5.seconds
+        charger.apply(ChargerCommand.Stop)
+
+        coVerifyOrder { svc.remoteStop("CP1", 42); svc.remoteStop("CP1", 43) }
+    }
 }

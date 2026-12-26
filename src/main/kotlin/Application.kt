@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.system.exitProcess
 
 suspend fun main(args: Array<String>) {
@@ -104,7 +103,7 @@ class Main : Klogging {
         }
 
         // Create the DI component
-        val component = AppComponent::class.create(config, configService)
+        val component = AppComponent::class.create(config, configService, database)
 
         val dataCollector = component.dataCollector
         val energyManager = component.energyManager

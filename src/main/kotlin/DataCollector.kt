@@ -1,6 +1,8 @@
 package io.konektis
 
 import io.klogging.Klogging
+import io.konektis.devices.Device
+import io.konektis.devices.Watt
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
 import io.konektis.devices.charger.ChargerConnection
@@ -38,74 +40,49 @@ class DataCollector(
         val world = worldHolder.current
         withContext(dispatcher) {
             var connection: ChargerConnection? = null
-            val jobs = mutableListOf(
-                async { poll("Grid meter", DeviceCategory.GRID) {
-                    world.grid.update()
-                    val state = world.grid.getState() ?: throw Exception("Grid meter returned no data")
-                    DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
-                }}
-            )
-            world.solar.forEach { (name, solar) ->
-                jobs.add(async { poll(name, DeviceCategory.SOLAR) {
-                    solar.update()
-                    val state = solar.getState() ?: throw Exception("$name returned no data")
-                    DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
-                }})
+            val jobs = buildList {
+                add(async { poll(GRID_NAME, DeviceCategory.GRID, world.grid) { online(it.power) } })
+                world.solar.forEach { (name, solar) ->
+                    add(async { poll(name, DeviceCategory.SOLAR, solar) { online(it.power) } })
+                }
+                world.charger?.let { charger ->
+                    add(async { poll(CHARGER_NAME, DeviceCategory.CHARGER, charger) {
+                        connection = it.connection
+                        online(it.currentPower, extraInfo = it.connection.name)
+                    } })
+                }
+                world.battery?.let { battery ->
+                    add(async { poll(BATTERY_NAME, DeviceCategory.BATTERY, battery) {
+                        val soc = it.charge.toInt()
+                        online(it.power, "$soc% SoC", batterySoc = soc)
+                    } })
+                }
+                world.heatPump?.let { heatPump ->
+                    add(async { poll(HEAT_PUMP_NAME, DeviceCategory.HEAT_PUMP, heatPump) { online(it.power) } })
+                }
             }
-            world.charger?.let { charger ->
-                jobs.add(async { poll("charger", DeviceCategory.CHARGER) {
-                    charger.update()
-                    val state = charger.getState() ?: throw Exception("charger returned no data")
-                    connection = state.update.connection
-                    DeviceHealth.Online(System.currentTimeMillis(), state.update.currentPower.value,
-                        extraInfo = state.update.connection.name)
-                }})
-            }
-            world.battery?.let { battery ->
-                jobs.add(async { poll("battery", DeviceCategory.BATTERY) {
-                    battery.update()
-                    val state = battery.getState() ?: throw Exception("battery returned no data")
-                    val soc = state.update.charge.toInt()
-                    DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value,
-                        "$soc% SoC", batterySoc = soc)
-                }})
-            }
-            world.heatPump?.let { consumer ->
-                jobs.add(async { poll("heatpump", DeviceCategory.HEAT_PUMP) {
-                    consumer.update()
-                    val state = consumer.getState() ?: throw Exception("heatpump returned no data")
-                    DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
-                }})
-            }
-
             val statuses = jobs.awaitAll()
 
-            val gridW = online(DeviceCategory.GRID, "Grid meter")?.powerW
-            val totalSolarW = world.solar.keys
-                .mapNotNull { online(DeviceCategory.SOLAR, it)?.powerW }
-                .takeIf { it.isNotEmpty() }
-                ?.sum()
-            val batteryOnline = if (world.battery != null) online(DeviceCategory.BATTERY, "battery") else null
-            val batteryW = batteryOnline?.powerW
-            val batteryCharge = batteryOnline?.batterySoc
-            val chargerOnline = if (world.charger != null) online(DeviceCategory.CHARGER, "charger") else null
-            val chargerW = chargerOnline?.powerW
-            val heatpumpW = if (world.heatPump != null) online(DeviceCategory.HEAT_PUMP, "heatpump")?.powerW else null
+            fun onlineOf(category: DeviceCategory) =
+                statuses.filter { it.category == category }.mapNotNull { it.health as? DeviceHealth.Online }
+            val battery = onlineOf(DeviceCategory.BATTERY).firstOrNull()
+            val charger = onlineOf(DeviceCategory.CHARGER).firstOrNull()
 
             statusStateFlow.value = StatusState(
                 devices = statuses,
-                totalSolarW = totalSolarW,
-                gridW = gridW,
-                batteryW = batteryW,
-                batteryCharge = batteryCharge,
-                chargerW = chargerW,
-                heatpumpW = heatpumpW,
-                chargerConnection = if (chargerOnline != null) connection else null
+                totalSolarW = onlineOf(DeviceCategory.SOLAR).takeIf { it.isNotEmpty() }?.sumOf { it.powerW },
+                gridW = onlineOf(DeviceCategory.GRID).firstOrNull()?.powerW,
+                batteryW = battery?.powerW,
+                batteryCharge = battery?.batterySoc,
+                chargerW = charger?.powerW,
+                heatpumpW = onlineOf(DeviceCategory.HEAT_PUMP).firstOrNull()?.powerW,
+                chargerConnection = if (charger != null) connection else null
             )
         }
     }
 
-    private fun online(category: DeviceCategory, name: String) = healthMap[category to name] as? DeviceHealth.Online
+    private fun online(power: Watt, extraInfo: String? = null, batterySoc: Int? = null) =
+        DeviceHealth.Online(System.currentTimeMillis(), power.value, extraInfo, batterySoc)
 
     private fun previousLastSeen(category: DeviceCategory, name: String): Long? = when (val h = healthMap[category to name]) {
         is DeviceHealth.Online -> h.lastSeenAt
@@ -113,12 +90,18 @@ class DataCollector(
         null -> null
     }
 
-    private suspend fun poll(name: String, category: DeviceCategory, block: suspend () -> DeviceHealth.Online): DeviceStatus {
+    /** Reads [device] and tells how it is doing. [health] describes a reading. */
+    private suspend fun <S> poll(
+        name: String, category: DeviceCategory, device: Device<S>, health: (S) -> DeviceHealth.Online,
+    ): DeviceStatus {
         return try {
-            val health = withTimeout(pollTimeoutMs) { block() }
+            val online = withTimeout(pollTimeoutMs) {
+                device.update()
+                health((device.getState() ?: throw Exception("$name returned no data")).update)
+            }
             if (loggedDetail.remove(category to name) != null) logger.info("$name is online again")
-            healthMap[category to name] = health
-            DeviceStatus(name, health, category)
+            healthMap[category to name] = online
+            DeviceStatus(name, online, category)
         } catch (e: TimeoutCancellationException) {
             // A hung device must not stall the whole refresh cycle (awaitAll waits for every poll).
             offline(category, name, "no answer", "no answer within $pollTimeoutMs ms")
@@ -136,5 +119,13 @@ class DataCollector(
         val health = DeviceHealth.Offline(previousLastSeen(category, name), shown)
         healthMap[category to name] = health
         return DeviceStatus(name, health, category)
+    }
+
+    /** The names in the status feed of the devices there is one of. Inverters have the name from the configuration. */
+    private companion object {
+        const val GRID_NAME = "Grid meter"
+        const val CHARGER_NAME = "charger"
+        const val BATTERY_NAME = "battery"
+        const val HEAT_PUMP_NAME = "heatpump"
     }
 }

@@ -2,7 +2,6 @@ package io.konektis.ems
 
 import io.konektis.GlobalTimeSource
 import io.konektis.config.StrategyType
-import io.konektis.devices.Watt
 import kotlin.time.TimeSource
 
 /**
@@ -29,5 +28,4 @@ class ConfiguredStrategy(private val time: TimeSource = GlobalTimeSource.source,
 
     override val usesSolarSurplus get() = live().usesSolarSurplus
     override fun decide(snapshot: WorldSnapshot) = live().decide(snapshot)
-    override fun decideDegraded(gridPower: Watt, batteryPower: Watt) = live().decideDegraded(gridPower, batteryPower)
 }

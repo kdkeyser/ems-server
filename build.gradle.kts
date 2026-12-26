@@ -34,13 +34,6 @@ tasks {
         // SQLite is a native library; Java warns about loading one unless it is allowed.
         manifest { attributes("Enable-Native-Access" to "ALL-UNNAMED") }
     }
-
-    register<JavaExec>("batteryWatchdogTest") {
-        group = "tools"
-        description = "Arm SMA battery Modbus control and poll, to probe the inverter watchdog."
-        mainClass.set("io.konektis.tools.BatteryWatchdogTestKt")
-        classpath = sourceSets["main"].runtimeClasspath
-    }
 }
 
 // ---- Web app ----
@@ -94,18 +87,14 @@ dependencies {
     implementation(libs.exposed.jdbc)
     implementation(libs.sqlite.jdbc)
     implementation(libs.ktor.server.call.logging)
-    implementation(libs.ktor.server.sessions)
-    implementation(libs.ktor.server.default.headers)
     implementation(libs.ktor.server.netty)
     implementation(libs.ktor.server.config.yaml)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)
-    implementation(libs.ktor.network)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.modbus.tcp)
     implementation(libs.hivemq.mqtt.client)
-    implementation(libs.bits)
     implementation(libs.endian)
     implementation(libs.hoplite.core)
     implementation(libs.hoplite.yaml)

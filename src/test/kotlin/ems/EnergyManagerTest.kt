@@ -66,10 +66,10 @@ private fun heatpump(power: Int?): SmartConsumer = mockk<SmartConsumer>(relaxed 
     }
 }
 
-private fun config() = Config(
+private fun config(current: ChargingCurrent = ChargingCurrent(6.0, 32.0)) = Config(
     grid = mockk(relaxed = true),
     devices = DevicesConfig(
-        charger = listOf(ChargerConfig(ChargerType.WebastoUnite, "c", "h", ChargingCurrent(6.0, 32.0)))
+        charger = listOf(ChargerConfig(ChargerType.WebastoUnite, "c", "h", current))
     ),
     ocpp = mockk(relaxed = true),
     websocket = mockk(relaxed = true),
@@ -85,6 +85,22 @@ class EnergyManagerTest {
     /** Cycles at the usual pace. */
     private suspend fun EnergyManager.cycles(count: Int, each: Duration = 5.seconds) = repeat(count) { tick(); time += each }
 
+    @Test fun `a minimum of 6,5 A is 7 A for solar charging too, as it is for the choice of a fixed current`() = runTest {
+        // 7 A is 1610 W: 1500 W of sun is not enough to start, 1700 W is.
+        for ((sun, expected) in listOf(1500 to ChargerCommand.Stop, 1700 to ChargerCommand.Charge(Ampere(7)))) {
+            val ch = charger(0)
+            val sent = mutableListOf<ChargerCommand>()
+            coEvery { ch.apply(capture(sent)) } just runs
+            val m = EnergyManager(
+                World(grid(-sun), ch, emptyMap(), null, battery(0)), config(ChargingCurrent(6.5, 15.5)),
+                SurplusPriorityStrategy(time = time), FakeControlStore(), time = time,
+            )
+            assertEquals(AmpRange(7, 15), m.chargerAmps)
+            m.cycles(13)
+            assertEquals(expected, sent.last())
+        }
+    }
+
     @Test fun `tier1 full data runs cascade and balances the measured grid`() = runTest {
         val bat = battery(0)
         // grid -3000 exporting, charger 0, heat pump 0 -> charger gets 13A (2990W).
@@ -96,7 +112,7 @@ class EnergyManagerTest {
 
     @Test fun `tier2 missing charger reading still balances battery on grid`() = runTest {
         val bat = battery(200)
-        // charger reading missing → degraded; decideDegraded(600,200)=200-600=-400
+        // charger reading missing → degraded; balanceGrid(600,200)=200-600=-400
         val world = World(grid(600), charger(null), emptyMap(), heatpump(0), bat)
         manager(world).tick()
         coVerify { bat.setChargingPower(Watt(-400)) }
@@ -295,7 +311,7 @@ class EnergyManagerTest {
         val bat = battery(200)
         val world = World(g, null, emptyMap(), null, bat)
         manager(world).tick()
-        // Degraded tier ran on the (fresh) reading: decideDegraded(600, 200) = 200 - 600 = -400
+        // Degraded tier ran on the (fresh) reading: balanceGrid(600, 200) = 200 - 600 = -400
         coVerify { bat.setChargingPower(Watt(-400)) }
     }
 
@@ -361,7 +377,6 @@ class EnergyManagerTest {
         private val live = object : Strategy {
             override val usesSolarSurplus get() = strategy.usesSolarSurplus
             override fun decide(snapshot: WorldSnapshot) = strategy.decide(snapshot)
-            override fun decideDegraded(gridPower: Watt, batteryPower: Watt) = strategy.decideDegraded(gridPower, batteryPower)
         }
         // The charger can't be read: storing heat doesn't need it, the grid meter includes it.
         val ems = EnergyManager(World(meter, charger(null), emptyMap(), pump, battery.takeIf { withBattery }), config, live, FakeControlStore(), heatStorage = HeatStorage(time))

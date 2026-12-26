@@ -45,8 +45,6 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
 
     // State of charge percentage (0-100), U32, unit-id 3. Verify scaling against SMA docs.
     private val MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CAPACITY = 30845
-    // Total energy charged to battery over its lifetime, Wh (not SoC — do not use for charge %)
-    private val MODBUS_INPUT_REGISTER_BATTERY_CHARGE = 31397
     // Current charging power into battery, W, U32
     private val MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CHARGE = 31393
     // Current discharging power from battery, W, U32
@@ -58,24 +56,14 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
     // Write 802 to enable Modbus power control; write 803 to hand control back to the inverter
     private val MODBUS_OUTPUT_REGISTER_CHARGING_CONTROL = 40151
 
-    private suspend fun getCharge(): ULong {
-        val result = modbus.readInput(MODBUS_INPUT_REGISTER_BATTERY_CHARGE, 4)
-        return Endian.Big.longFrom(result.registers, 0).toULong()
-    }
-
-    private suspend fun getCurrentCharge(): UInt {
-        val result = modbus.readInput(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CHARGE, 2)
-        return Endian.Big.intFrom(result.registers, 0).toUInt()
-    }
-
-    private suspend fun getCurrentDischarge(): UInt {
-        val result = modbus.readInput(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_DISCHARGE, 2)
-        return Endian.Big.intFrom(result.registers, 0).toUInt()
-    }
-
-    private suspend fun getCapacity(): UInt {
-        val result = modbus.readInput(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CAPACITY, 2)
-        return Endian.Big.intFrom(result.registers, 0).toUInt()
+    /**
+     * An unsigned 32-bit register. SMA answers 0xFFFFFFFF (or 0x80000000, for signed ones) when it has no
+     * value; that must fail the read, not become a reading.
+     */
+    private suspend fun read(register: Int, what: String): UInt {
+        val value = Endian.Big.intFrom(modbus.readInput(register, 2).registers, 0).toUInt()
+        check(value != NO_VALUE_U32 && value != NO_VALUE_S32) { "The battery has no value for its $what" }
+        return value
     }
 
     override suspend fun setChargingPower(power: Watt) {
@@ -122,11 +110,16 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
         }
     }
 
-    suspend fun getInternalState(): BatteryState {
-        val soc = getCapacity()                          // SoC percent (0-100) from register 30845
-        val charging = getCurrentCharge()                // charging power W from register 31393
-        val discharging = getCurrentDischarge()          // discharging power W from register 31395
-        val netPower = charging.toInt() - discharging.toInt()
-        return BatteryState(soc.toUShort(), Watt(netPower))
+    private suspend fun getInternalState(): BatteryState {
+        val soc = read(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CAPACITY, "charge")
+        check(soc <= 100u) { "The battery reports a charge of $soc %" }
+        val charging = read(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CHARGE, "charging power")
+        val discharging = read(MODBUS_INPUT_REGISTER_CURRENT_BATTERY_DISCHARGE, "discharging power")
+        return BatteryState(soc.toUShort(), Watt(charging.toInt() - discharging.toInt()))
+    }
+
+    private companion object {
+        const val NO_VALUE_U32 = 0xFFFFFFFFu
+        const val NO_VALUE_S32 = 0x80000000u
     }
 }

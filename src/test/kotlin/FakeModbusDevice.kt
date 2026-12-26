@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
-/** A Modbus TCP device on 127.0.0.1. Answers reads with registers holding [value] and accepts every write. */
+/** A Modbus TCP device on 127.0.0.1. Answers reads with registers holding [value] (32 bits in the last two) and accepts every write. */
 class FakeModbusDevice(port: Int = 0, private val value: Int = 42) : AutoCloseable {
     private val server = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress("127.0.0.1", port)) }
     private val connections = CopyOnWriteArrayList<Socket>()
@@ -41,7 +41,7 @@ class FakeModbusDevice(port: Int = 0, private val value: Int = 42) : AutoCloseab
                 3, 4 -> {
                     val count = pdu.getShort(3).toInt()
                     ByteBuffer.allocate(2 + 2 * count).put(function.toByte()).put((2 * count).toByte())
-                        .apply { putShort(2 * count, value.toShort()) }.array()
+                        .apply { if (count >= 2) putInt(2 * count - 2, value) else putShort(2, value.toShort()) }.array()
                 }
                 6 -> pdu.array().also { events += "write $register=${pdu.getShort(3)}" }
                 16 -> pdu.array().copyOf(5).also { events += "write $register=${pdu.getInt(6)}" }

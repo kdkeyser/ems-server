@@ -25,7 +25,6 @@ import io.konektis.ocpp.db.ControlStore
 import io.konektis.ocpp.db.IdTagStore
 import io.konektis.ocpp.db.SqlControlStore
 import io.konektis.ocpp.db.TransactionStore
-import io.konektis.ocpp.db.openDatabase
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -78,10 +77,6 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
-    fun provideDatabase(config: Config): Database = openDatabase(config.database.path)
-
-    @ApplicationScope
-    @Provides
     fun provideOcppService(configService: ConfigService, database: Database): OcppService =
         OcppService(
             ChargePointStore(database), IdTagStore(database),
@@ -112,19 +107,13 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
-    fun provideHistoryWriter(config: Config): HistoryWriter {
-        val client = HttpClient(CIO) {
-            install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000 }
-        }
-        return HistoryWriter(config.clickhouse, client)
-    }
+    fun provideHistoryWriter(config: Config): HistoryWriter = HistoryWriter(config.clickhouse, clickHouseClient())
 
     @ApplicationScope
     @Provides
-    fun provideHistoryRepository(config: Config): HistoryRepository {
-        val client = HttpClient(CIO) {
-            install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000 }
-        }
-        return HistoryRepository(config.clickhouse, client)
+    fun provideHistoryRepository(config: Config): HistoryRepository = HistoryRepository(config.clickhouse, clickHouseClient())
+
+    private fun clickHouseClient() = HttpClient(CIO) {
+        install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000 }
     }
 }

@@ -6,12 +6,12 @@ import io.konektis.devices.DeviceUpdate
 import io.konektis.devices.Volt
 import io.konektis.devices.Watt
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.sync.Mutex
@@ -22,68 +22,55 @@ import kotlinx.serialization.json.Json
 @Serializable
 private data class P1MeterValues(
     val active_power_w: Float,
-    val active_voltage_l1_v: Float,
-    val active_voltage_l2_v: Float,
-    val active_voltage_l3_v: Float,
+    /** Only meters that measure it send a voltage; nothing here uses the other phases. */
+    val active_voltage_l1_v: Float? = null,
 )
 
-private class P1MeterClient(private val host: String) {
-    private var client: HttpClient = makeClient()
-
-    private fun makeClient(): HttpClient {
-        return HttpClient(CIO) {
-            install(ContentNegotiation) {
-                json(Json {
-                    prettyPrint = true
-                    isLenient = true
-                    ignoreUnknownKeys = true
-                })
-            }
-            install(HttpTimeout) {
-                requestTimeoutMillis = 5_000
-                connectTimeoutMillis = 3_000
-            }
-        }
-    }
-
-    fun close() = client.close()
-
-    suspend fun update(): DeviceUpdate<GridState>? {
-        val response: HttpResponse = client.get("http://${host}/api/v1/data")
-        if (response.status.isSuccess()) {
-            val values: P1MeterValues = response.body()
-            return DeviceUpdate(
-                GlobalTimeSource.source.markNow(),
-                GridState(
-                    Watt(values.active_power_w.toInt()),
-                    Volt(values.active_voltage_l1_v.toUInt())
-                )
-            )
-        } else {
-            client.close()
-            client = makeClient()
-            return null
-        }
-    }
-}
-
-class P1Meter(host: String) : Klogging, Grid {
-    private val p1MeterClient = P1MeterClient(host)
+class P1Meter(
+    private val host: String,
+    /** Makes the HTTP client; tests answer in the meter's place. */
+    private val newClient: (HttpClientConfig<*>.() -> Unit) -> HttpClient = { HttpClient(CIO, it) },
+) : Klogging, Grid {
+    private var client = connect()
     private var internalState: DeviceUpdate<GridState>? = null
-    val mutex = Mutex()
+    private val mutex = Mutex()
 
-    override fun close() = p1MeterClient.close()
+    private fun connect() = newClient {
+        install(ContentNegotiation) {
+            json(Json {
+                isLenient = true
+                ignoreUnknownKeys = true
+            })
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 5_000
+            connectTimeoutMillis = 3_000
+        }
+    }
+
+    override fun close() = client.close()
 
     override suspend fun update() {
         mutex.withLock {
-            internalState = p1MeterClient.update()
+            internalState = read()
             logger.trace { "P1Meter: $internalState" }
         }
     }
 
-    override suspend fun getState(): DeviceUpdate<GridState>? {
-        mutex.withLock {
-            return internalState
+    override suspend fun getState(): DeviceUpdate<GridState>? = mutex.withLock { internalState }
+
+    /** Null when the meter refuses: the reading before it is not the grid of now. */
+    private suspend fun read(): DeviceUpdate<GridState>? {
+        val response = client.get("http://$host/api/v1/data")
+        if (!response.status.isSuccess()) {
+            client.close()
+            client = connect()
+            return null
         }
+        val values: P1MeterValues = response.body()
+        return DeviceUpdate(
+            GlobalTimeSource.source.markNow(),
+            GridState(Watt(values.active_power_w.toInt()), values.active_voltage_l1_v?.let { Volt(it.toUInt()) }),
+        )
     }
 }

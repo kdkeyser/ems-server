@@ -192,4 +192,15 @@ class DataCollectorHealthTest {
         val status = DataCollector(1, world).also { it.refresh() }.statusStateFlow.value!!
         assertEquals(listOf(Watt(1500), null, Watt(0)), listOf(status.totalSolarW, status.batteryW, status.gridW))
     }
+
+    @Test
+    fun `the solar total is unknown while one of the inverters is offline`() = runTest {
+        val works = mockk<Solar>().also {
+            coEvery { it.update() } just runs
+            coEvery { it.getState() } returns DeviceUpdate(TimeSource.Monotonic.markNow(), SolarState(Watt(1000)))
+        }
+        val broken = mockk<Solar>().also { coEvery { it.update() } throws Exception("off") }
+        val status = DataCollector(1, makeWorld(solar = mapOf("a" to works, "b" to broken))).also { it.refresh() }.statusStateFlow.value!!
+        assertNull(status.totalSolarW)
+    }
 }

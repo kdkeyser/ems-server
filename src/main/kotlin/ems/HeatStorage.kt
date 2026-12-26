@@ -10,6 +10,32 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
+ * What the battery takes when it can have all it wants. Nobody tells: the inverter only reports what it takes
+ * now, and that shrinks when the battery is nearly full. So it is learned from the readings: more as soon as
+ * the battery takes more, less once it has left power to the grid for [UNUSED_FOR].
+ */
+class BatteryDemand(time: TimeSource = GlobalTimeSource.source) {
+    private var demand = Watt.ZERO
+    private val unused = Lasting(time)
+
+    fun learn(gridPower: Watt, batteryPower: Watt): Watt {
+        // For a moment, the grid also takes what the battery is only about to take.
+        val leavesPower = batteryPower < demand && gridPower < -EXPORTING
+        if (batteryPower >= demand || unused.lasts(UNUSED_FOR, leavesPower)) {
+            demand = batteryPower.coerceAtLeast(Watt.ZERO)
+            unused.reset()
+        }
+        return demand
+    }
+
+    private companion object {
+        val UNUSED_FOR: Duration = 60.seconds
+        /** Less is noise, or the rounding of the heat pump's limit. */
+        val EXPORTING = Watt(100)
+    }
+}
+
+/**
  * Decides when the heat pump heats the hot water further than needed, on solar power that would
  * otherwise be exported. The home battery goes first: it gives its power back almost without loss,
  * while hotter water costs efficiency and cools down again.
@@ -24,8 +50,8 @@ class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
     private val unknown = Lasting(time)
 
     /**
-     * @param leftOver what the heat pump could use without importing: solar minus the house and the car. What
-     *   the battery takes counts as available. Null when unknown.
+     * @param leftOver what the heat pump could use without importing: solar minus the house, the car and what
+     *   the battery takes ([BatteryDemand]). Null when unknown.
      * @param startFrom how much of it is needed to start. Half of it is enough to go on.
      */
     fun decide(leftOver: Watt?, batteryCharge: Int?, startFrom: Watt): ConsumeMode {

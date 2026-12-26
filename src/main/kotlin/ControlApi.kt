@@ -23,12 +23,11 @@ fun Application.configureControlApi(energyManager: EnergyManager) {
                 put("/charging") {
                     call.explainingRefusals {
                         val body = receiveBody<ChargingBody>()
-                        val range = energyManager.chargerAmps ?: throw RefusedException(ApiError.no_charger)
-                        val amps = body.fixedAmps.coerceIn(range.min, range.max)
+                        if (energyManager.chargerAmps == null) throw RefusedException(ApiError.no_charger)
                         // Never refuse to stop: a current stored earlier may be outside the range.
-                        if (body.charging && amps != body.fixedAmps)
+                        if (body.charging && energyManager.allowed(body.fixedAmps) != body.fixedAmps)
                             throw RefusedException(ApiError.current_out_of_range)
-                        energyManager.setCharging(ChargerControl(body.mode, amps, body.charging))
+                        energyManager.setCharging(ChargerControl(body.mode, body.fixedAmps, body.charging))
                         respond(HttpStatusCode.NoContent)
                     }
                 }

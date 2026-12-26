@@ -3,6 +3,7 @@ package io.konektis.ems.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
@@ -21,6 +22,7 @@ class DashboardViewModel(
     val mode: StateFlow<ManagerMode?> = MutableStateFlow(null),
     val canChangeMode: StateFlow<Boolean> = MutableStateFlow(true),
     val chargerControl: StateFlow<ChargerControl?> = MutableStateFlow(null),
+    val chargerAmps: StateFlow<AmpRange> = MutableStateFlow(AmpRange()),
     val carBattery: StateFlow<CarBattery?> = MutableStateFlow(null),
     private val sendCommand: suspend (ClientMessage) -> Unit
 ) : ViewModel() {

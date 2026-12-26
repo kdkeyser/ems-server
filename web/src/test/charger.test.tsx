@@ -62,6 +62,11 @@ describe('chargers', () => {
     expect(await screen.findByText(/No charger has connected yet/)).toBeTruthy();
   });
 
+  test('a connector that has not reported yet has no status', async () => {
+    await setup((s) => { s.chargers = [{ ...s.chargers[0]!, connectors: [{ connectorId: 1, status: null, powerW: 2300 }] }]; });
+    expect(await screen.findByText(/Status unavailable/)).toBeTruthy();
+  });
+
   test('a charger can not put anything but text on the page', async () => {
     const evil = '<img src=x onerror=alert(1)>/../..';
     const { server, user } = await setup((s) => {

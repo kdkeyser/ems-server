@@ -69,6 +69,8 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
     override suspend fun setChargingPower(power: Watt) {
         mutex.withLock {
             if (steering != Steering.Ours) {
+                // The write may arrive although its answer doesn't, so until then nobody knows who steers.
+                steering = Steering.Unknown
                 val enable = ByteArray(4).also { Endian.Big.pack(802, it, 0) }
                 modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_CONTROL, 2, enable)
                 steering = Steering.Ours
@@ -79,6 +81,7 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
             // Negate: register 40149 is + = discharge, - = charge, opposite of our Watt convention
             // (+ = charge, - = discharge). lastTarget stays in our convention for the epsilon check.
             val target = ByteArray(4).also { Endian.Big.pack(-power.value, it, 0) }
+            lastTarget = null // the same goes for the target
             modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_POWER, 2, target)
             lastTarget = power
         }

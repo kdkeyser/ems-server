@@ -40,7 +40,8 @@ value class Ampere(val value: Int) : Comparable<Ampere> {
     companion object { val ZERO = Ampere(0) }
 }
 
-fun Iterable<Watt>.sum() = Watt(sumOf { it.value })
+/** Null when there is nothing to add up, or when any part of it is unknown. */
+fun List<Watt?>.sumOrNull(): Watt? = if (isEmpty() || any { it == null }) null else Watt(sumOf { it!!.value })
 
 data class DeviceUpdate<T>(val collectedAt: ComparableTimeMark, val update: T)
 

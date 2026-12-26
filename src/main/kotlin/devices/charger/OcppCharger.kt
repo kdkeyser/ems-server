@@ -55,6 +55,8 @@ class OcppCharger(
     // anyway so a charger that lost its profile (e.g. rebooted) recovers within a minute.
     private var lastProfileAmps: Ampere? = null
     private var lastProfileAt: ComparableTimeMark? = null
+    /** When a profile was last sent that the charge point has not accepted (yet). */
+    private var unacceptedProfileAt: TimeMark? = null
     private var lastStartAttemptAt: TimeMark? = null
     /** The transaction that was last asked to stop, and when. */
     private var lastStopAttempt: Pair<Int, TimeMark>? = null
@@ -102,12 +104,16 @@ class OcppCharger(
                 val amps = cmd.current
                 val refreshDue = lastProfileAt?.let { it.elapsedNow() >= profileRefresh } ?: true
                 if (amps == lastProfileAmps && !refreshDue) return
+                // As for RemoteStart: one that refuses or doesn't answer is not asked again every cycle.
+                if (unacceptedProfileAt?.let { it.elapsedNow() < retryBackoff } == true) return
+                unacceptedProfileAt = time.markNow()
+                lastProfileAmps = null
                 val result = service.setChargingProfile(chargePointId, connectorId, amps.value.toDouble(), ChargingRateUnitType.A)
                 if (result == CommandResult.Accepted) {
+                    unacceptedProfileAt = null
                     lastProfileAmps = amps
                     lastProfileAt = GlobalTimeSource.source.markNow()
                 } else {
-                    lastProfileAmps = null // retry on the next tick
                     logger.warn { "OcppCharger $chargePointId: SetChargingProfile($amps) not accepted ($result)" }
                 }
             }

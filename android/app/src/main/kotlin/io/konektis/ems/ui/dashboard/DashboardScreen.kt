@@ -65,6 +65,7 @@ fun DashboardScreen(
     val mode by vm.mode.collectAsStateWithLifecycle()
     val canChangeMode by vm.canChangeMode.collectAsStateWithLifecycle()
     val chargerControl by vm.chargerControl.collectAsStateWithLifecycle()
+    val chargerAmps by vm.chargerAmps.collectAsStateWithLifecycle()
     val carBattery by vm.carBattery.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Overview) }
 
@@ -126,6 +127,7 @@ fun DashboardScreen(
                     chargerControl = chargerControl,
                     mode = mode,
                     carBattery = carBattery,
+                    amps = chargerAmps,
                     onSetCharging = vm::setCharging
                 )
                 Tab.HeatPump -> HeatPumpScreen(state = status)

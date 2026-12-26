@@ -1,6 +1,7 @@
 package io.konektis
 
 import io.konektis.devices.Ampere
+import io.konektis.ems.AmpRange
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -17,6 +18,7 @@ class WireFramesTest {
             Message.Authenticated("anna", canChangeMode = false),
             Message.Unauthorized("anna"),
             Message.ModeUpdate(ManagerMode.MANUAL),
+            Message.ChargerControlUpdate(control, AmpRange(Ampere(6), Ampere(16))),
             Message.ChargerControlUpdate(control),
             Message.CarStateUpdate(62, 1_700_000_000_000),
             Message.CarStateUpdate(null),

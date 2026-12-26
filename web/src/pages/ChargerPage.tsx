@@ -132,7 +132,7 @@ function Details({ charger }: { charger: Charger }) {
   const t = texts();
   const lines = [
     [charger.vendor, charger.model].filter(Boolean).join(' '),
-    ...charger.connectors.map((c) => `${t.connector} ${c.connectorId}: ${c.status}${c.powerW === null ? '' : `, ${formatWatts(c.powerW)}`}`),
+    ...charger.connectors.map((c) => `${t.connector} ${c.connectorId}: ${c.status ?? t.chargerStatusUnavailable}${c.powerW === null ? '' : `, ${formatWatts(c.powerW)}`}`),
     charger.smartChargingSupported ? '' : t.noCurrentLimit,
     charger.powerReadable ? '' : t.noPowerReading,
   ].filter(Boolean);

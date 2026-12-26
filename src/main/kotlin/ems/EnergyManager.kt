@@ -1,6 +1,6 @@
 package io.konektis.ems
 
-import io.konektis.devices.sum
+import io.konektis.devices.sumOrNull
 import io.klogging.Klogging
 import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import kotlin.math.ceil
@@ -62,6 +63,7 @@ class EnergyManager(
     private val blind = Lasting(time)
     /** The solar surplus for the charger is unknown. */
     private val surplusUnknown = Lasting(time)
+    private val batteryDemand = BatteryDemand(time)
 
     val emsStateFlow = MutableStateFlow(EMSState(null, null, null, null, null, null, null))
     val modeFlow = MutableStateFlow(ManagerMode.AUTO)
@@ -128,7 +130,12 @@ class EnergyManager(
         )
     }
 
-    suspend fun setCharging(control: ChargerControl) {
+    /** The nearest current the charger may have. */
+    fun allowed(current: Ampere): Ampere = chargerAmps?.let { current.coerceIn(it.min, it.max) } ?: current
+
+    /** A current the charger may not have becomes the nearest one it may. */
+    suspend fun setCharging(wanted: ChargerControl) {
+        val control = wanted.copy(fixedAmps = allowed(wanted.fixedAmps))
         _chargerControlFlow.value = control
         val key = chargerKey ?: return
         runCatchingLog("persist charger control") {
@@ -196,7 +203,9 @@ class EnergyManager(
         }
         val settings = config.devices.heatPump.firstOrNull()
         val wanted = if (settings?.storeSolarHeat == true && mode == ManagerMode.AUTO && strategy.usesSolarSurplus) {
-            val leftOver = state.gridPower?.let { grid -> batteryPower(state)?.let { it - grid + using } }
+            val leftOver = state.gridPower?.let { grid ->
+                batteryPower(state)?.let { battery -> using + battery - grid - batteryDemand.learn(grid, battery) }
+            }
             // Without a battery, there is none to fill first.
             val batteryCharge = if (world.battery == null) 100 else state.batteryCharge
             heatStorage.decide(leftOver, batteryCharge, Watt(settings.storeFromWatts))
@@ -237,6 +246,7 @@ class EnergyManager(
                 gridPower = grid,
                 batteryPower = battery,
                 chargerPower = charger,
+                storedHeatPower = state.heatpumpPower?.takeIf { _storingHeatFlow.value } ?: Watt.ZERO,
                 chargerMinAmps = limits.min,
                 chargerMaxAmps = limits.max,
             )
@@ -266,8 +276,9 @@ class EnergyManager(
                     "control: grid=${snapshot.gridPower} battery=${snapshot.batteryPower} " +
                         "charger=$override -> target=${decisions.batteryPower} (>0 = charge, <0 = discharge)"
                 )
-                applyChargerCommand(decisions.chargerCommand)
+                // The battery first: it follows the readings, which a slow charger would make outdated.
                 setBatteryPower(decisions.batteryPower)
+                applyChargerCommand(decisions.chargerCommand)
             }
             // Steer the battery only.
             is Readings.BatteryOnly -> {
@@ -307,8 +318,8 @@ class EnergyManager(
 
     suspend fun buildEMSState(): EMSState {
         val gridState = fresh(world.grid.getState())
-        val solarStates = world.solar.values.mapNotNull { fresh(it.getState())?.power }
-        val solarPower = if (solarStates.isEmpty()) null else solarStates.sum()
+        // Unknown while one inverter is missing: the others alone would make the house seem to use less.
+        val solarPower = world.solar.values.map { fresh(it.getState())?.power }.sumOrNull()
         val batteryState = fresh(world.battery?.getState())
         val chargerState = fresh(world.charger?.getState())
         val heatpumpState = fresh(world.heatPump?.getState())
@@ -349,7 +360,10 @@ class EnergyManager(
 
     private suspend fun applyChargerCommand(cmd: ChargerCommand) {
         world.charger?.let { charger ->
-            runCatchingLog("set charger power") { charger.apply(cmd) }
+            runCatchingLog("set charger power") {
+                withTimeoutOrNull(CHARGER_ANSWERS_WITHIN) { charger.apply(cmd) }
+                    ?: logger.warn("The charger took more than $CHARGER_ANSWERS_WITHIN to answer; going on without it")
+            }
         }
     }
 
@@ -368,6 +382,8 @@ class EnergyManager(
     }
 
     companion object {
+        /** The other devices wait for it. */
+        private val CHARGER_ANSWERS_WITHIN = 5.seconds
         /** Shorter gaps in the readings change nothing. The SMA's own watchdog takes at least 15 minutes. */
         val UNKNOWN_FOR = 30.seconds
         /** Device readings older than this are treated as missing (a device's getState() retains the

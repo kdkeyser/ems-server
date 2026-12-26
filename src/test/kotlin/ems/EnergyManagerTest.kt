@@ -1,5 +1,7 @@
 package io.konektis.ems
 
+import io.konektis.devices.solar.SolarState
+import io.konektis.devices.solar.Solar
 import io.konektis.ChargerControl
 import io.konektis.ChargerMode
 import io.konektis.GlobalTimeSource
@@ -353,11 +355,11 @@ class EnergyManagerTest {
 
     // --- storing heat ---
 
-    /** An EMS whose heat pump, grid (-1000 W: export) and battery (+1500 W, 95 %) leave 3000 W for storing heat. */
+    /** An EMS whose heat pump, battery (+1500 W, 95 %) and grid (-2500 W: export) leave 3000 W for storing heat. */
     private class HeatHouse(on: Boolean = true, withBattery: Boolean = true) {
         val asked = mutableListOf<ConsumeMode>()
         var hpWatts: Int? = 500
-        var gridWatts: Int? = -1000
+        var gridWatts: Int? = -2500
         var strategy: Strategy = SurplusPriorityStrategy()
         val time = TestTimeSource()
         private fun <T> now(value: T) = DeviceUpdate(GlobalTimeSource.source.markNow(), value)
@@ -391,7 +393,7 @@ class EnergyManagerTest {
     }
 
     @Test fun `without a battery, all that is exported can be stored as heat`() = runTest {
-        val house = HeatHouse(withBattery = false).apply { gridWatts = -2500 }
+        val house = HeatHouse(withBattery = false)
         assertEquals(ConsumeMode.StoreHeat(Watt(3_000)), house.sun()) // 2500 exported + 500 the heat pump uses already
     }
 
@@ -444,5 +446,39 @@ class EnergyManagerTest {
         coEvery { house.pump.setConsumeMode(any()) } throws java.io.IOException("refused")
         house.sun()
         assertEquals(false, house.ems.storingHeatFlow.value)
+    }
+
+    @Test fun `the battery is set before the charger, which can take long to answer`() = runTest {
+        val order = mutableListOf<String>()
+        val b = battery(0).also { coEvery { it.setChargingPower(any()) } answers { order += "battery" } }
+        val c = charger(0).also { coEvery { it.apply(any()) } answers { order += "charger" } }
+        manager(World(grid(1000), c, emptyMap(), null, b)).tick()
+        assertEquals(listOf("battery", "charger"), order)
+    }
+
+    @Test fun `solar is unknown while one of the inverters can't be read`() = runTest {
+        fun inverter(power: Int?) = mockk<Solar>(relaxed = true).also {
+            coEvery { it.getState() } returns power?.let { p -> DeviceUpdate(GlobalTimeSource.source.markNow(), SolarState(Watt(p))) }
+        }
+        suspend fun solar(vararg power: Int?) =
+            manager(World(grid(0), null, power.withIndex().associate { (i, p) -> "$i" to inverter(p) }, null, null)).buildEMSState().solarPower
+        assertEquals(Watt(3500), solar(3000, 500))
+        assertEquals(null, solar(3000, null))
+        assertEquals(null, solar())
+    }
+
+    @Test fun `a charger that doesn't answer holds up a cycle for a few seconds only`() = runTest {
+        val c = charger(0).also { coEvery { it.apply(any()) } coAnswers { kotlinx.coroutines.awaitCancellation() } }
+        manager(World(grid(1000), c, emptyMap(), null, battery(0))).tick()
+        assertEquals(5_000, testScheduler.currentTime)
+    }
+
+    @Test fun `a chosen current stays within what the charger may have`() = runTest {
+        val m = manager(World(grid(0), charger(0), emptyMap(), null, battery(0)))
+        val range = m.chargerAmps!!
+        for ((asked, kept) in listOf(1 to range.min.value, 99 to range.max.value, range.min.value + 1 to range.min.value + 1)) {
+            m.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(asked), charging = true))
+            assertEquals(Ampere(kept), m.chargerControlFlow.value.fixedAmps)
+        }
     }
 }

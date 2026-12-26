@@ -19,6 +19,7 @@ src/main/kotlin/
 ├── WebApp.kt               # Serves the compiled web app (from web/) at /
 ├── Sockets.kt              # WebSocket /ws — the phone app's control connection (login in the first message)
 ├── StatusFeed.kt           # WebSocket /status-ws — open, read-only readings for the phone app (StatusState.kt)
+├── ControlLoop.kt          # Repeats the control cycle; one that fails is logged and not the last
 ├── HandBack.kt             # Stopping: ends the control cycles, then releases battery and heat pump
 ├── config/
 │   ├── Config.kt           # Hoplite config data classes; loaded from config.yaml
@@ -147,6 +148,11 @@ Power is a `Watt`, current an `Ampere` (`devices/Devices.kt`; plain numbers in J
 - **Delays in the control code are times, not cycles** (`Lasting`): a cycle takes longer when a device doesn't answer.
 - **SQLite**: open the database with `openDatabase()` only. Its transactions wait for each other from the start; with
   the default, two that read before they write fail with "database is locked".
+- **Order for solar power**: car, battery, heat. Follow what devices are measured to use, never their maximum or what
+  they were told: a full battery or car takes less. `SimulatedHouseTest` runs the whole house in a loop; extend it for
+  anything where devices react to each other.
+- **In a control cycle the battery comes before the charger**, and the charger gets 5 s: OCPP answers can take long.
+- **The solar total is unknown while one inverter doesn't answer**. Remove an inverter that is gone from the configuration.
 - **Solar charging sessions**: `SurplusPriorityStrategy` gates session start/stop with hysteresis — start after ~60 s of surplus ≥ min current (6 A × 230 V), stop after ~5 min of sustained deficit (< half the min). A plugged-in car in SOLAR mode does not charge at the min floor all night.
 
 ## Build & Run

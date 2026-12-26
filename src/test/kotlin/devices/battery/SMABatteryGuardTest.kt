@@ -14,6 +14,8 @@ private class FakeBatteryModbus : BatteryModbus {
     // record (register, first-4-byte int value) for each write
     val writes = mutableListOf<Pair<Int, Int>>()
     var failNextWrite = false
+    /** The write arrives, but the driver doesn't hear so. */
+    var loseNextAnswer = false
 
     /** What each input register holds, as an unsigned 32-bit value. */
     val inputs = mutableMapOf<Int, Long>()
@@ -30,6 +32,7 @@ private class FakeBatteryModbus : BatteryModbus {
                 ((values[2].toInt() and 0xFF) shl 8) or
                 (values[3].toInt() and 0xFF)
         writes.add(register to v)
+        if (loseNextAnswer) { loseNextAnswer = false; throw RuntimeException("no answer") }
     }
 }
 
@@ -154,5 +157,27 @@ class SMABatteryGuardTest {
 
     @Test fun `a charge above 100 percent fails the read`() = runTest {
         assertFailsWith<IllegalStateException> { SMABattery(reading(soc = 101, charging = 0, discharging = 0)).update() }
+    }
+
+    @Test fun `taking control may have worked although no answer came, so a release writes 803`() = runTest {
+        val m = FakeBatteryModbus()
+        val b = SMABattery(m)
+        b.releaseToInverter()
+        m.loseNextAnswer = true
+        runCatching { b.setChargingPower(Watt(1000)) }
+        m.writes.clear()
+        assertTrue(b.releaseToInverter())
+        assertEquals(listOf(CONTROL to 803), m.writes)
+    }
+
+    @Test fun `a target may have been set although no answer came, so the one before it is written again`() = runTest {
+        val m = FakeBatteryModbus()
+        val b = SMABattery(m)
+        b.setChargingPower(Watt(0))
+        m.loseNextAnswer = true
+        runCatching { b.setChargingPower(Watt(-3000)) }
+        m.writes.clear()
+        b.setChargingPower(Watt(0))
+        assertEquals(listOf(POWER to 0), m.writes)
     }
 }

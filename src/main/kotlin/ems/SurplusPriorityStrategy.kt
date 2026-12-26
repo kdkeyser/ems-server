@@ -17,7 +17,8 @@ private val FORGET_AFTER = 30.seconds
 private val VOLTAGE = Volt(230u) // single-phase installation; the only amps<->watts site
 
 /**
- * Surplus cascade: charger -> battery. What the full battery leaves over may be stored as heat: [HeatStorage].
+ * Surplus cascade: charger -> battery. What the battery leaves over may be stored as heat: [HeatStorage].
+ * All of it follows what each device is measured to use, not what it could use or was told to.
  *
  * The battery soaks up whatever grid imbalance the charger didn't ([balanceGrid]). Because the battery's
  * own power cancels against its contribution to the grid reading, one full correction per tick
@@ -55,9 +56,10 @@ class SurplusPriorityStrategy(
         if (lastDecision?.let { it.elapsedNow() >= FORGET_AFTER } == true) changeDue.reset()
         lastDecision = time.markNow()
 
-        // Available power = what charger + battery currently use, minus any grid import (or plus export).
+        // Available power = what charger + battery + stored heat currently use, minus any grid import (or plus
+        // export). The car goes first, so whatever the other two take could go to it.
         // gridPower: negative = exporting (surplus), positive = importing (deficit)
-        val available = snapshot.chargerPower + snapshot.batteryPower - snapshot.gridPower
+        val available = snapshot.chargerPower + snapshot.batteryPower + snapshot.storedHeatPower - snapshot.gridPower
 
         val override = snapshot.chargerOverride
         val chargerCommand: ChargerCommand = if (override != null) {

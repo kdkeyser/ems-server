@@ -1,6 +1,6 @@
 package io.konektis
 
-import io.konektis.devices.sum
+import io.konektis.devices.sumOrNull
 import io.klogging.Klogging
 import io.konektis.devices.Device
 import io.konektis.devices.Watt
@@ -71,7 +71,8 @@ class DataCollector(
 
             statusStateFlow.value = StatusState(
                 devices = statuses,
-                totalSolarW = onlineOf(DeviceCategory.SOLAR).takeIf { it.isNotEmpty() }?.map { it.powerW }?.sum(),
+                totalSolarW = statuses.filter { it.category == DeviceCategory.SOLAR }
+                    .map { (it.health as? DeviceHealth.Online)?.powerW }.sumOrNull(),
                 gridW = onlineOf(DeviceCategory.GRID).firstOrNull()?.powerW,
                 batteryW = battery?.powerW,
                 batteryCharge = battery?.batterySoc,

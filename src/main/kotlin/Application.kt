@@ -33,7 +33,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -168,7 +168,7 @@ class Main : Klogging {
 }
 
 fun Application.module(
-    energyManager: EnergyManager, statusFlow: Flow<StatusState?>,
+    energyManager: EnergyManager, statusFlow: StateFlow<StatusState?>,
     ocppService: io.konektis.ocpp.OcppService,
     historyRepository: HistoryRepository, clickhouse: ClickHouseConfig,
     configService: io.konektis.config.ConfigService,
@@ -179,6 +179,8 @@ fun Application.module(
     configureUserApi(users, sessions)
     configureSockets(energyManager, users)
     configureStatusPage(statusFlow)
+    configureLiveFeed(energyManager, statusFlow, users, sessions)
+    configureControlApi(energyManager)
     configureOcppServer(ocppService)
     configureOcppWebUi(ocppService, energyManager)
     configureHistoryAuthenticated(clickhouse, historyRepository)

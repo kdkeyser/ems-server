@@ -17,8 +17,6 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import java.text.Normalizer
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 
 const val MIN_PASSWORD_LENGTH = 8
 private const val MAX_PASSWORD_LENGTH = 1024
@@ -51,7 +49,7 @@ class UserService(
     private val failureDelayMs: Long = 1_000,
 ) : Klogging {
     private val changes = Mutex()
-    private val accessEnded = ConcurrentHashMap<Int, CopyOnWriteArrayList<() -> Unit>>()
+    private val accessEnded = EndListeners<Int>()
 
     fun init() = transaction(db) { SchemaUtils.create(Users, UserSessions) }
 
@@ -138,16 +136,9 @@ class UserService(
      * Runs [callback] when the user is removed or their password changes. Register before checking
      * [isCurrent]: that order leaves no gap in which a change goes unnoticed. [callback] must not block.
      */
-    fun onAccessEnded(userId: Int, callback: () -> Unit): AutoCloseable {
-        // A wrapper, so that registering the same function twice gives two independent registrations.
-        val entry: () -> Unit = { callback() }
-        accessEnded.compute(userId) { _, list -> (list ?: CopyOnWriteArrayList()).apply { add(entry) } }
-        return AutoCloseable {
-            accessEnded.computeIfPresent(userId) { _, list -> list.apply { remove(entry) }.takeIf { it.isNotEmpty() } }
-        }
-    }
+    fun onAccessEnded(userId: Int, callback: () -> Unit): AutoCloseable = accessEnded.add(userId, callback)
 
-    private fun endAccess(userId: Int) = accessEnded[userId]?.forEach { it() } ?: Unit
+    private fun endAccess(userId: Int) = accessEnded.end(userId)
 
     private suspend fun insert(username: String, password: String, role: Role): User {
         val name = Normalizer.normalize(username.trim(), Normalizer.Form.NFC)

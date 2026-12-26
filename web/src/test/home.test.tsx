@@ -247,17 +247,16 @@ describe('waiting for the EMS to confirm', () => {
 });
 
 describe('mode', () => {
-  test('a normal user sees it but can not change it', async () => {
-    const { server } = await home();
-    expect(button('Automatic').getAttribute('aria-pressed')).toBe('true');
-    expect([button('Automatic').disabled, button('Manual').disabled]).toEqual([true, true]);
-    expect(screen.getByText('Only an admin can change this')).toBeTruthy();
-    expect(server.count(MODE)).toBe(0);
+  test('a normal user sees nothing about it', async () => {
+    await home();
+    expect(button('Start charging')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'EMS mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Automatic|Manual/ })).toBeNull();
   });
 
   test('an admin confirms manual, but not automatic', async () => {
     const { server, user } = await home('Koen');
-    expect(screen.queryByText('Only an admin can change this')).toBeNull();
+    expect(button('Automatic').getAttribute('aria-pressed')).toBe('true');
     await user.click(button('Manual'));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -299,9 +298,9 @@ describe('connection', () => {
 
 test('in Dutch', async () => {
   language('nl-BE');
-  const { live } = await home();
+  const { live } = await home('Koen');
   live.send({ mode: 'MANUAL', charging, car: { soc: 64, updatedAt: Date.now() - 3 * 3_600_000 } });
   const page = document.body.textContent!;
-  for (const text of ['3,2 kW', 'Net', 'export', 'Warmtepomp', 'Opladen stoppen', 'Zonne-overschot', 'Vaste stroom', 'Accuniveau auto: 64% (3 uur geleden)', 'Automatisch', 'Alleen een beheerder kan dit wijzigen'])
+  for (const text of ['3,2 kW', 'Net', 'export', 'Warmtepomp', 'Opladen stoppen', 'Zonne-overschot', 'Vaste stroom', 'Accuniveau auto: 64% (3 uur geleden)', 'Automatisch'])
     expect(page).toContain(text);
 });

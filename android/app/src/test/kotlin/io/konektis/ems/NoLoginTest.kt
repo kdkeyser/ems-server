@@ -35,6 +35,7 @@ class NoLoginTest {
             withTimeout(2_000) { client.connectionState.first { it is ControlState.Unauthenticated } }
             delay(100)
             assertEquals<ControlState>(ControlState.Unauthenticated, client.connectionState.value)
+            assertEquals(false, client.canChangeMode.value) // unknown until the server says so
         }
     }
 }

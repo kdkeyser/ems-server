@@ -40,21 +40,31 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     private val switch get() = compose.onNode(isToggleable())
 
-    @Test
-    fun `a normal user sees the mode, a disabled switch and why`() {
-        open(admin = false)
-        compose.onNodeWithText("Automatic").assertIsDisplayed()
-        compose.onNodeWithText("Only an admin can change this").assertIsDisplayed()
-        switch.assertIsOn().assertIsNotEnabled().performClick()
-        compose.onNodeWithText(text(R.string.manual_dialog_title)).assertDoesNotExist()
-        assertEquals(emptyList(), sent)
+    private fun assertNoMode() {
+        for (shown in listOf(R.string.ems_mode_label, R.string.ems_mode_auto, R.string.ems_mode_manual))
+            compose.onNodeWithText(text(shown)).assertDoesNotExist()
+        switch.assertDoesNotExist()
     }
 
     @Test
-    @Config(qualifiers = "nl-w411dp-h891dp")
-    fun `a normal user gets the reason in Dutch`() {
+    fun `a normal user sees nothing about the mode`() {
         open(admin = false)
-        compose.onNodeWithText("Alleen een beheerder kan dit wijzigen").assertIsDisplayed()
+        assertNoMode()
+        compose.onNodeWithText(text(R.string.sign_in_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `nothing about the mode appears while a normal user connects or is disconnected`() {
+        open(admin = false, controlState = ControlState.Connecting)
+        assertNoMode()
+    }
+
+    @Test
+    fun `an admin who loses the connection keeps the card, without a working switch`() {
+        open(admin = true, controlState = ControlState.Disconnected())
+        compose.onNodeWithText(text(R.string.ems_mode_auto)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.conn_disconnected)).assertIsDisplayed()
+        switch.assertIsNotEnabled()
     }
 
     @Test
@@ -69,7 +79,6 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Test
     fun `an admin confirms before switching to manual`() {
         open(admin = true)
-        compose.onNodeWithText(text(R.string.ems_mode_admin_only)).assertDoesNotExist()
         switch.assertIsEnabled().performClick()
         assertEquals(emptyList(), sent)
         compose.onNodeWithText(text(R.string.manual_dialog_confirm)).performClick()
@@ -97,10 +106,17 @@ class ModeSwitchScreenTest : ScreenTest() {
     }
 
     @Test
-    fun `not signed in points to Settings instead`() {
+    fun `not signed in points to Settings, without the mode`() {
+        open(admin = false, controlState = ControlState.Unauthenticated)
+        compose.onNodeWithText("Sign in via Settings to control the EMS").assertIsDisplayed()
+        assertNoMode()
+    }
+
+    @Test
+    @Config(qualifiers = "nl-w411dp-h891dp")
+    fun `not signed in, in Dutch`() {
         open(admin = true, controlState = ControlState.Unauthenticated)
-        switch.assertIsNotEnabled()
-        compose.onNodeWithText(text(R.string.ems_mode_auth_hint)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.ems_mode_admin_only)).assertDoesNotExist()
+        compose.onNodeWithText("Meld je aan via Instellingen om de EMS te bedienen").assertIsDisplayed()
+        assertNoMode()
     }
 }

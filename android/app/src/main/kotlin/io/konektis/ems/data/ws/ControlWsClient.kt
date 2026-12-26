@@ -42,8 +42,9 @@ class ControlWsClient(
     private val _mode = MutableStateFlow<ManagerMode?>(null)
     val mode: StateFlow<ManagerMode?> = _mode.asStateFlow()
 
-    // Whether the signed-in user may switch between automatic and manual (admins only).
-    private val _canChangeMode = MutableStateFlow(true)
+    // Whether the signed-in user may switch between automatic and manual (admins only); false until
+    // the server says so, so that others never see the switch.
+    private val _canChangeMode = MutableStateFlow(false)
     val canChangeMode: StateFlow<Boolean> = _canChangeMode.asStateFlow()
 
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
@@ -69,6 +70,7 @@ class ControlWsClient(
                 }
                 if (s.username.isBlank()) { // a new install: nothing to sign in with yet
                     _mode.value = null
+                    _canChangeMode.value = false
                     _chargerControl.value = null
                     _connectionState.value = ControlState.Unauthenticated
                     return@collectLatest
@@ -104,6 +106,7 @@ class ControlWsClient(
                                         is Message.Unauthorized -> {
                                             _connectionState.value = ControlState.Unauthenticated
                                             _mode.value = null
+                                            _canChangeMode.value = false
                                             _chargerControl.value = null
                                             cmdJob.cancel()
                                             return@webSocket

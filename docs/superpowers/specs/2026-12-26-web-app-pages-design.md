@@ -63,8 +63,8 @@ deleted.
 - **Charging:** what the car is doing, battery level with its age, solar or fixed with the current, and
   one Start or Stop button. The button shows progress until the server confirms. The current is limited
   to the charger's configured range. In manual mode, solar is unavailable, with the reason.
-- **EMS mode:** shown to everyone. Only admins can switch it, and switching to manual asks for
-  confirmation. Others see "Only an admin can change this".
+- **EMS mode:** shown to admins only. Switching to manual asks for confirmation. Others don't see it
+  (changed after step 1), except as the reason why solar charging is unavailable.
 - **Lost connection:** a clear message, old values greyed out, controls disabled, automatic reconnect.
 
 Wording follows the phone app in both languages.

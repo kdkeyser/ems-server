@@ -10,7 +10,7 @@ data class WorldSnapshot(
     val batteryCharge: UShort,    // state of charge, percent 0-100
     val batteryPower: Watt,       // net power: positive = charging, negative = discharging
     val chargerPower: Watt,
-    val heatpumpPower: Watt,
+    val heatpumpPower: Watt?,     // null = no heat pump, or it can't be read; the grid meter still includes it
     val chargerMinAmps: Int,      // from config: minimum amps before charger stops
     val chargerMaxAmps: Int,      // from config: maximum amps
     val chargerOverride: ChargerCommand? = null  // non-null = forced command (Stop / Fixed); null = compute from surplus

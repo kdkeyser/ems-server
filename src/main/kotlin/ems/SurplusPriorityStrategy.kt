@@ -56,12 +56,11 @@ class SurplusPriorityStrategy(
         // gridPower: negative = exporting (surplus), positive = importing (deficit)
         val available = snapshot.chargerPower.value + snapshot.batteryPower.value - snapshot.gridPower.value
 
-        // Heat pump: unrestricted when surplus, throttled to currently-available headroom on deficit
-        val heatpumpMode: ConsumeMode = if (available >= 0) {
-            ConsumeMode.Unrestricted
-        } else {
-            val headroom = max(0, snapshot.heatpumpPower.value + available)
-            ConsumeMode.SuggestConsumeUpTo(Watt(headroom))
+        // Heat pump: unrestricted when surplus, throttled to currently-available headroom on deficit.
+        // Without a reading its headroom is unknown, so it is left alone.
+        val heatpumpMode: ConsumeMode? = snapshot.heatpumpPower?.let { power ->
+            if (available >= 0) ConsumeMode.Unrestricted
+            else ConsumeMode.SuggestConsumeUpTo(Watt(max(0, power.value + available)))
         }
 
         val override = snapshot.chargerOverride

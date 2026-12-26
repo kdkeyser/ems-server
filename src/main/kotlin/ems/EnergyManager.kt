@@ -54,6 +54,8 @@ class EnergyManager(
 
     private var previousMode = ManagerMode.AUTO
     private var blindTicks = 0
+    /** Cycles in a row in which the solar surplus for the charger was unknown. */
+    private var surplusUnknownTicks = 0
 
     val emsStateFlow = MutableStateFlow(EMSState(null, null, null, null, null, null, null))
     val modeFlow = MutableStateFlow(ManagerMode.AUTO)
@@ -154,7 +156,7 @@ class EnergyManager(
 
     /** What can be steered with the readings of this cycle. */
     private sealed interface Readings {
-        /** Tier 1: enough for the whole surplus cascade. */
+        /** Tier 1: enough for the whole surplus cascade. The heat pump may be missing. */
         data class Full(val snapshot: WorldSnapshot) : Readings
         /** Tier 2, degraded: grid and battery only. */
         data class BatteryOnly(val gridPower: Watt, val batteryPower: Watt) : Readings
@@ -167,7 +169,6 @@ class EnergyManager(
         val battery = state.batteryPower ?: return Readings.Blind
         val batteryOnly = Readings.BatteryOnly(Watt(grid), Watt(battery))
         val charger = state.chargerPower ?: return batteryOnly
-        val heatPump = state.heatpumpPower ?: return batteryOnly
         // Missing only for the moment between saving a configuration without charger and applying it.
         val limits = config.devices.charger.firstOrNull()?.chargingCurrent ?: return batteryOnly
         return Readings.Full(
@@ -177,7 +178,7 @@ class EnergyManager(
                 batteryCharge = (state.batteryCharge ?: 0).toUShort(),
                 batteryPower = Watt(battery),
                 chargerPower = Watt(charger),
-                heatpumpPower = Watt(heatPump),
+                heatpumpPower = state.heatpumpPower?.let(::Watt),
                 chargerMinAmps = limits.min.toInt(),
                 chargerMaxAmps = limits.max.toInt(),
             )
@@ -194,16 +195,13 @@ class EnergyManager(
                     world.battery?.let { battery ->
                         runCatchingLog("release battery") { battery.releaseToInverter() }
                     }
-                    // A solar-mode charger (override == null) would otherwise keep its last commanded
-                    // current indefinitely — with no grid data the surplus is unknowable, so stop it.
-                    if (override == null) applyChargerCommand(ChargerCommand.Stop)
                 }
-                // Stop/Fixed are still enforced without surplus data; solar surplus (null) is left as-is.
-                override?.let { applyChargerCommand(it) }
+                commandChargerWithoutSurplus(override)
             }
             // Run the surplus cascade with the charger override folded in.
             is Readings.Full -> {
                 blindTicks = 0
+                surplusUnknownTicks = 0
                 val snapshot = readings.snapshot
                 val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
                 logger.debug(
@@ -223,10 +221,19 @@ class EnergyManager(
                 world.battery?.let { battery ->
                     runCatchingLog("set battery") { battery.setChargingPower(target) }
                 }
-                // Stop/Fixed enforced; solar surplus (null) leaves the charger uncommanded.
-                override?.let { applyChargerCommand(it) }
+                commandChargerWithoutSurplus(override)
             }
         }
+    }
+
+    /**
+     * Stop and fixed current ([override]) need no surplus. A car charging on solar would keep its last
+     * current for as long as the surplus is unknown, so after a short gap it is stopped.
+     */
+    private suspend fun commandChargerWithoutSurplus(override: ChargerCommand?) {
+        surplusUnknownTicks++
+        val command = override ?: ChargerCommand.Stop.takeIf { surplusUnknownTicks >= BLIND_RELEASE_TICKS }
+        command?.let { applyChargerCommand(it) }
     }
 
     private suspend fun releaseAll() {

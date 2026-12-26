@@ -133,12 +133,18 @@ class CarDataAuth(
 
     /** True once the approval is given. Not cancellable: BMW hands out this login only once, so it must be stored. */
     private suspend fun exchange(dc: DeviceCodeResponse, verifier: String): Boolean = withContext(NonCancellable) {
-        val body = http.submitForm(CarDataEndpoints.TOKEN_URL, parameters {
-            append("client_id", config.clientId)
-            append("device_code", dc.deviceCode)
-            append("grant_type", CarDataEndpoints.GRANT_DEVICE_CODE)
-            append("code_verifier", verifier)
-        }).bodyAsText()
+        val body = try {
+            http.submitForm(CarDataEndpoints.TOKEN_URL, parameters {
+                append("client_id", config.clientId)
+                append("device_code", dc.deviceCode)
+                append("grant_type", CarDataEndpoints.GRANT_DEVICE_CODE)
+                append("code_verifier", verifier)
+            }).bodyAsText()
+        } catch (e: Exception) {
+            // Keep the code: someone may be entering it right now.
+            logger.warn("BMW CarData: could not ask whether the approval was given: ${e.message}")
+            return@withContext false
+        }
         val token = parseTokenResponse(body) ?: when (errorOf(body)) {
             "expired_token" -> throw CarLoginException(CarFailure.approval_expired, "the code was not approved in time")
             "access_denied" -> throw CarLoginException(CarFailure.login_refused, "the approval was declined")

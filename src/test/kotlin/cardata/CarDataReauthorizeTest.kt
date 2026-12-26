@@ -180,4 +180,15 @@ class CarDataReauthorizeTest {
         assertEquals("renewed", store.record?.refreshToken, "BMW no longer accepts the old one")
         assertEquals("GCID-1", store.record?.gcid)
     }
+
+    @Test
+    fun `a dropped request while waiting for the approval keeps the same code`() = runTest {
+        store.record = null
+        val states = mutableListOf<CarState>()
+        var polls = 0
+        val http = approving { if (++polls == 1) throw java.io.IOException("connection reset") else true }
+        CarDataAuth(config, store, http, states::add).ensureAuthorized()
+        assertEquals(1, states.count { it is CarState.ApprovalNeeded })
+        assertEquals("new", store.record?.refreshToken)
+    }
 }

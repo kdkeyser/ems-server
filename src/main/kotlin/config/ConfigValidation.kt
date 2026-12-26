@@ -21,6 +21,9 @@ class ConfigValidationException(val errors: List<ValidationError>) :
 /** `EnergyManager` ignores readings older than 15 s, so polling slower than this would stop all steering. */
 private const val MAX_POLL_INTERVAL_MS = 10_000L
 
+/** The control loop waits for the charger, so the battery is not steered during this time. */
+private const val MAX_CALL_TIMEOUT_S = 30
+
 /** The most a home charger can deliver per phase. */
 private const val MAX_CHARGING_CURRENT = 63.0
 
@@ -45,7 +48,8 @@ fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
     if (pollIntervalMs > MAX_POLL_INTERVAL_MS)
         add(ValidationError("pollIntervalMs", "must be at most $MAX_POLL_INTERVAL_MS ms", ValidationCode.bad_range))
     if (ocpp.heartbeatInterval < 1) add(ValidationError("ocpp.heartbeatInterval", "must be at least 1 s", ValidationCode.bad_range))
-    if (ocpp.callTimeoutSeconds < 1) add(ValidationError("ocpp.callTimeoutSeconds", "must be at least 1 s", ValidationCode.bad_range))
+    if (ocpp.callTimeoutSeconds !in 1..MAX_CALL_TIMEOUT_S)
+        add(ValidationError("ocpp.callTimeoutSeconds", "must be between 1 and $MAX_CALL_TIMEOUT_S s", ValidationCode.bad_range))
 }
 
 /**

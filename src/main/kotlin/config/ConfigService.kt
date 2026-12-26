@@ -63,18 +63,25 @@ class ConfigService(
      * current config; changes run one at a time, so two admins saving at once don't undo each other.
      * Bootstrap fields in the result are ignored (always taken from the file).
      *
+     * @param basedOn the [version] the change was made on, or null to skip that check.
+     * @throws ConfigChangedException if someone saved another version since.
      * @throws ConfigReadOnlyException in [ConfigSource.file] mode (the file is the source of truth).
      * @throws ConfigValidationException if the result is invalid.
      */
     @Synchronized
-    fun update(change: (Config) -> Config): Config {
+    fun update(basedOn: Int? = null, change: (Config) -> Config): Config {
         if (source == ConfigSource.file) throw ConfigReadOnlyException()
+        if (basedOn != null && basedOn != version) throw ConfigChangedException()
         val effective = change(current()).withBootstrapFrom(fileConfig)
         effective.validate().orThrow()
         version = store.save(json.encodeToString(effective))
         _configFlow.value = effective
         return effective
     }
+
+    /** The config with its own version, never one with the other's. */
+    @Synchronized
+    fun versioned(): Pair<Int, Config> = version to current()
 
     /** Replaces the whole config. */
     fun update(candidate: Config): Config = update { candidate }
@@ -83,6 +90,9 @@ class ConfigService(
         val DEFAULT_JSON = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     }
 }
+
+/** Thrown when a change was made on a config that someone else has changed since. */
+class ConfigChangedException : Exception("The config was changed since it was read")
 
 /** Thrown when a config write is attempted while the file is the source of truth (`configSource: file`). */
 class ConfigReadOnlyException :

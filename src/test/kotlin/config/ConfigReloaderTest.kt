@@ -1,5 +1,12 @@
 package io.konektis.config
 
+import io.konektis.devices.charger.ChargerState
+import io.konektis.devices.charger.ChargerConnection
+import io.konektis.devices.charger.ChargerCommand
+import io.konektis.devices.battery.BatteryState
+import io.konektis.devices.Ampere
+import io.konektis.ChargerMode
+import io.konektis.ChargerControl
 import io.konektis.FakeModbusDevice
 import io.konektis.GlobalTimeSource
 import io.konektis.devices.DeviceUpdate
@@ -29,6 +36,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import io.konektis.devices.battery.Battery as BatteryDevice
+import io.konektis.devices.charger.Charger as ChargerDevice
 import io.konektis.devices.grid.Grid as GridDevice
 
 class ConfigReloaderTest {
@@ -143,5 +151,53 @@ class ConfigReloaderTest {
             Thread.sleep(500)
             assertTrue(device.events.isEmpty(), "still talking: ${device.events}")
         }
+    }
+
+    @Test fun `under 'battery only', solar charging stops, and users can still start and stop`() = runBlocking<Unit> {
+        val sent = mutableListOf<ChargerCommand>()
+        val charger = mockk<ChargerDevice>(relaxed = true)
+        coEvery { charger.apply(capture(sent)) } returns Unit
+        coEvery { charger.getState() } answers {
+            DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(3680), ChargerConnection.Charging))
+        }
+        val battery = mockk<BatteryDevice>(relaxed = true)
+        coEvery { battery.getState() } answers { DeviceUpdate(GlobalTimeSource.source.markNow(), BatteryState(50u, Watt(0))) }
+        val config = base.copy(strategy = StrategyType.SimpleGridCompensation)
+        val holder = WorldHolder(world(battery, gridW = 3000).copy(charger = charger))
+        val manager = EnergyManager(holder, { config }, ConfiguredStrategy { config.strategy }, FakeChargerControlStore())
+        suspend fun commanded(control: ChargerControl): ChargerCommand? {
+            sent.clear()
+            manager.setCharging(control)
+            manager.tick()
+            return sent.lastOrNull()
+        }
+        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.SOLAR, 16, charging = true)))
+        assertEquals(ChargerCommand.Charge(Ampere(10)), commanded(ChargerControl(ChargerMode.FIXED, 10, charging = true)))
+        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.FIXED, 10, charging = false)))
+    }
+
+    @Test fun `a battery that misses the first release is asked again before its connection closes`() = runBlocking<Unit> {
+        val battery = mockk<BatteryDevice>(relaxed = true)
+        coEvery { battery.releaseToInverter() } throws java.io.IOException("reset") andThen Unit
+        reloader(WorldHolder(world(battery))) { world() }.apply(renamed)
+        coVerify(exactly = 2) { battery.releaseToInverter() }
+        coVerifyOrder { battery.releaseToInverter(); battery.close() }
+    }
+
+    @Test fun `a stopped charger stays stopped after it is renamed and the server restarts`() = runBlocking<Unit> {
+        fun named(name: String) = base.copy(devices = base.devices.copy(
+            charger = listOf(Charger(ChargerType.WebastoUnite, name, host = "127.0.0.1", chargingCurrent = ChargingCurrent(6.0, 16.0)))))
+        val store = FakeChargerControlStore()
+        var config = named("Garage")
+        fun manager() = EnergyManager(WorldHolder(world()), { config }, ConfiguredStrategy { config.strategy }, store)
+        val stopped = ChargerControl(ChargerMode.FIXED, 10, charging = false)
+        val before = manager()
+        before.loadChargerControl()
+        before.setCharging(stopped)
+        config = named("Carport")
+        before.tick()
+        val restarted = manager()
+        restarted.loadChargerControl()
+        assertEquals(stopped, restarted.chargerControlFlow.value)
     }
 }

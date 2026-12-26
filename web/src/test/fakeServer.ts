@@ -103,7 +103,7 @@ export function fakeServer(signedInAs?: string) {
     if (call === 'GET /api/chargers') return reply(200, server.chargers);
     if (call === 'GET /api/sessions') return reply(200, server.sessions);
     if (call === 'GET /api/idtags') return reply(200, { idTags: server.idTags, acceptsUnknown: server.acceptsUnknownIdTags });
-    const [, , resource, name, kind, device] = path.split('/').map(decodeURIComponent);
+    const [, , resource, name, kind, device] = path.split('?')[0]!.split('/').map(decodeURIComponent);
     if (resource === 'config') {
       const { config } = server.config;
       if (name === 'schema') return reply(200, schema);
@@ -114,6 +114,7 @@ export function fakeServer(signedInAs?: string) {
       }
       if (init.method && init.method !== 'GET') {
         if (server.config.source === 'file') return error(409, 'config_read_only');
+        if (!path.endsWith(`?version=${server.config.version}`)) return error(409, 'config_changed');
         if (server.invalid) return reply(422, server.invalid.map((problem) => ({ ...problem, message: 'in English' })));
         if (name === 'grid') config.grid = body;
         if (name === 'settings') Object.assign(config, body);

@@ -40,7 +40,7 @@ data class World(
      * steered would otherwise stay throttled. Every step runs, also when one before it fails.
      */
     suspend fun shutdown() {
-        battery?.let { attempt("release the battery") { it.releaseToInverter(); logger.info("Battery released to the inverter") } }
+        battery?.let { releaseBattery(it) }
         releaseHeatPump()
         withContext(Dispatchers.IO) {
             attempt("close the grid meter") { grid.close() }
@@ -51,20 +51,35 @@ data class World(
         }
     }
 
+    /** Its connection closes after this, so nobody can try later: a dropped connection gets another chance now. */
+    private suspend fun releaseBattery(battery: Battery) {
+        for (attempt in 1..RELEASE_ATTEMPTS) {
+            val released = attempt("release the battery (attempt $attempt of $RELEASE_ATTEMPTS)") {
+                battery.releaseToInverter()
+                logger.info("Battery released to the inverter")
+            }
+            if (released) return
+        }
+    }
+
     /** Lifts any throttling; failures are only logged. */
     suspend fun releaseHeatPump() {
         heatPump?.let { attempt("return the heat pump to normal") { it.setConsumeMode(ConsumeMode.Unrestricted) } }
     }
 
-    private suspend fun attempt(what: String, block: suspend () -> Unit) = try {
+    private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean = try {
         block()
+        true
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         logger.error(e, "Could not $what: ${e.message}")
+        false
     }
 
     companion object {
+        private const val RELEASE_ATTEMPTS = 3
+
         fun fromConfig(config: Config, ocppService: OcppService): World {
             config.structuralErrors().orThrow()
             val grid = when (config.grid.type) {

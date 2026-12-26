@@ -9,7 +9,7 @@ export const errorCodes = [
   'username_taken', 'last_admin', 'cannot_remove_self', 'user_not_found',
   'no_charger', 'current_out_of_range', 'charger_not_found', 'charger_offline', 'charger_timed_out', 'charger_refused',
   'invalid_id_tag', 'reserved_id_tag',
-  'device_not_found', 'config_read_only',
+  'device_not_found', 'config_read_only', 'config_changed',
 ] as const;
 /** `unreachable` and `unknown` are the web app's own. */
 export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';

@@ -89,6 +89,17 @@ class EnergyManager(
     val chargerControlFlow: StateFlow<ChargerControl> = _chargerControlFlow.asStateFlow()
     private val chargerControl: ChargerControl get() = _chargerControlFlow.value
 
+    /** The charger the current choice is stored for. */
+    private var storedKey: String? = chargerKey
+
+    /** The choice is stored by the charger's name or ID, so a renamed charger needs it stored again. */
+    private suspend fun keepChoiceForChangedCharger() {
+        val key = chargerKey ?: return
+        if (key == storedKey) return
+        storedKey = key
+        setCharging(chargerControl)
+    }
+
     /** Load the persisted control on startup (call once before run()). */
     suspend fun loadChargerControl() {
         chargerControlStore.init()
@@ -118,6 +129,8 @@ class EnergyManager(
         val emsState = buildEMSState()
         emsStateFlow.value = emsState
         _emsHistoryFlow.tryEmit(TimestampedEmsState(Instant.now(), emsState))
+
+        keepChoiceForChangedCharger()
 
         val mode = modeFlow.value
         // AUTO -> MANUAL transition: hand everything back to its own logic, once.
@@ -269,7 +282,7 @@ class EnergyManager(
                 val amps = c.fixedAmps.coerceIn(0, maxAmps)
                 if (amps == 0) ChargerCommand.Stop else ChargerCommand.Charge(Ampere(amps))
             }
-            ChargerMode.SOLAR -> null
+            ChargerMode.SOLAR -> if (strategy.chargesOnSolar) null else ChargerCommand.Stop
         }
     }
 

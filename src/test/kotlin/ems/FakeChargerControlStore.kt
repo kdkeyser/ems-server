@@ -5,10 +5,10 @@ import io.konektis.ocpp.db.ChargerControlStore
 
 /** In-memory ChargerControlStore for EnergyManager tests. */
 class FakeChargerControlStore : ChargerControlStore {
-    private var rec: ChargerControlRecord? = null
+    private val records = mutableMapOf<String, ChargerControlRecord>()
     override fun init() {}
-    override suspend fun get(id: String): ChargerControlRecord? = rec
+    override suspend fun get(id: String): ChargerControlRecord? = records[id]
     override suspend fun put(id: String, mode: io.konektis.ChargerMode, fixedAmps: Int, charging: Boolean) {
-        rec = ChargerControlRecord(id, mode, fixedAmps, charging)
+        records[id] = ChargerControlRecord(id, mode, fixedAmps, charging)
     }
 }

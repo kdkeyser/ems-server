@@ -60,4 +60,20 @@ class OcppCorrelationTest {
             assertEquals(CallResult.NotConnected, svc.sendCall("CP1", OutboundAction.Reset, buildJsonObject {}))
         }
     }
+
+    @Test
+    fun aCallEndsAtOnceWhenItsConnectionCloses() = runBlocking {
+        // In real time: the stores use other threads, and a test clock would run out meanwhile.
+        val svc = newService(timeoutSec = 30)
+        val old = mockk<DefaultWebSocketSession>(relaxed = true)
+        svc.registerSession("CP1", old)
+        val sent = CompletableDeferred<Unit>()
+        coEvery { old.send(any()) } answers { sent.complete(Unit); Unit }
+        val call = async { svc.sendCall("CP1", OutboundAction.Reset, buildJsonObject {}) }
+        sent.await()
+        // Also when the charger is already back on a new connection.
+        svc.registerSession("CP1", mockk(relaxed = true))
+        svc.unregisterSession("CP1", old)
+        assertEquals(CallResult.NotConnected, withTimeout(5_000) { call.await() })
+    }
 }

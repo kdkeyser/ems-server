@@ -91,7 +91,8 @@ class OcppService(
     private val config: OcppConfig get() = options()
 
     private val sessions = ConcurrentHashMap<String, ChargePointSession>()
-    private val pending = ConcurrentHashMap<String, CompletableDeferred<CallResult>>()
+    private class PendingCall(val connection: DefaultWebSocketSession, val answer: CompletableDeferred<CallResult>)
+    private val pending = ConcurrentHashMap<String, PendingCall>()
     private val transactionIdCounter = AtomicInteger(1)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -128,6 +129,8 @@ class OcppService(
     }
 
     suspend fun unregisterSession(chargePointId: String, session: DefaultWebSocketSession) {
+        // No answer can come any more; don't let the control loop wait for one.
+        pending.values.filter { it.connection === session }.forEach { it.answer.complete(CallResult.NotConnected) }
         // Only evict the session this connection registered: on a quick reconnect the new
         // connection has already replaced the map entry, and the old handler's close must
         // not remove it — that would leave a connected charger invisible to the EMS.
@@ -357,7 +360,7 @@ class OcppService(
         }
         val uniqueId = UUID.randomUUID().toString()
         val answer = CompletableDeferred<CallResult>()
-        pending[uniqueId] = answer
+        pending[uniqueId] = PendingCall(session.session, answer)
         val frame = buildJsonArray {
             add(MessageType.CALL.value); add(uniqueId); add(action.name); add(payload)
         }.toString()
@@ -385,11 +388,11 @@ class OcppService(
     }
 
     fun completeCall(uniqueId: String, payload: JsonObject) {
-        pending[uniqueId]?.complete(CallResult.Answered(payload))
+        pending[uniqueId]?.answer?.complete(CallResult.Answered(payload))
     }
 
     fun failCall(uniqueId: String, reason: String) {
-        pending[uniqueId]?.complete(CallResult.Failed(reason))
+        pending[uniqueId]?.answer?.complete(CallResult.Failed(reason))
     }
 
     // ---- Outbound command helpers ----

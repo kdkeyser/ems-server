@@ -50,15 +50,23 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
 
     fun current() = configService.current()
 
-    suspend fun RoutingCall.respondConfig(cfg: Config) = respondText(
-        json.encodeToJsonElement(ConfigResponse(configService.source, configService.version, cfg)).withoutSecrets().toString(),
-        ContentType.Application.Json,
-    )
+    suspend fun RoutingCall.respondConfig() {
+        val (version, config) = configService.versioned()
+        respondText(
+            json.encodeToJsonElement(ConfigResponse(configService.source, version, config)).withoutSecrets().toString(),
+            ContentType.Application.Json,
+        )
+    }
 
     // Apply and persist a change, translating the service's failure modes into HTTP status codes.
+    // With ?version=, a change made on an older version is refused instead of undoing what came after.
     suspend fun RoutingCall.applyChange(change: (Config) -> Config) {
+        val basedOn = request.queryParameters["version"]?.let { it.toIntOrNull() ?: throw RefusedException(ApiError.invalid_input) }
         try {
-            respondConfig(configService.update(change))
+            configService.update(basedOn, change)
+            respondConfig()
+        } catch (_: ConfigChangedException) {
+            throw RefusedException(ApiError.config_changed)
         } catch (e: ConfigReadOnlyException) {
             respondText(json.encodeToString(ErrorBody(ApiError.config_read_only, e.message!!)),
                 ContentType.Application.Json, ApiError.config_read_only.status)
@@ -74,7 +82,7 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
                 // How config objects are shaped, so clients can render forms without hard-coding fields.
                 get("/schema") { call.respondText(schemaJson, ContentType.Application.Json) }
 
-                get { call.respondConfig(current()) }
+                get { call.respondConfig() }
                 put {
                     call.explainingRefusals {
                         val candidate = receiveBody<Config>()

@@ -25,6 +25,7 @@ class ConfiguredStrategy(private val type: () -> StrategyType) : Strategy {
         return current
     }
 
+    override val chargesOnSolar get() = live().chargesOnSolar
     override fun decide(snapshot: WorldSnapshot) = live().decide(snapshot)
     override fun decideDegraded(gridPower: Watt, batteryPower: Watt) = live().decideDegraded(gridPower, batteryPower)
 }

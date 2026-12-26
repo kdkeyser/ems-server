@@ -39,7 +39,7 @@ export function ConfigurationPage() {
   const [schema, setSchema] = useState<ConfigSchema>();
   const [data, setData] = useState<ConfigResponse>();
   const [editing, setEditing] = useState<Editing>();
-  const [removing, setRemoving] = useState<{ kind: DeviceKind; name: string }>();
+  const [removing, setRemoving] = useState<{ version: number; kind: DeviceKind; name: string }>();
   const load = () => run(async () => {
     const [newSchema, newData] = await Promise.all([api.configSchema(), api.config()]);
     setSchema(newSchema);
@@ -53,7 +53,7 @@ export function ConfigurationPage() {
       : <CircularProgress sx={{ display: 'block', mx: 'auto' }} />;
   }
 
-  const { config } = data;
+  const { config, version } = data;
   const canEdit = editable[data.source];
   const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, ocpp: config.ocpp };
   const settingsFields = withoutUnused(schema.settings.fields);
@@ -64,7 +64,7 @@ export function ConfigurationPage() {
     return {
       title: device ? device.name : t.addTitle(kindTitle(kind)),
       path: kind, prefix: `devices.${kind}[${index}].`, fields: schema.deviceKinds[kind].fields, value: device,
-      save: (body) => (device ? api.replaceDevice(kind, device.name, body) : api.addDevice(kind, body)),
+      save: (body) => (device ? api.replaceDevice(version, kind, device.name, body) : api.addDevice(version, kind, body)),
     };
   };
 
@@ -75,7 +75,7 @@ export function ConfigurationPage() {
       <ErrorAlert code={error} />
 
       <Section title={t.gridMeter}>
-        <Item actions={change({ title: t.gridMeter, path: 'grid', prefix: 'grid.', fields: schema.grid.fields, value: config.grid, save: api.saveGrid })}>
+        <Item actions={change({ title: t.gridMeter, path: 'grid', prefix: 'grid.', fields: schema.grid.fields, value: config.grid, save: (body) => api.saveGrid(version, body) })}>
           <SchemaValues path="grid" fields={schema.grid.fields} value={config.grid} />
         </Item>
       </Section>
@@ -91,7 +91,7 @@ export function ConfigurationPage() {
             <Item key={device.name} name={device.name} actions={canEdit && (
               <>
                 {change(editDevice(kind, index))}
-                <Button size="small" color="error" onClick={() => setRemoving({ kind, name: device.name })}>{t.remove}</Button>
+                <Button size="small" color="error" onClick={() => setRemoving({ version, kind, name: device.name })}>{t.remove}</Button>
               </>
             )}>
               <SchemaValues path={kind} fields={schema.deviceKinds[kind].fields.filter(({ name }) => name !== 'name')} value={device} />
@@ -103,16 +103,23 @@ export function ConfigurationPage() {
       <Section title={t.settings}>
         <Item actions={change({
           title: t.settings, path: 'settings', prefix: '', fields: settingsFields, value: settings,
-          save: (body) => api.saveSettings(withUnused(body, config.ocpp)),
+          save: (body) => api.saveSettings(version, withUnused(body, config.ocpp)),
         })}>
           <SchemaValues path="settings" fields={settingsFields} value={settings} />
         </Item>
       </Section>
 
-      {editing && <EditDialog editing={editing} onSaved={setData} onGone={() => void load()} onClose={() => setEditing(undefined)} />}
+      {editing && <EditDialog editing={editing} onSaved={setData} onOutdated={() => void load()} onClose={() => setEditing(undefined)} />}
       {removing && (
         <FormDialog title={t.removeTitle(removing.name)} text={t.removeDevice[removing.kind]} submitLabel={t.remove} danger
-          onSubmit={async () => setData(await api.removeDevice(removing.kind, removing.name))} onClose={() => setRemoving(undefined)} />
+          onSubmit={async () => {
+            try {
+              setData(await api.removeDevice(removing.version, removing.kind, removing.name));
+            } catch (e) {
+              if (isOutdated(e)) void load();
+              throw e;
+            }
+          }} onClose={() => setRemoving(undefined)} />
       )}
     </Stack>
   );
@@ -140,9 +147,12 @@ function Item({ name, actions, children }: { name?: string; actions: ReactNode; 
   );
 }
 
-type EditDialogProps = { editing: Editing; onSaved: (data: ConfigResponse) => void; onGone: () => void; onClose: () => void };
+/** Someone else changed the configuration, so what this page shows is no longer right. */
+const isOutdated = (e: unknown) => e instanceof ApiError && (e.code === 'config_changed' || e.code === 'device_not_found');
 
-function EditDialog({ editing: { title, path, prefix, fields, value, save }, onSaved, onGone, onClose }: EditDialogProps) {
+type EditDialogProps = { editing: Editing; onSaved: (data: ConfigResponse) => void; onOutdated: () => void; onClose: () => void };
+
+function EditDialog({ editing: { title, path, prefix, fields, value, save }, onSaved, onOutdated, onClose }: EditDialogProps) {
   const t = texts();
   const [draft, setDraft] = useState(() => toDraft(fields, value));
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -158,7 +168,7 @@ function EditDialog({ editing: { title, path, prefix, fields, value, save }, onS
       onSaved(await save(body));
     } catch (e) {
       if (e instanceof ApiError && e.fields.length > 0) setProblems(e.fields);
-      if (e instanceof ApiError && e.code === 'device_not_found') onGone();
+      if (isOutdated(e)) onOutdated();
       throw e;
     }
   };

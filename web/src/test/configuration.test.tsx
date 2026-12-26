@@ -26,7 +26,7 @@ describe('devices', () => {
     await closed();
     expect(device('Barn').getByText('10.0.0.4')).toBeTruthy();
     expect(server.config.config.devices.solar.at(-1)).toEqual({ type: 'SMA_Sunny_Boy', name: 'Barn', host: '10.0.0.4' });
-    expect(server.count('POST /api/config/devices/solar')).toBe(1);
+    expect(server.count('POST /api/config/devices/solar?version=1')).toBe(1);
   });
 
   test('renames a device, also one with a slash in its name', async () => {
@@ -37,7 +37,7 @@ describe('devices', () => {
     await user.type(name, 'Roof');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await closed();
-    expect(server.calls).toContain('PUT /api/config/devices/solar/Roof%2Feast');
+    expect(server.calls).toContain('PUT /api/config/devices/solar/Roof%2Feast?version=1');
     expect(server.config.config.devices.solar.map((d) => d.name)).toEqual(['Roof', 'Garage']);
     expect(device('Roof').getByText('10.0.0.2')).toBeTruthy();
   });
@@ -126,6 +126,25 @@ describe('problems', () => {
     await user.click(form.getByRole('button', { name: 'Cancel' }));
     await closed();
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Garage' })).toBeNull());
+  });
+});
+
+describe('two admins', () => {
+  test('a change made on an old page is refused instead of undoing the other one', async () => {
+    const { server, user } = await setup();
+    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
+    const form = await dialog();
+    server.config = { ...server.config, version: 2, config: { ...server.config.config, strategy: 'SimpleGridCompensation' } };
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    expect(await form.findByText(/Someone else changed the configuration/)).toBeTruthy();
+    expect(server.config.config.strategy).toBe('SimpleGridCompensation');
+    await user.click(form.getByRole('button', { name: 'Cancel' }));
+    await closed();
+    expect(await section('Settings').findByText('Battery only')).toBeTruthy();
+    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
+    await user.click((await dialog()).getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(server.config.config.strategy).toBe('SimpleGridCompensation');
   });
 });
 

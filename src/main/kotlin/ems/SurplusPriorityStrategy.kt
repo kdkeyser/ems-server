@@ -45,6 +45,7 @@ class SurplusPriorityStrategy(
     private val startAfterTicks: Int = 12, // ~60 s at 5 s cadence
     private val stopAfterTicks: Int = 60,  // ~5 min at 5 s cadence
 ) : Strategy {
+    override val chargesOnSolar = true
 
     private var sessionActive = false
     private var startTicks = 0

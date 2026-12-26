@@ -35,7 +35,8 @@ only copied when the database holds no configuration yet.
   cycle steers again. If the new devices can't be created, the old ones stay in use and the log says why.
 - **Only a setting changed** (strategy, poll interval, OCPP options, the charging current's range):
   nothing is disconnected and the battery is not released. A new strategy starts without memory, so solar
-  charging may take about a minute to start again. A new OCPP heartbeat interval reaches the charger the
+  charging may take about a minute to start again. With `SimpleGridCompensation` ("Battery only") a car charges
+  at a fixed current, not on solar. A new OCPP heartbeat interval reaches the charger the
   next time it starts up.
 - **The car changed:** the connection to BMW is closed and opened again. A different car never shows the
   previous one's battery level.
@@ -62,6 +63,9 @@ For admins, with a web session or HTTP Basic. Every change returns the full conf
 | `PUT` / `DELETE /api/config/devices/{kind}/{name}` | replace or remove one |
 | `GET /api/config/car-state` | `off`, `connecting`, `approval_needed` (`url`, `code`, `expiresAt`), `connected` or `failed` (`reason`) |
 | `POST /api/config/car-state/retry` | ask BMW again after `failed` |
+
+Add `?version=` with the version you read to a change, and the server refuses it with
+`409 {"error":"config_changed"}` when someone saved something else since. Without it, your change wins.
 
 Refusals: `409 {"error":"config_read_only"}` in `file` mode; `422` with a list of `{field, message, code}`
 for an invalid configuration; `422 {"error":"invalid_input"}` for JSON that doesn't fit;

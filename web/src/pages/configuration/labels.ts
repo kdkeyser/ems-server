@@ -86,11 +86,15 @@ export const fieldLabel = (path: string): string => labels[language()][path] ?? 
 const hints: Record<'en' | 'nl', Record<string, string>> = {
   en: {
     'settings.pollIntervalMs': 'From 250 to 10000; 5000 is recommended.',
+    'settings.strategy': 'With “Battery only”, charging works at a fixed current, not on solar.',
+    'settings.ocpp.callTimeoutSeconds': 'From 1 to 30.',
     'charger.chargingCurrent': 'At most 63 A.',
     'car.brokerPort': 'From 1 to 65535.',
   },
   nl: {
     'settings.pollIntervalMs': 'Van 250 tot 10000; 5000 is aanbevolen.',
+    'settings.strategy': 'Met “Alleen de batterij” kan er met een vaste stroom geladen worden, niet op zon.',
+    'settings.ocpp.callTimeoutSeconds': 'Van 1 tot 30.',
     'charger.chargingCurrent': 'Hoogstens 63 A.',
     'car.brokerPort': 'Van 1 tot 65535.',
   },

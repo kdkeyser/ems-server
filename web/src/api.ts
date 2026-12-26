@@ -83,12 +83,15 @@ export const api = {
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
   config: () => request<ConfigResponse>('GET', '/config'),
   configSchema: () => request<ConfigSchema>('GET', '/config/schema'),
-  saveGrid: (grid: Values) => request<ConfigResponse>('PUT', '/config/grid', grid),
-  saveSettings: (settings: Values) => request<ConfigResponse>('PUT', '/config/settings', settings),
-  addDevice: (kind: DeviceKind, device: Values) => request<ConfigResponse>('POST', `/config/devices/${kind}`, device),
-  replaceDevice: (kind: DeviceKind, name: string, device: Values) =>
-    request<ConfigResponse>('PUT', `/config/devices/${kind}/${encodeURIComponent(name)}`, device),
-  removeDevice: (kind: DeviceKind, name: string) => request<ConfigResponse>('DELETE', `/config/devices/${kind}/${encodeURIComponent(name)}`),
+  // Each change names the version it was made on, so that it can't undo what someone else saved since.
+  saveGrid: (version: number, grid: Values) => request<ConfigResponse>('PUT', `/config/grid?version=${version}`, grid),
+  saveSettings: (version: number, settings: Values) => request<ConfigResponse>('PUT', `/config/settings?version=${version}`, settings),
+  addDevice: (version: number, kind: DeviceKind, device: Values) =>
+    request<ConfigResponse>('POST', `/config/devices/${kind}?version=${version}`, device),
+  replaceDevice: (version: number, kind: DeviceKind, name: string, device: Values) =>
+    request<ConfigResponse>('PUT', `/config/devices/${kind}/${encodeURIComponent(name)}?version=${version}`, device),
+  removeDevice: (version: number, kind: DeviceKind, name: string) =>
+    request<ConfigResponse>('DELETE', `/config/devices/${kind}/${encodeURIComponent(name)}?version=${version}`),
   carState: () => request<CarState>('GET', '/config/car-state'),
   retryCar: () => request<void>('POST', '/config/car-state/retry'),
   users: () => request<User[]>('GET', '/users'),

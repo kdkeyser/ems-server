@@ -209,4 +209,33 @@ class ConfigApiTest {
         assertEquals(HttpStatusCode.NoContent, client.post("/api/config/car-state/retry") { basicAuth("admin", "secret") }.status)
         verify(exactly = 1) { car.retry() }
     }
+
+    @Test
+    fun `a change based on an outdated configuration is refused`() = testApplication {
+        val service = service(ConfigSource.database)
+        installApi(service)
+        val seen = client.get("/api/config") { basicAuth("admin", "secret") }.config().version
+        suspend fun save(path: String, body: String) = client.put(path) {
+            basicAuth("admin", "secret")
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+        fun settings(strategy: String, heartbeat: Int) =
+            """{"ocpp":{"enabled":true,"heartbeatInterval":$heartbeat,"connectionTimeout":60},"strategy":"$strategy","pollIntervalMs":5000}"""
+        assertEquals(HttpStatusCode.OK, save("/api/config/settings?version=$seen", settings("SimpleGridCompensation", 300)).status)
+        val late = save("/api/config/settings?version=$seen", settings("SurplusPriority", 60))
+        assertEquals(HttpStatusCode.Conflict, late.status)
+        assertEquals("""{"error":"config_changed"}""", late.bodyAsText())
+        assertEquals(StrategyType.SimpleGridCompensation, service.current().strategy)
+        assertEquals(HttpStatusCode.OK, save("/api/config/settings", settings("SurplusPriority", 60)).status, "scripts may leave it out")
+        assertEquals(HttpStatusCode.UnprocessableEntity, save("/api/config/settings?version=x", settings("SurplusPriority", 60)).status)
+    }
+
+    @Test
+    fun `waiting for a charger can't be set so long that it holds up the battery`() {
+        val config = service(ConfigSource.database).current()
+        fun with(seconds: Int) = config.copy(ocpp = config.ocpp.copy(callTimeoutSeconds = seconds)).validate()
+        assertEquals(emptyList(), with(30))
+        assertEquals(listOf("ocpp.callTimeoutSeconds" to ValidationCode.bad_range), with(31).map { it.field to it.code })
+    }
 }

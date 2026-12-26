@@ -6,6 +6,7 @@ import io.konektis.devices.DeviceUpdate
 import io.konektis.devices.Watt
 import io.konektis.ocpp.ChargePointStatus
 import io.konektis.ocpp.ChargingRateUnitType
+import io.konektis.ocpp.CommandResult
 import io.konektis.ocpp.OcppService
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
@@ -94,13 +95,13 @@ class OcppCharger(
                 val amps = cmd.current.value
                 val refreshDue = lastProfileAt?.let { it.elapsedNow() >= profileRefresh } ?: true
                 if (amps == lastProfileAmps && !refreshDue) return
-                val ok = service.setChargingProfile(chargePointId, connectorId, amps.toDouble(), ChargingRateUnitType.A)
-                if (ok) {
+                val result = service.setChargingProfile(chargePointId, connectorId, amps.toDouble(), ChargingRateUnitType.A)
+                if (result == CommandResult.Accepted) {
                     lastProfileAmps = amps
                     lastProfileAt = GlobalTimeSource.source.markNow()
                 } else {
                     lastProfileAmps = null // retry on the next tick
-                    logger.warn { "OcppCharger $chargePointId: SetChargingProfile($amps A) not accepted" }
+                    logger.warn { "OcppCharger $chargePointId: SetChargingProfile($amps A) not accepted ($result)" }
                 }
             }
         }
@@ -118,15 +119,15 @@ class OcppCharger(
         if (lastStartAttemptAt?.let { it.elapsedNow() < startRetryBackoff } == true) return
         lastStartAttemptAt = GlobalTimeSource.source.markNow()
         logger.info { "OcppCharger $chargePointId: car connected, no transaction open — RemoteStartTransaction" }
-        val ok = service.remoteStart(chargePointId, idTag, connectorId)
-        if (!ok) logger.warn { "OcppCharger $chargePointId: RemoteStartTransaction not accepted" }
+        val result = service.remoteStart(chargePointId, idTag, connectorId)
+        if (result != CommandResult.Accepted) logger.warn { "OcppCharger $chargePointId: RemoteStartTransaction not accepted ($result)" }
     }
 
     /** Stop the open transaction when charging is no longer wanted. Idempotent across ticks. */
     private suspend fun ensureTransactionStopped() {
         val txId = service.activeTransactionId(chargePointId, connectorId) ?: return
         logger.info { "OcppCharger $chargePointId: charging off — RemoteStopTransaction($txId)" }
-        val ok = service.remoteStop(chargePointId, txId)
-        if (!ok) logger.warn { "OcppCharger $chargePointId: RemoteStopTransaction($txId) not accepted" }
+        val result = service.remoteStop(chargePointId, txId)
+        if (result != CommandResult.Accepted) logger.warn { "OcppCharger $chargePointId: RemoteStopTransaction($txId) not accepted ($result)" }
     }
 }

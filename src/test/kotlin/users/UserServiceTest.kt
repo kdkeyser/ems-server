@@ -22,19 +22,19 @@ class UserServiceTest {
 
     @Test fun `refuses a username that differs only by case`() = runBlocking {
         users.add("Koen", "password1", Role.ADMIN)
-        assertCode(UserError.username_taken) { users.add("KOEN", "password2", Role.USER) }
+        assertCode(UserError.UsernameTaken) { users.add("KOEN", "password2", Role.USER) }
     }
 
     @Test fun `adding the same name at the same time creates one user`() = runBlocking {
         val results = List(6) { async { runCatching { users.add("Dup", "password1", Role.USER) } } }.awaitAll()
         assertEquals(1, results.count { it.isSuccess })
-        assertTrue(results.mapNotNull { it.exceptionOrNull() }.all { (it as UserException).error == UserError.username_taken })
+        assertTrue(results.mapNotNull { it.exceptionOrNull() }.all { (it as UserException).error == UserError.UsernameTaken })
     }
 
     @Test fun `validates usernames and passwords`() = runBlocking {
-        assertCode(UserError.invalid_username) { users.add("  ", "password1", Role.USER) }
-        assertCode(UserError.invalid_username) { users.add("x".repeat(65), "password1", Role.USER) }
-        assertCode(UserError.password_too_short) { users.add("a", "1234567", Role.USER) }
+        assertCode(UserError.InvalidUsername) { users.add("  ", "password1", Role.USER) }
+        assertCode(UserError.InvalidUsername) { users.add("x".repeat(65), "password1", Role.USER) }
+        assertCode(UserError.PasswordTooShort) { users.add("a", "1234567", Role.USER) }
         users.add("x".repeat(64), "12345678", Role.USER)
         Unit
     }
@@ -42,7 +42,7 @@ class UserServiceTest {
     @Test fun `you cannot remove yourself`() = runBlocking {
         val a = users.add("a", "password1", Role.ADMIN)
         users.add("b", "password1", Role.ADMIN)
-        assertCode(UserError.cannot_remove_self) { users.remove(a.id, a.id) }
+        assertCode(UserError.CannotRemoveSelf) { users.remove(a.id, a.id) }
     }
 
     @Test fun `two admins removing each other leaves one`() = runBlocking {
@@ -53,7 +53,7 @@ class UserServiceTest {
     }
 
     @Test fun `removing an unknown user is not found`() = runBlocking {
-        assertCode(UserError.not_found) { users.remove(1, 999) }
+        assertCode(UserError.NotFound) { users.remove(1, 999) }
     }
 
     @Test fun `ids are never reused`() = runBlocking {
@@ -68,13 +68,13 @@ class UserServiceTest {
         users.setPassword(a.id, "password2")
         assertNull(users.verify("a", "password1"))
         assertNotNull(users.verify("a", "password2"))
-        assertCode(UserError.password_too_short) { users.setPassword(a.id, "short") }
-        assertCode(UserError.not_found) { users.setPassword(999, "password2") }
+        assertCode(UserError.PasswordTooShort) { users.setPassword(a.id, "short") }
+        assertCode(UserError.NotFound) { users.setPassword(999, "password2") }
     }
 
     @Test fun `changing your own password needs the current one`() = runBlocking {
         val a = users.add("a", "password1", Role.USER)
-        assertCode(UserError.wrong_password) { users.changeOwnPassword(a.id, "nope", "password2") }
+        assertCode(UserError.WrongPassword) { users.changeOwnPassword(a.id, "nope", "password2") }
         users.changeOwnPassword(a.id, "password1", "password2")
         assertNotNull(users.verify("a", "password2"))
         Unit

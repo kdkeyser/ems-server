@@ -53,7 +53,7 @@ private val OwnPagesOnly = createRouteScopedPlugin("OwnPagesOnly") {
     on(AuthenticationChecked) { call ->
         val origin = call.request.header(HttpHeaders.Origin)
         if (call.response.status() == null && (origin == null || !isSameSite(origin, call.request.header(HttpHeaders.Host))))
-            call.respondError(HttpStatusCode.Forbidden, "wrong_origin")
+            call.respondError(ApiError.wrong_origin)
     }
 }
 

@@ -95,7 +95,7 @@ class EnergyManager(
         val key = chargerKey ?: return
         val rec = chargerControlStore.get(key) ?: return
         _chargerControlFlow.value = ChargerControl(
-            mode = runCatching { ChargerMode.valueOf(rec.mode) }.getOrDefault(ChargerMode.SOLAR),
+            mode = rec.mode,
             fixedAmps = rec.fixedAmps,
             charging = rec.charging,
         )
@@ -105,7 +105,7 @@ class EnergyManager(
         _chargerControlFlow.value = control
         val key = chargerKey ?: return
         runCatchingLog("persist charger control") {
-            chargerControlStore.put(key, control.mode.name, control.fixedAmps, control.charging)
+            chargerControlStore.put(key, control.mode, control.fixedAmps, control.charging)
         }
     }
 

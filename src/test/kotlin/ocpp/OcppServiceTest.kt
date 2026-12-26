@@ -59,7 +59,7 @@ class OcppServiceTest {
         svc.handleStatusNotification("CP04",
             StatusNotificationRequest(connectorId = 1, errorCode = ChargePointErrorCode.NoError, status = ChargePointStatus.Available))
         val cp = svc.stateFlow.value.chargePoints.single { it.chargePointId == "CP04" }
-        assertEquals("Available", cp.connectors.single().status)
+        assertEquals(ChargePointStatus.Available, cp.connectors.single().status)
     }
 
     @Test
@@ -156,7 +156,7 @@ class OcppServiceTest {
             OcppConfig(true, 300, 60, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
         ).also { it.initStores() }
         val tag = svc.listIdTags().single { it.idTag == "EMS" }
-        assertEquals("Accepted", tag.status)
+        assertEquals(AuthorizationStatus.Accepted, tag.status)
     }
 
     @Test

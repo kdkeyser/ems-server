@@ -2,14 +2,17 @@ package io.konektis.config
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.konektis.ApiError
 import io.konektis.RefusedException
 import io.konektis.explainingRefusals
 import io.konektis.receiveBody
 import io.konektis.signedIn
 import io.konektis.users.Permission
 import io.konektis.withPermission
+import io.ktor.server.request.receiveText
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -27,7 +30,7 @@ data class ConfigResponse(val source: ConfigSource, val version: Int, val config
 data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIntervalMs: Long)
 
 @Serializable
-private data class ErrorBody(val error: String, val message: String)
+private data class ErrorBody(val error: ApiError, val message: String)
 
 /**
  * REST config API + a small editor page, for admins.
@@ -55,8 +58,8 @@ fun Application.configureConfigApi(configService: ConfigService) {
         try {
             respondConfig(configService.update(change))
         } catch (e: ConfigReadOnlyException) {
-            respondText(json.encodeToString(ErrorBody("config_read_only", e.message!!)),
-                ContentType.Application.Json, HttpStatusCode.Conflict)
+            respondText(json.encodeToString(ErrorBody(ApiError.config_read_only, e.message!!)),
+                ContentType.Application.Json, ApiError.config_read_only.status)
         } catch (e: ConfigValidationException) {
             respondText(json.encodeToString(e.errors),
                 ContentType.Application.Json, HttpStatusCode.UnprocessableEntity)
@@ -104,29 +107,13 @@ fun Application.configureConfigApi(configService: ConfigService) {
 
                 get("/devices") { call.respondText(json.encodeToString(current().devices), ContentType.Application.Json) }
                 get("/devices/{kind}") {
-                    val d = current().devices
-                    val out = when (call.parameters["kind"]) {
-                        "solar" -> json.encodeToString(d.solar)
-                        "charger" -> json.encodeToString(d.charger)
-                        "battery" -> json.encodeToString(d.battery)
-                        "heatPump" -> json.encodeToString(d.heatPump)
-                        "car" -> json.encodeToString(d.car)
-                        else -> null
-                    } ?: return@get call.respond(HttpStatusCode.NotFound)
-                    call.respondText(out, ContentType.Application.Json)
+                    call.explainingRefusals { respondText(kind().list(current().devices, json), ContentType.Application.Json) }
                 }
 
                 // Add one device of the given kind. The body is the device object for that kind.
                 post("/devices/{kind}") {
                     call.explainingRefusals {
-                        val add: (Devices) -> Devices = when (parameters["kind"]) {
-                            "solar" -> receiveBody<Solar>().let { new -> { d -> d.copy(solar = d.solar + new) } }
-                            "charger" -> receiveBody<Charger>().let { new -> { d -> d.copy(charger = d.charger + new) } }
-                            "battery" -> receiveBody<Battery>().let { new -> { d -> d.copy(battery = d.battery + new) } }
-                            "heatPump" -> receiveBody<HeatPump>().let { new -> { d -> d.copy(heatPump = d.heatPump + new) } }
-                            "car" -> receiveBody<Car>().let { new -> { d -> d.copy(car = d.car + new) } }
-                            else -> throw unknownDevice()
-                        }
+                        val add = readingInput { kind().add(receiveText()) }
                         applyChange { it.copy(devices = add(it.devices)) }
                     }
                 }
@@ -134,30 +121,14 @@ fun Application.configureConfigApi(configService: ConfigService) {
                 // Replace the device with the given name (within its kind).
                 put("/devices/{kind}/{name}") {
                     call.explainingRefusals {
-                        val name = parameters["name"]!!
-                        val replace: (Devices) -> Devices = when (parameters["kind"]) {
-                            "solar" -> receiveBody<Solar>().let { new -> { d -> d.copy(solar = d.solar.replaceByName(name, new) { it.name }) } }
-                            "charger" -> receiveBody<Charger>().let { new -> { d -> d.copy(charger = d.charger.replaceByName(name, new) { it.name }) } }
-                            "battery" -> receiveBody<Battery>().let { new -> { d -> d.copy(battery = d.battery.replaceByName(name, new) { it.name }) } }
-                            "heatPump" -> receiveBody<HeatPump>().let { new -> { d -> d.copy(heatPump = d.heatPump.replaceByName(name, new) { it.name }) } }
-                            "car" -> receiveBody<Car>().let { new -> { d -> d.copy(car = d.car.replaceByName(name, new) { it.name }) } }
-                            else -> throw unknownDevice()
-                        }
-                        applyChange { it.copy(devices = replace(it.devices)) }
+                        val replace = readingInput { kind().replace(parameters["name"]!!, receiveText()) }
+                        applyChange { it.copy(devices = replace(it.devices) ?: throw RefusedException(ApiError.device_not_found)) }
                     }
                 }
 
                 delete("/devices/{kind}/{name}") {
                     call.explainingRefusals {
-                        val name = parameters["name"]!!
-                        val remove: (Devices) -> Devices = when (parameters["kind"]) {
-                            "solar" -> { d -> d.copy(solar = d.solar.filterNot { it.name == name }) }
-                            "charger" -> { d -> d.copy(charger = d.charger.filterNot { it.name == name }) }
-                            "battery" -> { d -> d.copy(battery = d.battery.filterNot { it.name == name }) }
-                            "heatPump" -> { d -> d.copy(heatPump = d.heatPump.filterNot { it.name == name }) }
-                            "car" -> { d -> d.copy(car = d.car.filterNot { it.name == name }) }
-                            else -> throw unknownDevice()
-                        }
+                        val remove = kind().remove(parameters["name"]!!)
                         applyChange { it.copy(devices = remove(it.devices)) }
                     }
                 }
@@ -176,10 +147,11 @@ private fun JsonElement.withoutSecrets(): JsonElement {
     return JsonObject(jsonObject + ("config" to JsonObject(config - "websocket" + ("clickhouse" to clickhouse))))
 }
 
-private fun unknownDevice() = RefusedException(HttpStatusCode.NotFound, "not_found")
+private fun RoutingCall.kind(): KindOfDevice<*> =
+    DeviceKind.of(parameters["kind"])?.devices() ?: throw RefusedException(ApiError.device_not_found)
 
-/** Replace the single element whose name matches; 404 if no element matched. */
-private inline fun <T> List<T>.replaceByName(name: String, replacement: T, nameOf: (T) -> String): List<T> {
-    if (none { nameOf(it) == name }) throw unknownDevice()
-    return map { if (nameOf(it) == name) replacement else it }
+private inline fun <T> readingInput(read: () -> T): T = try {
+    read()
+} catch (_: SerializationException) {
+    throw RefusedException(ApiError.invalid_input)
 }

@@ -19,14 +19,17 @@ import kotlinx.serialization.descriptors.StructureKind
 @Serializable
 data class FieldSchema(
     val name: String,
-    /** One of: string, int, long, double, boolean, enum, object. */
-    val type: String,
+    val type: FieldType,
     val required: Boolean,
     val nullable: Boolean,
     val enumValues: List<String>? = null,
     /** Nested fields when [type] is "object". */
     val fields: List<FieldSchema>? = null,
 )
+
+@Suppress("EnumEntryName")
+@Serializable
+enum class FieldType { string, int, long, double, boolean, enum, `object` }
 
 @Serializable
 data class ObjectSchema(val name: String, val fields: List<FieldSchema>)
@@ -35,8 +38,7 @@ data class ObjectSchema(val name: String, val fields: List<FieldSchema>)
 data class ConfigSchema(
     val grid: ObjectSchema,
     val settings: ObjectSchema,
-    /** Keyed by API device kind (solar, charger, battery, heatPump, car) → its object shape. */
-    val deviceKinds: Map<String, ObjectSchema>,
+    val deviceKinds: Map<DeviceKind, ObjectSchema>,
 )
 
 /** Builds the [ConfigSchema] by walking the serializers' descriptors. Cheap; safe to cache. */
@@ -44,13 +46,7 @@ object ConfigSchemaBuilder {
     fun build(): ConfigSchema = ConfigSchema(
         grid = objectSchema(Grid.serializer().descriptor),
         settings = objectSchema(Settings.serializer().descriptor),
-        deviceKinds = linkedMapOf(
-            "solar" to objectSchema(Solar.serializer().descriptor),
-            "charger" to objectSchema(Charger.serializer().descriptor),
-            "battery" to objectSchema(Battery.serializer().descriptor),
-            "heatPump" to objectSchema(HeatPump.serializer().descriptor),
-            "car" to objectSchema(Car.serializer().descriptor),
-        ),
+        deviceKinds = DeviceKind.entries.associateWith { objectSchema(it.devices().serializer.descriptor) },
     )
 
     private fun objectSchema(d: SerialDescriptor): ObjectSchema =
@@ -66,20 +62,20 @@ object ConfigSchemaBuilder {
         // A field is required for the client only if it has neither a default nor nullability.
         val required = !optional && !nullable
         return when (d.kind) {
-            PrimitiveKind.BOOLEAN -> FieldSchema(name, "boolean", required, nullable)
+            PrimitiveKind.BOOLEAN -> FieldSchema(name, FieldType.boolean, required, nullable)
             PrimitiveKind.BYTE, PrimitiveKind.SHORT, PrimitiveKind.INT ->
-                FieldSchema(name, "int", required, nullable)
-            PrimitiveKind.LONG -> FieldSchema(name, "long", required, nullable)
-            PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE -> FieldSchema(name, "double", required, nullable)
-            PrimitiveKind.CHAR, PrimitiveKind.STRING -> FieldSchema(name, "string", required, nullable)
+                FieldSchema(name, FieldType.int, required, nullable)
+            PrimitiveKind.LONG -> FieldSchema(name, FieldType.long, required, nullable)
+            PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE -> FieldSchema(name, FieldType.double, required, nullable)
+            PrimitiveKind.CHAR, PrimitiveKind.STRING -> FieldSchema(name, FieldType.string, required, nullable)
             SerialKind.ENUM -> FieldSchema(
-                name, "enum", required, nullable,
+                name, FieldType.enum, required, nullable,
                 enumValues = (0 until d.elementsCount).map { d.getElementName(it) },
             )
             StructureKind.CLASS, StructureKind.OBJECT ->
-                FieldSchema(name, "object", required, nullable, fields = fields(d))
+                FieldSchema(name, FieldType.`object`, required, nullable, fields = fields(d))
             // Lists/maps aren't used inside a single device object; treat anything else as text.
-            else -> FieldSchema(name, "string", required, nullable)
+            else -> FieldSchema(name, FieldType.string, required, nullable)
         }
     }
 }

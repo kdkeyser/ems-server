@@ -37,8 +37,8 @@ class StatusStateTest {
     fun `StatusState with mixed online and offline devices round-trips through JSON`() {
         val state = StatusState(
             devices = listOf(
-                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), "grid"),
-                DeviceStatus("Webasto", DeviceHealth.Offline(null, "Connection refused"), "charger")
+                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), DeviceCategory.GRID),
+                DeviceStatus("Webasto", DeviceHealth.Offline(null, "Connection refused"), DeviceCategory.CHARGER)
             ),
             totalSolarW = 3400,
             gridW = -800,
@@ -56,7 +56,7 @@ class StatusStateTest {
             devices = emptyList(),
             totalSolarW = null, gridW = null, batteryW = null,
             batteryCharge = null, chargerW = 0, heatpumpW = null,
-            chargerConnection = "Connected"
+            chargerConnection = io.konektis.devices.charger.ChargerConnection.Connected
         )
         assertEquals(state, Json.decodeFromString<StatusState>(Json.encodeToString(state)))
     }

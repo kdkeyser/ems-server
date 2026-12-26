@@ -87,10 +87,10 @@ class ChargerSetupApiTest {
         assertEquals(emptyList(), ocpp.listChargePoints())
     }
 
-    @Test fun `commands to a charger that does not answer say so`() = asAdmin {
+    @Test fun `commands to a charger that is not connected say so`() = asAdmin {
         known("CP1")
         for (action in listOf("reset", "clear-profiles"))
-            assertError(HttpStatusCode.BadGateway, "charger_unreachable", api(HttpMethod.Post, "/api/chargers/CP1/$action"))
+            assertError(HttpStatusCode.BadGateway, "charger_offline", api(HttpMethod.Post, "/api/chargers/CP1/$action"))
     }
 
     @Test fun `adds and removes idTags, whatever characters they hold`() = asAdmin {
@@ -98,7 +98,7 @@ class ChargerSetupApiTest {
             val path = "/api/idtags/${tag.encodeURLPathPart()}"
             ok(HttpMethod.Put, path)
             assertEquals("""{"idTags":["$tag"],"acceptsUnknown":true}""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
-            assertEquals("Accepted", ocpp.listIdTags().single { it.idTag == tag }.status)
+            assertEquals(AuthorizationStatus.Accepted, ocpp.listIdTags().single { it.idTag == tag }.status)
             ok(HttpMethod.Delete, path)
             assertEquals("""{"idTags":[],"acceptsUnknown":true}""", api(HttpMethod.Get, "/api/idtags").bodyAsText())
         }
@@ -118,7 +118,7 @@ class ChargerSetupApiTest {
     }
 
     @Test fun `lists the last charging sessions with their energy`() = asAdmin {
-        transactions.record(1, "CP1", 1, "TAG1", 1_000, 8_500, 10_000, 20_000, "Local")
+        transactions.record(1, "CP1", 1, "TAG1", 1_000, 8_500, 10_000, 20_000, Reason.Local)
         assertEquals(
             """[{"id":1,"chargerId":"CP1","idTag":"TAG1","startedAt":10000,"stoppedAt":20000,"energyWh":7500}]""",
             api(HttpMethod.Get, "/api/sessions").bodyAsText(),

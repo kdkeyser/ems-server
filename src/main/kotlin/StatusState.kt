@@ -1,7 +1,18 @@
 package io.konektis
 
+import io.konektis.devices.charger.ChargerConnection
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+/** The kinds of device in the status feed. */
+@Serializable
+enum class DeviceCategory {
+    @SerialName("grid") GRID,
+    @SerialName("solar") SOLAR,
+    @SerialName("charger") CHARGER,
+    @SerialName("battery") BATTERY,
+    @SerialName("heatpump") HEAT_PUMP,
+}
 
 @Serializable
 sealed class DeviceHealth {
@@ -10,6 +21,7 @@ sealed class DeviceHealth {
     data class Online(
         val lastSeenAt: Long,
         val powerW: Int,
+        /** Only for showing to people. */
         val extraInfo: String? = null,
         val batterySoc: Int? = null,
     ) : DeviceHealth()
@@ -26,7 +38,7 @@ sealed class DeviceHealth {
 data class DeviceStatus(
     val name: String,
     val health: DeviceHealth,
-    val category: String
+    val category: DeviceCategory
 )
 
 @Serializable
@@ -38,5 +50,5 @@ data class StatusState(
     val batteryCharge: Int?,
     val chargerW: Int?,
     val heatpumpW: Int?,
-    val chargerConnection: String? = null
+    val chargerConnection: ChargerConnection? = null
 )

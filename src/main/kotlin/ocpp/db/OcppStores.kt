@@ -1,5 +1,8 @@
 package io.konektis.ocpp.db
 
+import io.konektis.ChargerMode
+import io.konektis.ocpp.AuthorizationStatus
+import io.konektis.ocpp.Reason
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.*
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -78,30 +81,33 @@ class ChargePointStore(private val db: Database) {
 }
 
 @Serializable
-data class IdTagRecord(val idTag: String, val status: String, val expiryDate: String?)
+data class IdTagRecord(val idTag: String, val status: AuthorizationStatus, val expiryDate: String?)
+
+/** A status this version doesn't know must not let anyone charge. */
+private fun storedStatus(name: String) = AuthorizationStatus.entries.find { it.name == name } ?: AuthorizationStatus.Invalid
 
 class IdTagStore(private val db: Database) {
     fun init() = transaction(db) { SchemaUtils.create(OcppIdTags) }
 
     suspend fun get(idTag: String): IdTagRecord? = dbQuery(db) {
         OcppIdTags.selectAll().where { OcppIdTags.idTag eq idTag }.singleOrNull()?.let {
-            IdTagRecord(it[OcppIdTags.idTag], it[OcppIdTags.status], it[OcppIdTags.expiryDate])
+            IdTagRecord(it[OcppIdTags.idTag], storedStatus(it[OcppIdTags.status]), it[OcppIdTags.expiryDate])
         }
     }
 
     suspend fun all(): List<IdTagRecord> = dbQuery(db) {
-        OcppIdTags.selectAll().map { IdTagRecord(it[OcppIdTags.idTag], it[OcppIdTags.status], it[OcppIdTags.expiryDate]) }
+        OcppIdTags.selectAll().map { IdTagRecord(it[OcppIdTags.idTag], storedStatus(it[OcppIdTags.status]), it[OcppIdTags.expiryDate]) }
     }
 
-    suspend fun put(idTag: String, status: String, expiryDate: String? = null) = dbQuery(db) {
+    suspend fun put(idTag: String, status: AuthorizationStatus, expiryDate: String? = null) = dbQuery(db) {
         val exists = OcppIdTags.selectAll().where { OcppIdTags.idTag eq idTag }.any()
         if (exists) {
             OcppIdTags.update({ OcppIdTags.idTag eq idTag }) {
-                it[OcppIdTags.status] = status; it[OcppIdTags.expiryDate] = expiryDate
+                it[OcppIdTags.status] = status.name; it[OcppIdTags.expiryDate] = expiryDate
             }
         } else {
             OcppIdTags.insert {
-                it[OcppIdTags.idTag] = idTag; it[OcppIdTags.status] = status; it[OcppIdTags.expiryDate] = expiryDate
+                it[OcppIdTags.idTag] = idTag; it[OcppIdTags.status] = status.name; it[OcppIdTags.expiryDate] = expiryDate
             }
         }
         Unit
@@ -112,13 +118,16 @@ class IdTagStore(private val db: Database) {
     }
 }
 
-data class ChargerControlRecord(val chargePointId: String, val mode: String, val fixedAmps: Int, val charging: Boolean)
+/** Solar is the default, and the choice that uses the least power from the grid. */
+private fun storedMode(name: String) = ChargerMode.entries.find { it.name == name } ?: ChargerMode.SOLAR
+
+data class ChargerControlRecord(val chargePointId: String, val mode: ChargerMode, val fixedAmps: Int, val charging: Boolean)
 
 /** Persisted per-charger control intent. An interface so EnergyManager unit tests can fake it. */
 interface ChargerControlStore {
     fun init()
     suspend fun get(id: String): ChargerControlRecord?
-    suspend fun put(id: String, mode: String, fixedAmps: Int, charging: Boolean)
+    suspend fun put(id: String, mode: ChargerMode, fixedAmps: Int, charging: Boolean)
 }
 
 class SqlChargerControlStore(private val db: Database) : ChargerControlStore {
@@ -127,24 +136,24 @@ class SqlChargerControlStore(private val db: Database) : ChargerControlStore {
     override suspend fun get(id: String): ChargerControlRecord? = dbQuery(db) {
         OcppChargerControl.selectAll().where { OcppChargerControl.chargePointId eq id }.singleOrNull()?.let {
             ChargerControlRecord(
-                it[OcppChargerControl.chargePointId], it[OcppChargerControl.mode],
+                it[OcppChargerControl.chargePointId], storedMode(it[OcppChargerControl.mode]),
                 it[OcppChargerControl.fixedAmps], it[OcppChargerControl.charging],
             )
         }
     }
 
-    override suspend fun put(id: String, mode: String, fixedAmps: Int, charging: Boolean) = dbQuery(db) {
+    override suspend fun put(id: String, mode: ChargerMode, fixedAmps: Int, charging: Boolean) = dbQuery(db) {
         val exists = OcppChargerControl.selectAll().where { OcppChargerControl.chargePointId eq id }.any()
         if (exists) {
             OcppChargerControl.update({ OcppChargerControl.chargePointId eq id }) {
-                it[OcppChargerControl.mode] = mode
+                it[OcppChargerControl.mode] = mode.name
                 it[OcppChargerControl.fixedAmps] = fixedAmps
                 it[OcppChargerControl.charging] = charging
             }
         } else {
             OcppChargerControl.insert {
                 it[chargePointId] = id
-                it[OcppChargerControl.mode] = mode
+                it[OcppChargerControl.mode] = mode.name
                 it[OcppChargerControl.fixedAmps] = fixedAmps
                 it[OcppChargerControl.charging] = charging
             }
@@ -156,7 +165,7 @@ class SqlChargerControlStore(private val db: Database) : ChargerControlStore {
 @Serializable
 data class TransactionRecord(
     val transactionId: Int, val chargePointId: String, val connectorId: Int, val idTag: String?,
-    val meterStart: Int, val meterStop: Int?, val startTime: Long, val stopTime: Long?, val stopReason: String?,
+    val meterStart: Int, val meterStop: Int?, val startTime: Long, val stopTime: Long?, val stopReason: Reason?,
 )
 
 class TransactionStore(private val db: Database) {
@@ -164,7 +173,7 @@ class TransactionStore(private val db: Database) {
 
     suspend fun record(
         transactionId: Int, chargePointId: String, connectorId: Int, idTag: String?,
-        meterStart: Int, meterStop: Int?, startTime: Long, stopTime: Long?, stopReason: String?,
+        meterStart: Int, meterStop: Int?, startTime: Long, stopTime: Long?, stopReason: Reason?,
     ) = dbQuery(db) {
         OcppTransactions.insert {
             it[OcppTransactions.transactionId] = transactionId
@@ -175,7 +184,7 @@ class TransactionStore(private val db: Database) {
             it[OcppTransactions.meterStop] = meterStop
             it[OcppTransactions.startTime] = startTime
             it[OcppTransactions.stopTime] = stopTime
-            it[OcppTransactions.stopReason] = stopReason
+            it[OcppTransactions.stopReason] = stopReason?.name
         }
         Unit
     }
@@ -189,7 +198,8 @@ class TransactionStore(private val db: Database) {
             TransactionRecord(
                 it[OcppTransactions.transactionId], it[OcppTransactions.chargePointId], it[OcppTransactions.connectorId],
                 it[OcppTransactions.idTag], it[OcppTransactions.meterStart], it[OcppTransactions.meterStop],
-                it[OcppTransactions.startTime], it[OcppTransactions.stopTime], it[OcppTransactions.stopReason],
+                it[OcppTransactions.startTime], it[OcppTransactions.stopTime],
+                it[OcppTransactions.stopReason]?.let { name -> Reason.entries.find { it.name == name } ?: Reason.Other },
             )
         }
     }

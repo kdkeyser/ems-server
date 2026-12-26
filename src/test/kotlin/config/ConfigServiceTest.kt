@@ -139,17 +139,17 @@ class ConfigServiceTest {
     fun `an enabled car needs a client ID and VIN`() {
         assertEquals(emptySet(), errorsOf(withCars(car)))
         assertEquals(
-            setOf("devices.car[0].clientId" to "required", "devices.car[0].vin" to "required"),
+            setOf("devices.car[0].clientId" to ValidationCode.required, "devices.car[0].vin" to ValidationCode.required),
             errorsOf(withCars(car.copy(clientId = " ", vin = ""))),
         )
         assertEquals(emptySet(), errorsOf(withCars(Car(CarType.BMW))), "a disabled car needs neither")
-        assertEquals(setOf("devices.car" to "only_one"), errorsOf(withCars(car, car.copy(name = "Second"))))
+        assertEquals(setOf("devices.car" to ValidationCode.only_one), errorsOf(withCars(car, car.copy(name = "Second"))))
     }
 
     @Test
     fun `an enabled car needs a reachable broker address`() {
         assertEquals(
-            setOf("devices.car[0].brokerHost" to "required", "devices.car[0].brokerPort" to "bad_range"),
+            setOf("devices.car[0].brokerHost" to ValidationCode.required, "devices.car[0].brokerPort" to ValidationCode.bad_range),
             errorsOf(withCars(car.copy(brokerHost = "", brokerPort = 70_000))),
         )
     }
@@ -158,13 +158,13 @@ class ConfigServiceTest {
     fun `the poll interval stays between 250 ms and 10 s`() {
         for (ok in listOf(250L, 10_000L)) assertEquals(emptySet(), errorsOf(base.copy(pollIntervalMs = ok)))
         for (bad in listOf(-1L, 249L, 10_001L))
-            assertEquals(setOf("pollIntervalMs" to "bad_range"), errorsOf(base.copy(pollIntervalMs = bad)), "$bad")
+            assertEquals(setOf("pollIntervalMs" to ValidationCode.bad_range), errorsOf(base.copy(pollIntervalMs = bad)), "$bad")
     }
 
     @Test
     fun `call timeout and heartbeat are at least 1 s`() {
         assertEquals(
-            setOf("ocpp.callTimeoutSeconds" to "bad_range", "ocpp.heartbeatInterval" to "bad_range"),
+            setOf("ocpp.callTimeoutSeconds" to ValidationCode.bad_range, "ocpp.heartbeatInterval" to ValidationCode.bad_range),
             errorsOf(base.copy(ocpp = base.ocpp.copy(callTimeoutSeconds = 0, heartbeatInterval = 0))),
         )
         assertEquals(emptySet(), errorsOf(base.copy(ocpp = base.ocpp.copy(callTimeoutSeconds = 1, heartbeatInterval = 1))))
@@ -173,7 +173,7 @@ class ConfigServiceTest {
     @Test
     fun `a charging current above 63 A is refused`() {
         assertEquals(emptySet(), errorsOf(withCurrent(6.0, 63.0)))
-        val refused = setOf("devices.charger[0].chargingCurrent" to "bad_range")
+        val refused = setOf("devices.charger[0].chargingCurrent" to ValidationCode.bad_range)
         assertEquals(refused, errorsOf(withCurrent(6.0, 63.1)))
         assertEquals(refused, errorsOf(withCurrent(16.0, 6.0)))
     }

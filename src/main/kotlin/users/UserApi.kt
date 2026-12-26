@@ -5,6 +5,7 @@ import io.konektis.clearSessionCookie
 import io.konektis.emsPrincipal
 import io.konektis.explainingRefusals
 import io.konektis.receiveBody
+import io.konektis.ApiError
 import io.konektis.RefusedException
 import io.konektis.respondError
 import io.konektis.signedInOnWeb
@@ -41,7 +42,7 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
                     val body = receiveBody<LoginBody>()
                     val user = users.verify(body.username, body.password)
                     val token = user?.let { sessions.create(it) }
-                        ?: return@handlingErrors respondError(HttpStatusCode.Unauthorized, "invalid_credentials")
+                        ?: return@handlingErrors respondError(ApiError.invalid_credentials)
                     appendSessionCookie(token)
                     respond(user.toMe())
                 }
@@ -90,19 +91,23 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
     }
 }
 
-private fun RoutingCall.userId(): Int = parameters["id"]?.toIntOrNull() ?: throw UserException(UserError.not_found)
+private fun RoutingCall.userId(): Int = parameters["id"]?.toIntOrNull() ?: throw UserException(UserError.NotFound)
 
 private suspend fun RoutingCall.handlingErrors(block: suspend RoutingCall.() -> Unit) = explainingRefusals {
     try {
         block()
     } catch (e: UserException) {
-        throw RefusedException(e.error.status(), e.error.name)
+        throw RefusedException(e.error.toApiError())
     }
 }
 
-private fun UserError.status(): HttpStatusCode = when (this) {
-    UserError.not_found -> HttpStatusCode.NotFound
-    UserError.username_taken, UserError.last_admin, UserError.cannot_remove_self -> HttpStatusCode.Conflict
-    UserError.invalid_username, UserError.password_too_short, UserError.password_too_long,
-    UserError.wrong_password -> HttpStatusCode.UnprocessableEntity
+private fun UserError.toApiError(): ApiError = when (this) {
+    UserError.InvalidUsername -> ApiError.invalid_username
+    UserError.PasswordTooShort -> ApiError.password_too_short
+    UserError.PasswordTooLong -> ApiError.password_too_long
+    UserError.UsernameTaken -> ApiError.username_taken
+    UserError.WrongPassword -> ApiError.wrong_password
+    UserError.CannotRemoveSelf -> ApiError.cannot_remove_self
+    UserError.LastAdmin -> ApiError.last_admin
+    UserError.NotFound -> ApiError.user_not_found
 }

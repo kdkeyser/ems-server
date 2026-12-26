@@ -10,28 +10,36 @@ import kotlinx.serialization.json.*
 enum class MessageType(val value: Int) {
     CALL(2),
     CALL_RESULT(3),
-    CALL_ERROR(4)
+    CALL_ERROR(4);
+
+    companion object {
+        fun of(value: Int): MessageType? = entries.find { it.value == value }
+    }
 }
 
-/**
- * OCPP 1.6J Action Types
- */
-enum class Action {
-    // Core Profile (inbound actions handled in OcppMessageHandler + outbound commands we send).
-    // Unsupported OCPP 1.6 actions are omitted — an inbound one gets a NotSupported CALL_ERROR
-    // from the dispatch fallthrough either way.
+/** What a charge point can ask us. Anything else gets a NotSupported CALL_ERROR. */
+enum class InboundAction {
     Authorize,
     BootNotification,
     DataTransfer,
-    GetConfiguration,
     Heartbeat,
     MeterValues,
+    StartTransaction,
+    StatusNotification,
+    StopTransaction;
+
+    companion object {
+        fun of(name: String): InboundAction? = entries.find { it.name == name }
+    }
+}
+
+/** What we ask a charge point. */
+enum class OutboundAction {
+    // Core Profile
+    GetConfiguration,
     RemoteStartTransaction,
     RemoteStopTransaction,
     Reset,
-    StartTransaction,
-    StatusNotification,
-    StopTransaction,
 
     // Smart Charging Profile
     ClearChargingProfile,
@@ -40,6 +48,18 @@ enum class Action {
     // Remote Trigger Profile
     TriggerMessage,
 }
+
+/** How a call to a charge point ended. */
+sealed interface CallResult {
+    data class Answered(val payload: JsonObject) : CallResult
+    /** The charge point replied with a CALL_ERROR. */
+    data class Failed(val reason: String) : CallResult
+    data object NotConnected : CallResult
+    data object TimedOut : CallResult
+}
+
+/** How a command ended: calls whose answer is only a `status`. */
+enum class CommandResult { Accepted, Refused, NotConnected, TimedOut }
 
 /**
  * OCPP Error Codes

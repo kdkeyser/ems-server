@@ -54,7 +54,7 @@ class ConfigApiTest {
         val resp = client.get("/api/config/schema") { basicAuth("admin", "secret") }
         assertEquals(HttpStatusCode.OK, resp.status)
         val schema = json.decodeFromString<ConfigSchema>(resp.bodyAsText())
-        assertEquals(setOf("solar", "charger", "battery", "heatPump", "car"), schema.deviceKinds.keys)
+        assertEquals(DeviceKind.entries.toSet(), schema.deviceKinds.keys)
     }
 
     @Test
@@ -120,7 +120,7 @@ class ConfigApiTest {
         }
         assertEquals(HttpStatusCode.UnprocessableEntity, resp.status)
         val errors = json.decodeFromString<List<ValidationError>>(resp.bodyAsText())
-        assertEquals("devices.battery" to "only_one", errors.single().let { it.field to it.code })
+        assertEquals("devices.battery" to ValidationCode.only_one, errors.single().let { it.field to it.code })
     }
 
     @Test

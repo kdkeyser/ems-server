@@ -30,14 +30,19 @@ data class User(
     val credentialVersion: Int,
 )
 
-/** Names double as the stable error codes in the HTTP API. */
-@Suppress("EnumEntryName")
-enum class UserError {
-    invalid_username, password_too_short, password_too_long, username_taken, wrong_password,
-    cannot_remove_self, last_admin, not_found,
+/** [explanation] is for the command line; the web app has its own texts. */
+enum class UserError(val explanation: String) {
+    InvalidUsername("invalid username"),
+    PasswordTooShort("password too short (at least $MIN_PASSWORD_LENGTH characters)"),
+    PasswordTooLong("password too long"),
+    UsernameTaken("username taken"),
+    WrongPassword("wrong password"),
+    CannotRemoveSelf("you can't remove yourself"),
+    LastAdmin("the last admin can't be removed"),
+    NotFound("user not found"),
 }
 
-class UserException(val error: UserError) : Exception(error.name)
+class UserException(val error: UserError) : Exception(error.explanation)
 
 /**
  * The accounts that may use the EMS. Owns every change to them, so the rules (unique names, always at
@@ -90,12 +95,12 @@ class UserService(
     }
 
     suspend fun remove(actorId: Int, id: Int) {
-        if (actorId == id) throw UserException(UserError.cannot_remove_self)
+        if (actorId == id) throw UserException(UserError.CannotRemoveSelf)
         val removed = changes.withLock {
             dbQuery(db) {
-                val user = findById(id) ?: throw UserException(UserError.not_found)
+                val user = findById(id) ?: throw UserException(UserError.NotFound)
                 val otherAdmins = Users.selectAll().where { Users.role eq Role.ADMIN }.count { it[Users.id] != id }
-                if (user.role == Role.ADMIN && otherAdmins == 0) throw UserException(UserError.last_admin)
+                if (user.role == Role.ADMIN && otherAdmins == 0) throw UserException(UserError.LastAdmin)
                 UserSessions.deleteWhere { userId eq id }
                 Users.deleteWhere { Users.id eq id }
                 user
@@ -111,7 +116,7 @@ class UserService(
         val hash = hasher.hash(password)
         changes.withLock {
             dbQuery(db) {
-                val user = findById(id) ?: throw UserException(UserError.not_found)
+                val user = findById(id) ?: throw UserException(UserError.NotFound)
                 Users.update({ Users.id eq id }) {
                     it[passwordHash] = hash
                     it[credentialVersion] = user.credentialVersion + 1
@@ -127,8 +132,8 @@ class UserService(
     }
 
     suspend fun changeOwnPassword(id: Int, current: String, new: String, keepSession: String? = null) {
-        val user = dbQuery(db) { findById(id) } ?: throw UserException(UserError.not_found)
-        verify(user.username, current) ?: throw UserException(UserError.wrong_password)
+        val user = dbQuery(db) { findById(id) } ?: throw UserException(UserError.NotFound)
+        verify(user.username, current) ?: throw UserException(UserError.WrongPassword)
         setPassword(id, new, keepSession)
     }
 
@@ -143,13 +148,13 @@ class UserService(
     private suspend fun insert(username: String, password: String, role: Role): User {
         val name = Normalizer.normalize(username.trim(), Normalizer.Form.NFC)
         if (name.isEmpty() || name.length > MAX_USERNAME_LENGTH || name.any { it.isISOControl() })
-            throw UserException(UserError.invalid_username)
+            throw UserException(UserError.InvalidUsername)
         val hash = hasher.hash(password)
         val user = changes.withLock {
             dbQuery(db) {
                 val key = keyOf(name)
                 if (!Users.selectAll().where { Users.usernameKey eq key }.empty())
-                    throw UserException(UserError.username_taken)
+                    throw UserException(UserError.UsernameTaken)
                 val id = Users.insert {
                     it[Users.username] = name
                     it[usernameKey] = key
@@ -165,8 +170,8 @@ class UserService(
     }
 
     private fun checkPassword(password: String) {
-        if (password.length < MIN_PASSWORD_LENGTH) throw UserException(UserError.password_too_short)
-        if (password.length > MAX_PASSWORD_LENGTH) throw UserException(UserError.password_too_long)
+        if (password.length < MIN_PASSWORD_LENGTH) throw UserException(UserError.PasswordTooShort)
+        if (password.length > MAX_PASSWORD_LENGTH) throw UserException(UserError.PasswordTooLong)
     }
 }
 

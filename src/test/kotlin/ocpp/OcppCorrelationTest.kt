@@ -26,28 +26,38 @@ class OcppCorrelationTest {
         coEvery { session.send(any()) } answers { sent.add(firstArg()) }
         svc.registerSession("CP1", session)
 
-        val deferred = async { svc.sendCall("CP1", Action.Reset, buildJsonObject { put("type", "Soft") }) }
+        val deferred = async { svc.sendCall("CP1", OutboundAction.Reset, buildJsonObject { put("type", "Soft") }) }
         runCurrent() // let the async coroutine run far enough to send the CALL frame
 
         val sentArray = Json.parseToJsonElement((sent.single() as Frame.Text).readText()).jsonArray
         val uniqueId = sentArray[1].jsonPrimitive.content
         svc.completeCall(uniqueId, buildJsonObject { put("status", "Accepted") })
 
-        val result = deferred.await()
-        assertEquals("Accepted", result?.get("status")?.jsonPrimitive?.content)
+        assertEquals(CallResult.Answered(buildJsonObject { put("status", "Accepted") }), deferred.await())
     }
 
     @Test
-    fun callReturnsNullOnTimeout() = runTest {
+    fun callReportsTimeout() = runTest {
         val svc = newService(timeoutSec = 1)
         svc.registerSession("CP2", mockk(relaxed = true))
-        val result = svc.sendCall("CP2", Action.Reset, buildJsonObject { put("type", "Soft") })
-        assertNull(result)
+        val result = svc.sendCall("CP2", OutboundAction.Reset, buildJsonObject { put("type", "Soft") })
+        assertEquals(CallResult.TimedOut, result)
     }
 
     @Test
-    fun callReturnsNullForUnknownChargePoint() = runTest {
+    fun callReportsAChargePointThatIsNotConnected() = runTest {
         val svc = newService()
-        assertNull(svc.sendCall("NOPE", Action.Reset, buildJsonObject { put("type", "Soft") }))
+        assertEquals(CallResult.NotConnected, svc.sendCall("NOPE", OutboundAction.Reset, buildJsonObject { put("type", "Soft") }))
+    }
+
+    @Test
+    fun callReportsAConnectionThatBreaksWhileSending() = runTest {
+        val svc = newService()
+        for (broken in listOf(java.io.IOException("reset"), kotlinx.coroutines.CancellationException("closed"))) {
+            val session = mockk<DefaultWebSocketSession>(relaxed = true)
+            coEvery { session.send(any()) } throws broken
+            svc.registerSession("CP1", session)
+            assertEquals(CallResult.NotConnected, svc.sendCall("CP1", OutboundAction.Reset, buildJsonObject {}))
+        }
     }
 }

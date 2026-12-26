@@ -110,7 +110,7 @@ class RolesTest {
 
     @Test fun `setup endpoints refuse a normal user and change nothing`() = server {
         startApplication()
-        ocpp.putIdTag("KEEP", "Accepted")
+        ocpp.putIdTag("KEEP", AuthorizationStatus.Accepted)
         ChargePointStore(db).recordBoot("CP1", "Acme", "X1", null)
         for (e in adminsOnly)
             assertEquals(HttpStatusCode.Forbidden, call(e.method, e.path, e.body, family).status, "${e.method} ${e.path}")

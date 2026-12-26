@@ -2,12 +2,17 @@ package io.konektis.config
 
 import kotlinx.serialization.Serializable
 
+/** Names double as the codes in the JSON; the web app has a text for each (see WireNamesTest). */
+@Suppress("EnumEntryName")
+@Serializable
+enum class ValidationCode { required, only_one, duplicate_name, bad_range }
+
 /**
  * A single config problem, addressed to a dotted field path so the UI/automation can target it.
- * [code] is stable, for the web app to explain: `required`, `only_one`, `duplicate_name`, `bad_range`.
+ * [code] is stable, for the web app to explain.
  */
 @Serializable
-data class ValidationError(val field: String, val message: String, val code: String)
+data class ValidationError(val field: String, val message: String, val code: ValidationCode)
 
 /** Thrown when a candidate config fails [Config.validate]. Carries every problem, not just the first. */
 class ConfigValidationException(val errors: List<ValidationError>) :
@@ -25,22 +30,22 @@ private const val MAX_CHARGING_CURRENT = 63.0
  */
 fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
     if (devices.car.size > 1)
-        add(ValidationError("devices.car", "at most one car is supported (got ${devices.car.size})", "only_one"))
+        add(ValidationError("devices.car", "at most one car is supported (got ${devices.car.size})", ValidationCode.only_one))
     devices.car.forEachIndexed { i, c ->
         if (!c.enabled) return@forEachIndexed
-        if (c.clientId.isBlank()) add(ValidationError("devices.car[$i].clientId", "clientId is required for an enabled car", "required"))
-        if (c.vin.isBlank()) add(ValidationError("devices.car[$i].vin", "vin is required for an enabled car", "required"))
-        if (c.brokerHost.isBlank()) add(ValidationError("devices.car[$i].brokerHost", "brokerHost is required for an enabled car", "required"))
-        if (c.brokerPort !in 1..65535) add(ValidationError("devices.car[$i].brokerPort", "must be between 1 and 65535", "bad_range"))
+        if (c.clientId.isBlank()) add(ValidationError("devices.car[$i].clientId", "clientId is required for an enabled car", ValidationCode.required))
+        if (c.vin.isBlank()) add(ValidationError("devices.car[$i].vin", "vin is required for an enabled car", ValidationCode.required))
+        if (c.brokerHost.isBlank()) add(ValidationError("devices.car[$i].brokerHost", "brokerHost is required for an enabled car", ValidationCode.required))
+        if (c.brokerPort !in 1..65535) add(ValidationError("devices.car[$i].brokerPort", "must be between 1 and 65535", ValidationCode.bad_range))
     }
     devices.charger.forEachIndexed { i, c ->
         if (c.chargingCurrent.max > MAX_CHARGING_CURRENT)
-            add(ValidationError("devices.charger[$i].chargingCurrent", "max is at most $MAX_CHARGING_CURRENT A", "bad_range"))
+            add(ValidationError("devices.charger[$i].chargingCurrent", "max is at most $MAX_CHARGING_CURRENT A", ValidationCode.bad_range))
     }
     if (pollIntervalMs > MAX_POLL_INTERVAL_MS)
-        add(ValidationError("pollIntervalMs", "must be at most $MAX_POLL_INTERVAL_MS ms", "bad_range"))
-    if (ocpp.heartbeatInterval < 1) add(ValidationError("ocpp.heartbeatInterval", "must be at least 1 s", "bad_range"))
-    if (ocpp.callTimeoutSeconds < 1) add(ValidationError("ocpp.callTimeoutSeconds", "must be at least 1 s", "bad_range"))
+        add(ValidationError("pollIntervalMs", "must be at most $MAX_POLL_INTERVAL_MS ms", ValidationCode.bad_range))
+    if (ocpp.heartbeatInterval < 1) add(ValidationError("ocpp.heartbeatInterval", "must be at least 1 s", ValidationCode.bad_range))
+    if (ocpp.callTimeoutSeconds < 1) add(ValidationError("ocpp.callTimeoutSeconds", "must be at least 1 s", ValidationCode.bad_range))
 }
 
 /**
@@ -49,48 +54,46 @@ fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
  * whose yaml worked before; other rules belong in [validate].
  */
 fun Config.structuralErrors(): List<ValidationError> = buildList {
-    if (grid.host.isBlank()) add(ValidationError("grid.host", "host is required", "required"))
+    if (grid.host.isBlank()) add(ValidationError("grid.host", "host is required", ValidationCode.required))
 
     if (devices.charger.size > 1)
-        add(ValidationError("devices.charger", "at most one charger is supported (got ${devices.charger.size})", "only_one"))
+        add(ValidationError("devices.charger", "at most one charger is supported (got ${devices.charger.size})", ValidationCode.only_one))
     if (devices.battery.size > 1)
-        add(ValidationError("devices.battery", "at most one battery is supported (got ${devices.battery.size})", "only_one"))
+        add(ValidationError("devices.battery", "at most one battery is supported (got ${devices.battery.size})", ValidationCode.only_one))
     if (devices.heatPump.size > 1)
-        add(ValidationError("devices.heatPump", "at most one heat pump is supported (got ${devices.heatPump.size})", "only_one"))
+        add(ValidationError("devices.heatPump", "at most one heat pump is supported (got ${devices.heatPump.size})", ValidationCode.only_one))
 
     devices.solar.forEachIndexed { i, s ->
-        if (s.name.isBlank()) add(ValidationError("devices.solar[$i].name", "name is required", "required"))
-        if (s.host.isBlank()) add(ValidationError("devices.solar[$i].host", "host is required", "required"))
+        if (s.name.isBlank()) add(ValidationError("devices.solar[$i].name", "name is required", ValidationCode.required))
+        if (s.host.isBlank()) add(ValidationError("devices.solar[$i].host", "host is required", ValidationCode.required))
     }
     duplicateNames(devices.solar.map { it.name }).forEach {
-        add(ValidationError("devices.solar", "duplicate name '$it' (names must be unique)", "duplicate_name"))
+        add(ValidationError("devices.solar", "duplicate name '$it' (names must be unique)", ValidationCode.duplicate_name))
     }
 
     devices.battery.forEachIndexed { i, b ->
-        if (b.name.isBlank()) add(ValidationError("devices.battery[$i].name", "name is required", "required"))
-        if (b.host.isBlank()) add(ValidationError("devices.battery[$i].host", "host is required", "required"))
+        if (b.name.isBlank()) add(ValidationError("devices.battery[$i].name", "name is required", ValidationCode.required))
+        if (b.host.isBlank()) add(ValidationError("devices.battery[$i].host", "host is required", ValidationCode.required))
     }
     devices.heatPump.forEachIndexed { i, h ->
-        if (h.name.isBlank()) add(ValidationError("devices.heatPump[$i].name", "name is required", "required"))
-        if (h.host.isBlank()) add(ValidationError("devices.heatPump[$i].host", "host is required", "required"))
+        if (h.name.isBlank()) add(ValidationError("devices.heatPump[$i].name", "name is required", ValidationCode.required))
+        if (h.host.isBlank()) add(ValidationError("devices.heatPump[$i].host", "host is required", ValidationCode.required))
     }
 
     devices.charger.forEachIndexed { i, c ->
-        if (c.name.isBlank()) add(ValidationError("devices.charger[$i].name", "name is required", "required"))
-        when (c.type) {
+        if (c.name.isBlank()) add(ValidationError("devices.charger[$i].name", "name is required", ValidationCode.required))
+        if (c.link() == null) when (c.type) {
             ChargerType.WebastoUnite ->
-                if (c.host.isNullOrBlank())
-                    add(ValidationError("devices.charger[$i].host", "host is required for a WebastoUnite charger", "required"))
+                    add(ValidationError("devices.charger[$i].host", "host is required for a WebastoUnite charger", ValidationCode.required))
             ChargerType.OCPP ->
-                if (c.chargePointId.isNullOrBlank())
-                    add(ValidationError("devices.charger[$i].chargePointId", "chargePointId is required for an OCPP charger", "required"))
+                    add(ValidationError("devices.charger[$i].chargePointId", "chargePointId is required for an OCPP charger", ValidationCode.required))
         }
         if (c.chargingCurrent.min < 0 || c.chargingCurrent.max < c.chargingCurrent.min)
-            add(ValidationError("devices.charger[$i].chargingCurrent", "require 0 <= min <= max", "bad_range"))
+            add(ValidationError("devices.charger[$i].chargingCurrent", "require 0 <= min <= max", ValidationCode.bad_range))
     }
 
     if (pollIntervalMs < 250)
-        add(ValidationError("pollIntervalMs", "must be at least 250 ms", "bad_range"))
+        add(ValidationError("pollIntervalMs", "must be at least 250 ms", ValidationCode.bad_range))
 }
 
 /** Throws [ConfigValidationException] if there are any errors. */

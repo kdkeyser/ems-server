@@ -1,5 +1,6 @@
 package io.konektis.ocpp
 
+import io.konektis.ApiError
 import io.konektis.RefusedException
 import io.konektis.explainingRefusals
 import io.konektis.receiveBody
@@ -27,7 +28,7 @@ private data class ChargerResponse(
     val smartChargingSupported: Boolean, val powerReadable: Boolean, val connectors: List<ConnectorResponse>,
 )
 
-@Serializable private data class ConnectorResponse(val connectorId: Int, val status: String, val powerW: Int?)
+@Serializable private data class ConnectorResponse(val connectorId: Int, val status: ChargePointStatus, val powerW: Int?)
 
 @Serializable
 private data class SessionResponse(
@@ -67,8 +68,8 @@ fun Application.configureChargerSetupApi(ocpp: OcppService) {
                         call.explainingRefusals {
                             val idTag = changeableIdTag().trim()
                             if (idTag.length !in 1..MAX_ID_TAG_LENGTH)
-                                throw RefusedException(HttpStatusCode.UnprocessableEntity, "invalid_id_tag")
-                            ocpp.putIdTag(idTag, "Accepted")
+                                throw RefusedException(ApiError.invalid_id_tag)
+                            ocpp.putIdTag(idTag, AuthorizationStatus.Accepted)
                             respond(HttpStatusCode.NoContent)
                         }
                     }
@@ -109,15 +110,19 @@ private suspend fun chargers(ocpp: OcppService): List<ChargerResponse> {
 private suspend fun RoutingCall.knownCharger(ocpp: OcppService): String {
     val id = parameters["id"]
     return ocpp.listChargePoints().firstOrNull { it.chargePointId == id }?.chargePointId
-        ?: throw RefusedException(HttpStatusCode.NotFound, "charger_not_found")
+        ?: throw RefusedException(ApiError.charger_not_found)
 }
 
-private suspend fun RoutingCall.command(ocpp: OcppService, send: suspend (String) -> Boolean) = explainingRefusals {
-    if (!send(knownCharger(ocpp))) throw RefusedException(HttpStatusCode.BadGateway, "charger_unreachable")
-    respond(HttpStatusCode.NoContent)
+private suspend fun RoutingCall.command(ocpp: OcppService, send: suspend (String) -> CommandResult) = explainingRefusals {
+    when (send(knownCharger(ocpp))) {
+        CommandResult.Accepted -> respond(HttpStatusCode.NoContent)
+        CommandResult.Refused -> throw RefusedException(ApiError.charger_refused)
+        CommandResult.NotConnected -> throw RefusedException(ApiError.charger_offline)
+        CommandResult.TimedOut -> throw RefusedException(ApiError.charger_timed_out)
+    }
 }
 
 /** The EMS starts sessions with a tag of its own; without it, charging would be refused. */
 private fun RoutingCall.changeableIdTag(): String = parameters["idTag"].orEmpty().also {
-    if (it.trim() == OcppService.EMS_ID_TAG) throw RefusedException(HttpStatusCode.Conflict, "reserved_id_tag")
+    if (it.trim() == OcppService.EMS_ID_TAG) throw RefusedException(ApiError.reserved_id_tag)
 }

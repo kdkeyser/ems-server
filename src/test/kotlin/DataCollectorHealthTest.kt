@@ -152,7 +152,7 @@ class DataCollectorHealthTest {
         val collector = DataCollector(1, makeWorld(charger = charger))
         collector.refresh()
 
-        assertEquals("Connected", collector.statusStateFlow.value!!.chargerConnection)
+        assertEquals(io.konektis.devices.charger.ChargerConnection.Connected, collector.statusStateFlow.value!!.chargerConnection)
     }
 
     @Test

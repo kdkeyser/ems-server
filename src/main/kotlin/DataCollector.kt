@@ -3,6 +3,7 @@ package io.konektis
 import io.klogging.Klogging
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
+import io.konektis.devices.charger.ChargerConnection
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -33,30 +34,32 @@ class DataCollector(
         // device graphs (swaps are also mutex-serialised against the tick, so this is belt-and-braces).
         val world = worldHolder.current
         withContext(dispatcher) {
+            var connection: ChargerConnection? = null
             val jobs = mutableListOf(
-                async { poll("Grid meter", "grid") {
+                async { poll("Grid meter", DeviceCategory.GRID) {
                     world.grid.update()
                     val state = world.grid.getState() ?: throw Exception("Grid meter returned no data")
                     DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
                 }}
             )
             world.solar.forEach { (name, solar) ->
-                jobs.add(async { poll(name, "solar") {
+                jobs.add(async { poll(name, DeviceCategory.SOLAR) {
                     solar.update()
                     val state = solar.getState() ?: throw Exception("$name returned no data")
                     DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
                 }})
             }
             world.charger?.let { charger ->
-                jobs.add(async { poll("charger", "charger") {
+                jobs.add(async { poll("charger", DeviceCategory.CHARGER) {
                     charger.update()
                     val state = charger.getState() ?: throw Exception("charger returned no data")
+                    connection = state.update.connection
                     DeviceHealth.Online(System.currentTimeMillis(), state.update.currentPower.value,
-                        state.update.connection.name)
+                        extraInfo = state.update.connection.name)
                 }})
             }
             world.battery?.let { battery ->
-                jobs.add(async { poll("battery", "battery") {
+                jobs.add(async { poll("battery", DeviceCategory.BATTERY) {
                     battery.update()
                     val state = battery.getState() ?: throw Exception("battery returned no data")
                     val soc = state.update.charge.toInt()
@@ -65,7 +68,7 @@ class DataCollector(
                 }})
             }
             world.heatPump?.let { consumer ->
-                jobs.add(async { poll("heatpump", "heatpump") {
+                jobs.add(async { poll("heatpump", DeviceCategory.HEAT_PUMP) {
                     consumer.update()
                     val state = consumer.getState() ?: throw Exception("heatpump returned no data")
                     DeviceHealth.Online(System.currentTimeMillis(), state.update.power.value)
@@ -84,7 +87,6 @@ class DataCollector(
             val batteryCharge = batteryOnline?.batterySoc
             val chargerOnline = if (world.charger != null) healthMap["charger"] as? DeviceHealth.Online else null
             val chargerW = chargerOnline?.powerW
-            val chargerConnection = chargerOnline?.extraInfo
             val heatpumpW = if (world.heatPump != null) (healthMap["heatpump"] as? DeviceHealth.Online)?.powerW else null
 
             statusStateFlow.value = StatusState(
@@ -95,7 +97,7 @@ class DataCollector(
                 batteryCharge = batteryCharge,
                 chargerW = chargerW,
                 heatpumpW = heatpumpW,
-                chargerConnection = chargerConnection
+                chargerConnection = if (chargerOnline != null) connection else null
             )
         }
     }
@@ -106,7 +108,7 @@ class DataCollector(
         null -> null
     }
 
-    private suspend fun poll(name: String, category: String, block: suspend () -> DeviceHealth.Online): DeviceStatus {
+    private suspend fun poll(name: String, category: DeviceCategory, block: suspend () -> DeviceHealth.Online): DeviceStatus {
         return try {
             val health = withTimeout(pollTimeoutMs) { block() }
             healthMap[name] = health

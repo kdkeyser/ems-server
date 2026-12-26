@@ -1,5 +1,7 @@
 package io.konektis.ems
 
+import io.konektis.ocpp.CommandResult
+
 import io.konektis.GlobalTimeSource
 import io.konektis.config.loadConfig
 import io.konektis.devices.DeviceUpdate
@@ -31,7 +33,7 @@ class OcppEmsIntegrationTest {
             PowerReading(0, GlobalTimeSource.source.markNow()) // charger currently drawing 0 W
         every { svc.connectorStatus("CP1", 1) } returns null
         every { svc.activeTransactionId("CP1", 1) } returns 99 // session already open: just throttle it
-        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns true
+        coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 
         val grid = mockk<Grid>(relaxed = true)

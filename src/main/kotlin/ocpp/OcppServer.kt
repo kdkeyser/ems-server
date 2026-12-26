@@ -62,50 +62,58 @@ class OcppMessageHandler(private val service: OcppService) {
         require(arr.size >= 3) { "Invalid OCPP message format" }
         val messageTypeId = arr[0].jsonPrimitive.int
         val uniqueId = arr[1].jsonPrimitive.content
-        return when (messageTypeId) {
-            MessageType.CALL.value -> {
-                val action = arr[2].jsonPrimitive.content
+        val type = MessageType.of(messageTypeId) ?: throw IllegalArgumentException("Unknown message type: $messageTypeId")
+        return when (type) {
+            MessageType.CALL -> {
+                val name = arr[2].jsonPrimitive.content
+                val action = InboundAction.of(name)
+                    ?: return errorResponse(uniqueId, ErrorCode.NotSupported, "Action $name is not supported")
                 val payload = if (arr.size > 3) arr[3].jsonObject else JsonObject(emptyMap())
                 handleCall(chargePointId, uniqueId, action, payload)
             }
-            MessageType.CALL_RESULT.value -> {
+            MessageType.CALL_RESULT -> {
                 val payload = if (arr.size > 2) arr[2].jsonObject else JsonObject(emptyMap())
                 service.completeCall(uniqueId, payload); null
             }
-            MessageType.CALL_ERROR.value -> {
+            MessageType.CALL_ERROR -> {
                 val code = if (arr.size > 2) arr[2].jsonPrimitive.content else "Unknown"
                 val desc = if (arr.size > 3) arr[3].jsonPrimitive.content else ""
                 service.failCall(uniqueId, "$code: $desc"); null
             }
-            else -> throw IllegalArgumentException("Unknown message type: $messageTypeId")
         }
     }
 
-    private suspend fun handleCall(chargePointId: String, uniqueId: String, action: String, payload: JsonObject): String {
-        // StopTransaction too: a charger revoked while charging must be able to end that session, or the
-        // EMS would believe it still runs and not start a new one after the charger is accepted again.
-        val gated = action !in setOf(Action.BootNotification.name, Action.Heartbeat.name, Action.StopTransaction.name)
-        if (gated && !service.isCallAllowed(chargePointId)) {
+    /** What a charge point may send before an admin accepted it. */
+    private fun InboundAction.needsAcceptance(): Boolean = when (this) {
+        InboundAction.BootNotification, InboundAction.Heartbeat -> false
+        // A charger revoked while charging must be able to end that session, or the EMS would believe
+        // it still runs and not start a new one after the charger is accepted again.
+        InboundAction.StopTransaction -> false
+        InboundAction.Authorize, InboundAction.StartTransaction, InboundAction.StatusNotification,
+        InboundAction.MeterValues, InboundAction.DataTransfer -> true
+    }
+
+    private suspend fun handleCall(chargePointId: String, uniqueId: String, action: InboundAction, payload: JsonObject): String {
+        if (action.needsAcceptance() && !service.isCallAllowed(chargePointId)) {
             return errorResponse(uniqueId, ErrorCode.SecurityError, "Charge point not accepted")
         }
         val responsePayload: JsonObject = when (action) {
-            Action.BootNotification.name ->
+            InboundAction.BootNotification ->
                 json.encodeToJsonElement(service.handleBootNotification(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.Heartbeat.name ->
+            InboundAction.Heartbeat ->
                 json.encodeToJsonElement(service.handleHeartbeat(chargePointId)).jsonObject
-            Action.Authorize.name ->
+            InboundAction.Authorize ->
                 json.encodeToJsonElement(service.handleAuthorize(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.StartTransaction.name ->
+            InboundAction.StartTransaction ->
                 json.encodeToJsonElement(service.handleStartTransaction(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.StopTransaction.name ->
+            InboundAction.StopTransaction ->
                 json.encodeToJsonElement(service.handleStopTransaction(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.StatusNotification.name ->
+            InboundAction.StatusNotification ->
                 json.encodeToJsonElement(service.handleStatusNotification(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.MeterValues.name ->
+            InboundAction.MeterValues ->
                 json.encodeToJsonElement(service.handleMeterValues(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            Action.DataTransfer.name ->
+            InboundAction.DataTransfer ->
                 json.encodeToJsonElement(service.handleDataTransfer(chargePointId, json.decodeFromJsonElement(payload))).jsonObject
-            else -> return errorResponse(uniqueId, ErrorCode.NotSupported, "Action $action is not supported")
         }
         return buildJsonArray { add(MessageType.CALL_RESULT.value); add(uniqueId); add(responsePayload) }.toString()
     }

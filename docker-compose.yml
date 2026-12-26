@@ -7,7 +7,7 @@
 # cloudflared dials OUT to the Cloudflare edge (no inbound ports) and reaches the
 # server over the shared bridge as http://ems-server:8080 (set that as the tunnel's
 # public-hostname service). TLS, the WebSocket upgrade, path scoping (/ws + /status-ws
-# only), and the Access service-token check are handled at the Cloudflare edge. See the runbook.
+# only), and the check of the edge key header (a WAF rule) are handled at the Cloudflare edge. See the runbook.
 services:
   ems-server:
     image: localhost/ems-server:latest   # matches the tag in the Podman-built tarball

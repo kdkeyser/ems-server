@@ -85,6 +85,16 @@ database:
 - **`acceptUnknownIdTags: true`** (default) — any RFID card / idTag can start a charging session. Set
   to `false` to only allow idTags you've added on the web page.
 
+### Known limitation: a charger does not prove who it is
+
+A charger is recognised by the ID in its address only; there is no password (OCPP "security profile 1"
+is not implemented). Anyone on the home network who knows an accepted ID can connect in its place: they
+then receive the commands meant for the charger, and the readings they send are used for steering. A
+second connection with the same ID takes over from the first.
+
+This is accepted for now because `/ocpp` can only be reached from the home network: the Cloudflare
+tunnel passes `/ws` and `/status-ws` only. Don't expose `/ocpp` to the internet as it is.
+
 ## 4. Use the web page: `http://<server-ip>:8080/charger`
 
 For admins. Everyday charging (start, stop, solar or fixed current) is on the Home page, for everyone.

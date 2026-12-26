@@ -17,7 +17,9 @@ src/main/kotlin/
 ├── ControlApi.kt           # /api/charging (everyone), /api/mode (admins)
 ├── ApiErrors.kt            # Every error code of the API, with its HTTP status
 ├── WebApp.kt               # Serves the compiled web app (from web/) at /
-├── Sockets.kt              # WebSocket /ws — pushes EMSState to authenticated clients
+├── Sockets.kt              # WebSocket /ws — the phone app's control connection (login in the first message)
+├── StatusFeed.kt           # WebSocket /status-ws — open, read-only readings for the phone app (StatusState.kt)
+├── HandBack.kt             # Stopping: ends the control cycles, then releases battery and heat pump
 ├── config/
 │   ├── Config.kt           # Hoplite config data classes; loaded from config.yaml
 │   ├── ConfigService.kt    # The configuration in use: from the file, or from SQLite (configSource)
@@ -128,6 +130,9 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   (≥15 min) to rely on for crash recovery, so after a start the driver doesn't know who steers and
   its first release always writes 803. MANUAL asks for the release every cycle; the driver skips it
   once it succeeded. Stopping goes through `handBack()`, which first stops the control cycles for good.
+- **Chargers don't prove who they are** (known, accepted for now): `/ocpp/{id}` has an allow-list by ID
+  but no password, and a second connection takes over an ID. It is reachable from the home network only.
+  See docs/adding-an-ocpp-charger.md. Don't expose `/ocpp` through the tunnel.
 - **`/status-ws` is readable by anyone**: put nothing in it that names the network. Why a device is
   offline goes to the log; the feed says only `no answer` or `error`.
 - **The phone app must survive a newer server**: it skips messages it can't read (`decodeOrNull`).

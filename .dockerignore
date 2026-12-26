@@ -12,3 +12,7 @@ local.properties
 *.iml
 web/node_modules/
 web/dist/
+# Never needed by a build, and large or secret.
+ems-deploy.zip
+.env
+deploy/config.yaml

@@ -1,4 +1,4 @@
-import { errorCodes, type ChartData, type Content, type Dashboard, type DashboardBody, type DashboardErrorCode, type Period, type Summary } from './types';
+import { errorCodes, type ChartData, type Content, type Dashboard, type DashboardBody, type DashboardErrorCode, type QueryPeriod, type Summary } from './types';
 
 export type Failure = DashboardErrorCode | 'signed_out' | 'unreachable' | 'unknown';
 
@@ -39,5 +39,5 @@ export const dashboards = {
   add: (body: DashboardBody) => request<Dashboard>('POST', '', bodyOf(body)),
   save: (id: number, version: number, body: DashboardBody) => request<Dashboard>('PUT', `/${id}?version=${version}`, bodyOf(body)),
   remove: (id: number) => request<void>('DELETE', `/${id}`),
-  data: (content: Content, period: Period) => request<ChartData>('POST', '/query', { content, period }),
+  data: (content: Content, period: QueryPeriod) => request<ChartData>('POST', '/query', { content, period }),
 };

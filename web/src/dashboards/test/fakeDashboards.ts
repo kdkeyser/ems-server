@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import { fakeServer } from '../../test/fakeServer';
-import type { ChartData, Content, Dashboard, DashboardBody, DashboardErrorCode, Period } from '../types';
+import type { ChartData, Content, Dashboard, DashboardBody, DashboardErrorCode, Period, QueryPeriod } from '../types';
 
 export const chart = (id: number, title: string, content: Partial<Content> = {}) => ({
   id, title, wide: false, period: null,
@@ -14,7 +14,7 @@ export function fakeDashboards(who: string) {
   const fake = {
     shared,
     stored: [] as (DashboardBody & { id: number; version: number; owner: string })[],
-    queries: [] as { content: Content; period: Period }[],
+    queries: [] as { content: Content; period: QueryPeriod }[],
     /** Refuses requests to this address. */
     refuse: undefined as { call: string; code: DashboardErrorCode } | undefined,
     /** How long the answer to a query takes. */

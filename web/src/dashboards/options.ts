@@ -4,7 +4,7 @@ import { formatEnergy, formatWatts } from '../format';
 import { language } from '../i18n';
 import { unitOf } from './rules';
 import { texts } from './texts';
-import type { ChartData, Content, Measurement, OverTime, Step } from './types';
+import type { ChartData, Content, Exact, Measurement, OverTime, Step } from './types';
 
 /** As on the History page: one hue per device. Net, in and out of one device differ in lightness. */
 const colors: Record<Measurement, [light: string, dark: string]> = {
@@ -41,15 +41,19 @@ type StepName = { long: string; short: string };
 export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepName[] {
   const short = { day: 'numeric', month: 'short' } as const;
   switch (step) {
+    case 'one_minute':
     case 'five_minutes':
     case 'quarter':
     case 'hour': {
-      const severalDays = times.at(-1)! - times[0]! > 2 * 86_400;
+      const span = (times.at(-1)! - times[0]!) / 60;
+      const severalDays = span > 2 * 24 * 60;
+      const every = [1, 5, 10, 15, 30, 60].find((minutes) => span / minutes <= 9) ?? 180;
       return times.map((time) => {
         const at = clock(new Date(time * 1000));
         const long = `${day(time, { weekday: 'short', ...short })} ${at}`;
         if (severalDays) return { long, short: at === '00:00' ? day(time, short) : '' };
-        return { long, short: /^(00|03|06|09|12|15|18|21):00$/.test(at) ? at : '' };
+        const [hours, minutes] = at.split(':').map(Number);
+        return { long, short: (hours! * 60 + minutes!) % every === 0 ? at : '' };
       });
     }
     case 'day': return times.map((time) => ({ long: day(time, { weekday: 'short', ...short, year: 'numeric' }), short: day(time, short) }));
@@ -60,6 +64,12 @@ export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepNam
     }));
   }
 }
+
+/** The range someone zoomed in to, "Tue, Dec 22, 14:10 – 16:35". */
+export const zoomName = ({ from, to }: Exact): string =>
+  new Intl.DateTimeFormat(language(), {
+    timeZone: HOME_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatRange(from * 1000, to * 1000);
 
 /** Monday to Sunday. */
 export const weekdayNames = (): string[] =>

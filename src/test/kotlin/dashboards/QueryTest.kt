@@ -99,6 +99,9 @@ class QueryTest {
             assertEquals(listOf(600), first(Measurement.HEATPUMP, Calculation.HIGHEST, Step.HOUR))
             assertEquals(listOf(40), first(Measurement.BATTERY_LEVEL, Calculation.AVERAGE, Step.HOUR))
             assertEquals(listOf(0, 0, 600), first(Measurement.HEATPUMP, Calculation.AVERAGE, Step.QUARTER, 3))
+            // 0:58 to 1:02 at home: around the moment import became export.
+            val zoomed = runner.run(lines(Measurement.GRID, step = Step.AUTO), midnight.epochSecond.let { Period.Exact(it + 58 * 60, it + 62 * 60) }) as ChartData.OverTime
+            assertEquals(Step.ONE_MINUTE to listOf(2000, 2000, -1000, -1000), zoomed.step to zoomed.values[0])
             for (step in Step.entries) assertNotNull(first(Measurement.SOLAR, Calculation.AVERAGE, step).single(), "$step")
 
             // The totals of the History page.

@@ -6,7 +6,12 @@ import { chart, fakeDashboards } from './fakeDashboards';
 
 // jsdom can't draw; what ECharts makes of the options is checked in options.test.ts.
 vi.mock('../EChart', () => ({
-  EChart: ({ label, option }: { label: string; option: EChartsOption }) => <div role="img" aria-label={label}>{JSON.stringify(option.series)}</div>,
+  EChart: ({ label, option, onSelect }: { label: string; option: EChartsOption; onSelect?: (first: number, last: number) => void }) => (
+    <>
+      <div role="img" aria-label={label}>{JSON.stringify(option.series)}</div>
+      {onSelect && <button onClick={() => onSelect(1, 1)}>drag in {label}</button>}
+    </>
+  ),
 }));
 
 // Chromium calls the listeners of window in the order they were added, also those for the capture phase; jsdom doesn't.
@@ -161,6 +166,45 @@ describe('looking at a dashboard', () => {
     await waitFor(() => expect(steps()).toEqual(['five_minutes', 'auto']));
     await choose(user, 'Period', 'Today');
     await waitFor(() => expect(steps()).toEqual(['five_minutes', 'auto', 'five_minutes']));
+  });
+
+  test('zooming in shows that range in every chart over time, and can be undone', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Koen', 'Shared', { shared: true, charts: [
+      chart(1, 'A', { step: 'day' }), { ...chart(2, 'B'), period: { type: 'relative', range: 'yesterday' } },
+      { ...chart(3, 'Map'), content: { type: 'heatmap', measurement: 'grid', calculation: 'average' } },
+    ] });
+    const user = open('/dashboards?id=1');
+    await waitFor(() => expect(drawings()).toEqual(['A', 'B', 'Map']));
+    expect(screen.queryByRole('button', { name: 'drag in Map' })).toBeNull();
+    server.queries.length = 0;
+    await user.click(button('drag in A'));
+    const zoom = { type: 'exact', from: 1798243200, to: 1798246800 }; // 01:00 to 02:00 at home
+    await waitFor(() => expect(server.queries.map((q) => q.period)).toEqual([zoom, zoom]));
+    expect(server.queries[0]!.content).toMatchObject({ step: 'auto' });
+    expect(screen.getByRole('status').textContent).toMatch(/26.*01:00.*02:00/);
+
+    // Once more: the fake always answers with the same two hours, so this is the same range again.
+    await user.click(button('drag in B'));
+    await user.click(button('Back'));
+    expect(screen.getByRole('status')).toBeTruthy();
+    await user.click(button('drag in B'));
+    server.queries.length = 0;
+    await user.click(button('Reset'));
+    expect(screen.queryByRole('status')).toBeNull();
+    await waitFor(() => expect(server.queries.map((q) => q.period)).toEqual([{ type: 'relative', range: 'today' }, { type: 'relative', range: 'yesterday' }]));
+    expect(server.stored[0]!.version).toBe(1);
+  });
+
+  test('another period ends the zoom', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A')] });
+    const user = open('/dashboards?id=1');
+    await user.click(await screen.findByRole('button', { name: 'drag in A' }));
+    await screen.findByRole('status');
+    await choose(user, 'Period', 'This year');
+    expect(screen.queryByRole('status')).toBeNull();
+    await waitFor(() => expect(server.queries.at(-1)!.period).toEqual({ type: 'relative', range: 'this_year' }));
   });
 
   test('removing asks first', async () => {

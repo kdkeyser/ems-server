@@ -7,6 +7,8 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
@@ -21,8 +23,9 @@ fun clickHouseClient(requestTimeout: Duration = 30.seconds): HttpClient = HttpCl
     install(HttpTimeout) { connectTimeoutMillis = 5_000; requestTimeoutMillis = requestTimeout.inWholeMilliseconds }
 }
 
-/** The answer to a query, as text. [settings] are ClickHouse's own, such as `max_execution_time`. */
-suspend fun HttpClient.select(config: ClickHouseConfig, sql: String, settings: Map<String, Int> = emptyMap()): String {
+/** The answer to a query, as text. [settings] are ClickHouse's own, such as `max_execution_time`,
+ * or the `param_name` of a `{name:String}` in the query. */
+suspend fun HttpClient.select(config: ClickHouseConfig, sql: String, settings: Map<String, Any> = emptyMap()): String {
     val (status, body) = try {
         val response = get("http://${config.host}:${config.port}/") {
             basicAuth(config.user, config.password)
@@ -37,4 +40,13 @@ suspend fun HttpClient.select(config: ClickHouseConfig, sql: String, settings: M
     }
     if (!status.isSuccess()) throw HistoryQueryException("ClickHouse error $status: $body")
     return body
+}
+
+/** Runs a statement that changes something, with its rows behind it. */
+suspend fun HttpClient.insert(config: ClickHouseConfig, sql: String) {
+    val response = post("http://${config.host}:${config.port}/") {
+        basicAuth(config.user, config.password)
+        setBody(sql)
+    }
+    if (!response.status.isSuccess()) throw HistoryQueryException("ClickHouse error ${response.status}: ${response.bodyAsText()}")
 }

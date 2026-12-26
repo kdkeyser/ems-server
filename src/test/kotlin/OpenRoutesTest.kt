@@ -10,6 +10,7 @@ import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.history.HistoryRepository
+import io.konektis.logs.LogReader
 import io.konektis.ocpp.OcppService
 import io.konektis.ocpp.db.ChargePointStore
 import io.konektis.ocpp.db.IdTagStore
@@ -43,7 +44,7 @@ class OpenRoutesTest {
         "/ocpp/{chargePointId}", "/ocpp/1.6/{chargePointId}",
         "/api/login",
         // The web app's pages hold no data: they include the login page, and ask the API for everything.
-        "/", "/energy", "/dashboards", "/login", "/users", "/account", "/charger", "/configuration",
+        "/", "/energy", "/dashboards", "/login", "/users", "/account", "/charger", "/configuration", "/logs",
         "/status", "/ocpp-ui", "/config-ui",
         "/assets/{...}",
     )
@@ -62,7 +63,7 @@ class OpenRoutesTest {
             val car = CarDataService(flowOf(CarDataConfig()), SqlCarBatteryStore(db), { _, _ -> io.konektis.cardata.CarConnection { awaitCancellation() } })
             module(
                 energyManager, MutableStateFlow(null), ocpp, HistoryRepository(ClickHouseConfig(), mockk()), ClickHouseConfig(),
-                configService, accounts.users, accounts.sessions, car,
+                configService, accounts.users, accounts.sessions, car, LogReader(ClickHouseConfig(), mockk()),
             )
             routes = routing {}.getAllRoutes()
         }

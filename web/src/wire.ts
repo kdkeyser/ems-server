@@ -23,7 +23,7 @@ export const errorCodes = [
   'no_charger', 'current_out_of_range', 'charger_not_found', 'charger_offline', 'charger_timed_out', 'charger_refused',
   'invalid_id_tag', 'reserved_id_tag',
   'device_not_found', 'config_read_only', 'config_changed',
-  'history_off', 'history_unavailable',
+  'history_off', 'history_unavailable', 'logs_off', 'logs_unavailable',
 ] as const;
 /** `unreachable` and `unknown` are the web app's own. */
 export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';
@@ -46,8 +46,12 @@ export type ValidationCode = (typeof validationCodes)[number];
 export const roles = ['admin', 'user'] as const;
 export type Role = (typeof roles)[number];
 
-export const permissions = ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE'] as const;
+export const permissions = ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE', 'VIEW_LOGS'] as const;
 export type Permission = (typeof permissions)[number];
+
+/** From least to most serious. */
+export const logLevels = ['DEBUG', 'INFO', 'WARN', 'ERROR'] as const;
+export type LogLevel = (typeof logLevels)[number];
 
 export const managerModes = ['AUTO', 'MANUAL'] as const;
 export type ManagerMode = (typeof managerModes)[number];

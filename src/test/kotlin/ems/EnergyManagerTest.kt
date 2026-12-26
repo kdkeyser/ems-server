@@ -214,6 +214,29 @@ class EnergyManagerTest {
         assertEquals(listOf<ChargerCommand>(ChargerCommand.Stop), sent)
     }
 
+    @Test fun `a command that keeps failing is logged when it starts and when its reason changes, with the cause`() {
+        val buffer = io.konektis.logs.LogBuffer()
+        io.konektis.logs.configureLogging(buffer)
+        val bat = battery(0)
+        val m = manager(World(grid(0), null, emptyMap(), null, bat))
+        fun failing(reason: String?) {
+            coEvery { bat.releaseToInverter() } answers { if (reason != null) throw java.io.IOException(reason) else true }
+        }
+        val lines = kotlinx.coroutines.runBlocking {
+            m.setMode(ManagerMode.MANUAL)
+            for (reason in listOf("no answer", "no answer", "refused", null, "refused")) { failing(reason); m.tick() }
+            io.klogging.logger("io.konektis.test").info("last")
+            val lines = mutableListOf<io.konektis.logs.LogLine>()
+            kotlinx.coroutines.withTimeout(5_000) {
+                while (lines.none { it.message == "last" }) { buffer.rows.flush { lines += it; true }; kotlinx.coroutines.delay(20) }
+            }
+            kotlinx.coroutines.delay(100) // lines can overtake each other
+            buffer.rows.flush { lines += it; true }
+            lines.filter { it.message == "Failed to release battery" }.sortedBy { it.at }
+        }
+        assertEquals(listOf("no answer", "refused", "refused"), lines.map { Regex("IOException: (.*)").find(it.details!!)!!.groupValues[1] })
+    }
+
     @Test fun `MANUAL asks for the release every cycle, as a write that failed is otherwise never repeated`() = runTest {
         val bat = battery(0)
         val world = World(grid(-1000), charger(0), emptyMap(), null, bat)

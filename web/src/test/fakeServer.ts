@@ -1,8 +1,9 @@
 import { vi } from 'vitest';
-import type { CarState, Charger, ChargingSession, ConfigResponse, EnergyBar, PowerHistory } from '../api';
-import type { DeviceKind, ErrorCode, ValidationCode, Wire } from '../wire';
+import type { CarState, Charger, ChargingSession, ConfigResponse, EnergyBar, PowerHistory, LogLine } from '../api';
+import { logLevels, type DeviceKind, type ErrorCode, type LogLevel, type ValidationCode, type Wire } from '../wire';
 import { fakeLive } from './fakeLive';
 import { energy, power } from './historyWire';
+import { logPage, logParts } from './logsWire';
 import schema from './schema.json';
 
 type Account = { id: number; username: string; role: 'admin' | 'user'; password: string; createdAt: number };
@@ -58,6 +59,9 @@ export function fakeServer(signedInAs?: string) {
     config: fakeConfig(),
     carState: { type: 'connected' } as CarState,
     history: fakeHistory(),
+    /** Newest first; answered as the server does, but by level and time only. */
+    logs: structuredClone<LogLine[]>(logPage.lines),
+    logsPerPage: 200,
     offline: false,
     /** Answers this call once, then nothing: the connection dropped. */
     offlineAfter: (call: string) => { lastCall = call; },
@@ -88,7 +92,7 @@ export function fakeServer(signedInAs?: string) {
     const me = server.accounts.find((a) => a.username === server.session);
     if (!me) return error(401, 'not_signed_in');
     if (call === 'POST /api/login' || call === 'GET /api/me')
-      return reply(200, { id: me.id, username: me.username, role: me.role, permissions: me.role === 'admin' ? ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE'] : [] });
+      return reply(200, { id: me.id, username: me.username, role: me.role, permissions: me.role === 'admin' ? ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE', 'VIEW_LOGS'] : [] });
     if (call === 'POST /api/logout') { server.session = undefined; return reply(204); }
     if (call === 'PUT /api/me/password') {
       if (body.current !== me.password) return error(422, 'wrong_password');
@@ -106,6 +110,13 @@ export function fakeServer(signedInAs?: string) {
     if (call === 'PUT /api/mode') {
       if (server.confirms) server.live.send(body);
       return reply(204);
+    }
+    if (path === '/api/logs/parts') return reply(200, logParts);
+    if (path.startsWith('/api/logs?')) {
+      const asked = new URLSearchParams(path.split('?')[1]);
+      const found = server.logs.filter((line) => logLevels.indexOf(line.level) >= logLevels.indexOf(asked.get('level') as LogLevel)
+        && line.at >= Number(asked.get('from') ?? 0) && line.at < Number(asked.get('until') ?? Infinity));
+      return reply(200, { lines: found.slice(0, server.logsPerPage), more: found.length > server.logsPerPage });
     }
     if (call === 'GET /api/chargers') return reply(200, server.chargers);
     if (call === 'GET /api/sessions') return reply(200, server.sessions);

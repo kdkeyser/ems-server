@@ -1,7 +1,7 @@
 import type { ChargerControl } from './live';
 import {
   toErrorCode, type CarFailure, type ConfigSource, type ConnectorStatus, type DeviceKind, type ErrorCode, type FieldType,
-  type HistoryPeriod, type ManagerMode, type Permission, type Role, type Seconds, type ValidationCode,
+  type HistoryPeriod, type LogLevel, type ManagerMode, type Permission, type Role, type Seconds, type ValidationCode,
 } from './wire';
 
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
@@ -33,6 +33,15 @@ export type ConfigResponse = {
   version: number;
   config: { grid: Values; devices: Record<DeviceKind, (Values & { name: string })[]>; ocpp: Values; strategy: string; pollIntervalMs: number };
 };
+/** `at`: microseconds since 1970, different for every line. `part`: the class that logged it. */
+export type LogLine = { at: number; level: LogLevel; part: string; message: string; details: string | null };
+/** Newest first. `more`: there are older ones. */
+export type LogPage = { lines: LogLine[]; more: boolean };
+/** Lines of at least `level`, from `from` until just before `until`, both as `LogLine.at`. */
+export type LogQuery = { level: LogLevel; from?: number; until?: number; part?: string; search?: string };
+const logQuery = (query: LogQuery) => new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (value ? [[name, String(value)]] : []))).toString();
+export const logDownload = (query: LogQuery) => `/api/logs/download?${logQuery(query)}`;
+
 export type FieldProblem = { field: string; code: ValidationCode };
 
 export type CarState =
@@ -108,6 +117,8 @@ export const api = {
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
   energy: (period: HistoryPeriod, date: string) => request<EnergyHistory>('GET', `/history/energy?period=${period}&date=${date}`),
   power: (date: string) => request<PowerHistory>('GET', `/history/power?date=${date}`),
+  logs: (query: LogQuery) => request<LogPage>('GET', `/logs?${logQuery(query)}`),
+  logParts: () => request<string[]>('GET', '/logs/parts'),
   config: () => request<ConfigResponse>('GET', '/config'),
   configSchema: () => request<ConfigSchema>('GET', '/config/schema'),
   // Each change names the version it was made on, so that it can't undo what someone else saved since.

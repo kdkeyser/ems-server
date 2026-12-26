@@ -3,22 +3,12 @@ package io.konektis.history
 import io.klogging.Klogging
 import io.konektis.config.ClickHouseConfig
 import io.ktor.client.HttpClient
-import io.ktor.client.request.basicAuth
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,19 +26,12 @@ class HistoryWriter(
     private val http: HttpClient,
 ) : Klogging {
 
-    private val url = "http://${config.host}:${config.port}/"
-
-    private val channel = Channel<TimestampedEmsState>(
-        capacity = MAX_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    /** Rows from a failed POST, retried at the head of the next flush. Only touched while [flushing]. */
-    private val pending = ArrayDeque<TimestampedEmsState>()
-    private val flushing = Mutex()
+    private val rows = RowBuffer<TimestampedEmsState>(MAX_BUFFER)
 
     /** Offer a tick to the buffer. Non-blocking; drops oldest on overflow. No-op when disabled. */
     fun enqueue(row: TimestampedEmsState) {
         if (!config.enabled) return
-        channel.trySend(row)
+        rows.add(row)
     }
 
     /** Collect [flow] into the buffer and flush every 30s, until cancelled. Call from a launched coroutine. */
@@ -57,7 +40,7 @@ class HistoryWriter(
             logger.info("ClickHouse history disabled; HistoryWriter not started")
             return
         }
-        logger.info("HistoryWriter started -> $url")
+        logger.info("HistoryWriter started -> ${config.host}:${config.port}")
         try {
             coroutineScope {
                 launch { flow.collect { enqueue(it) } }
@@ -76,48 +59,22 @@ class HistoryWriter(
         withTimeoutOrNull(CLOSE_TIMEOUT_MS) { flushOnce() } ?: logger.warn("History rows of the last seconds were not written in time")
     }
 
-    /** Drain pending + channel and POST as one INSERT. On failure, re-queue (capped). */
+    /** Sends what is held as one INSERT. A failure keeps it for the next time (capped). */
     suspend fun flushOnce() {
         if (!config.enabled) return
-        flushing.withLock {
-            val batch = ArrayList<TimestampedEmsState>(pending)
-            pending.clear()
-            while (true) {
-                val r = channel.tryReceive().getOrNull() ?: break
-                batch.add(r)
-            }
-            if (batch.isEmpty()) return
-
-            val ok = try {
-                val resp: HttpResponse = http.post(url) {
-                    basicAuth(config.user, config.password)
-                    setBody(buildInsertSql(config.database, batch))
-                }
-                // A non-2xx is not an exception; log ClickHouse's own error text so the cause is visible
-                // (e.g. AUTHENTICATION_FAILED, missing table) instead of only the generic re-queue warning.
-                if (!resp.status.isSuccess()) {
-                    logger.warn("ClickHouse insert rejected: ${resp.status} ${resp.bodyAsText()}")
-                }
-                resp.status.isSuccess()
+        rows.flush { batch ->
+            try {
+                // The error has ClickHouse's own text (AUTHENTICATION_FAILED, missing table), so the cause is visible.
+                http.insert(config, buildInsertSql(config.database, batch))
+                logger.debug("Flushed ${batch.size} history rows to ClickHouse")
+                true
             } catch (e: CancellationException) {
-                requeue(batch) // for the flush of [close]
-                throw e
+                throw e // kept for the flush of [close]
             } catch (e: Exception) {
-                logger.warn(e, "ClickHouse insert failed: ${e.message}")
+                logger.warn(e, "ClickHouse insert failed, ${batch.size} rows wait: ${e.message}")
                 false
             }
-            if (ok) {
-                logger.debug("Flushed ${batch.size} history rows to ClickHouse")
-            } else {
-                requeue(batch)
-                logger.warn("Re-queued ${batch.size} history rows after failed flush (pending=${pending.size})")
-            }
         }
-    }
-
-    private fun requeue(batch: List<TimestampedEmsState>) {
-        pending.addAll(0, batch)
-        while (pending.size > MAX_BUFFER) pending.removeFirst()
     }
 
     companion object {

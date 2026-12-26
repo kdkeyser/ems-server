@@ -50,6 +50,7 @@ src/main/kotlin/
 ├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
 ├── db/                     # openDatabase() and dbQuery(), for everything stored in SQLite
 ├── history/                # ClickHouse history: writer, /api/history (web page /energy)
+├── logs/                   # The server's own log in ClickHouse: writer, /api/logs (web page /logs, admins)
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
     ├── OcppMessages.kt     # OCPP 1.6J message types (serialisable data classes)
@@ -68,6 +69,7 @@ See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing device
 See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
 See [docs/dashboards.md](docs/dashboards.md) for the dashboards users build themselves, and how to remove that feature.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store.
+See [docs/logs.md](docs/logs.md) for the log in the web app.
 See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for the LAN-only Grafana dashboards over the ClickHouse history.
 
 ## Device Communication Protocols
@@ -122,6 +124,7 @@ Power is a `Watt`, current an `Ampere` (`devices/Devices.kt`; plain numbers in J
   per minute, for the History page and the dashboards; a device counts from its first reading until a week after its last.
 - **Dashboards are removable**: `web/src/dashboards/` and the package `io.konektis.dashboards` may use the rest, but
   nothing may use them, besides the few lines listed in docs/dashboards.md. A test on each side checks this.
+- **Logging an exception**: `logger.error(e, "text")`, the exception first. After the text it is taken for a value and its cause is lost.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

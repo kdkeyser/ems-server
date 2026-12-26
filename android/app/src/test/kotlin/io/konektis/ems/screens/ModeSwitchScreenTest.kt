@@ -11,13 +11,15 @@ import androidx.compose.ui.test.performClick
 import io.konektis.ems.R
 import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.ManagerMode
+import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
@@ -31,7 +33,7 @@ class ModeSwitchScreenTest : ScreenTest() {
     private fun open(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
         connection.value = controlState
         val vm = DashboardViewModel(
-            statusFlow = emptyFlow(),
+            statusFlow = flowOf(StatusState(emptyList(), null, null, null, null, chargerW = 0, null, ChargerConnection.Connected)),
             controlState = connection,
             mode = mode,
             canChangeMode = MutableStateFlow(admin),

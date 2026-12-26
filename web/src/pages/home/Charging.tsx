@@ -38,7 +38,10 @@ export function Charging({ live, amps: range, disabled }: Props) {
 
   // Nothing else can change while a start or stop is on its way: a running session follows changes at
   // once, which would undo the stop.
-  const locked = disabled || !!pending;
+  const waiting = disabled || !!pending;
+  const connection = live.status?.chargerConnection;
+  const available = (!!connection && connection !== 'Unknown') || (live.status?.chargerW ?? null) !== null;
+  const locked = waiting || !available;
   const solarAllowed = live.mode === 'AUTO';
   const mode = solarAllowed ? draft.mode ?? control.mode : 'FIXED';
   // A current stored earlier may be outside the range.
@@ -62,7 +65,6 @@ export function Charging({ live, amps: range, disabled }: Props) {
     send({ mode: control.charging ? control.mode : mode, fixedAmps: amps, charging: !control.charging });
   };
 
-  const connection = live.status?.chargerConnection;
   return (
     <Card variant="outlined" component="section" aria-label={t.charging}>
       <CardContent>
@@ -98,7 +100,9 @@ export function Charging({ live, amps: range, disabled }: Props) {
               )}
               <ErrorAlert code={error} />
               <Button
-                size="large" variant="contained" onClick={toggle} disabled={locked}
+                size="large" variant="contained" onClick={toggle}
+                // Stopping is always possible: the server remembers it for when the charger is back.
+                disabled={waiting || (!available && !control.charging)}
                 color={control.charging ? 'error' : 'primary'}
                 startIcon={pending && <CircularProgress size={18} color="inherit" aria-hidden />}
               >

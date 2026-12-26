@@ -182,8 +182,20 @@ describe('charging, as a normal user', () => {
     expect(screen.queryByRole('button', { name: /charging/ })).toBeNull();
     live.status({ chargerConnection: 'Unknown' });
     expect(button('Start charging')).toBeTruthy();
+    expect(button('Start charging').disabled).toBe(false);
+  });
+
+  test('an unavailable charger can not be started or set, but told to stop for when it is back', async () => {
+    const { server, live, user } = await home();
+    live.send({ charging: { ...charging, charging: false } });
     live.status({ chargerConnection: null, chargerW: null });
-    expect(button('Start charging')).toBeTruthy();
+    expect(screen.getByText('Status unavailable')).toBeTruthy();
+    for (const name of ['Start charging', 'Solar surplus', 'Fixed power']) expect(button(name).disabled, name).toBe(true);
+    expect(slider().disabled).toBe(true);
+    live.send({ charging });
+    expect(slider().disabled).toBe(true);
+    await user.click(button('Stop charging'));
+    await waitFor(() => expect(server.bodies).toEqual([{ ...charging, charging: false }]));
   });
 
   test('says what the car is doing', async () => {

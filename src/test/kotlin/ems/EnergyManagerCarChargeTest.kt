@@ -6,7 +6,7 @@ import io.konektis.config.Config
 import io.konektis.devices.World
 import io.konektis.devices.grid.Grid
 import io.konektis.devices.solar.Solar
-import io.konektis.ocpp.db.ChargerControlStore
+import io.konektis.ocpp.db.ControlStore
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -31,7 +31,7 @@ class EnergyManagerCarChargeTest {
     private fun manager(carService: CarDataService?): EnergyManager {
         val config = mockk<Config>(relaxed = true)
         val strategy = mockk<Strategy>(relaxed = true)
-        val store = mockk<ChargerControlStore>(relaxed = true)
+        val store = mockk<ControlStore>(relaxed = true)
         return EnergyManager(emptyWorld(), config, strategy, store, carService)
     }
 

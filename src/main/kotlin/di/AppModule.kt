@@ -21,9 +21,9 @@ import io.konektis.history.HistoryRepository
 import io.konektis.history.HistoryWriter
 import io.konektis.ocpp.OcppService
 import io.konektis.ocpp.db.ChargePointStore
-import io.konektis.ocpp.db.ChargerControlStore
+import io.konektis.ocpp.db.ControlStore
 import io.konektis.ocpp.db.IdTagStore
-import io.konektis.ocpp.db.SqlChargerControlStore
+import io.konektis.ocpp.db.SqlControlStore
 import io.konektis.ocpp.db.TransactionStore
 import io.konektis.ocpp.db.openDatabase
 import io.ktor.client.HttpClient
@@ -67,14 +67,14 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
-    fun provideChargerControlStore(database: Database): ChargerControlStore = SqlChargerControlStore(database)
+    fun provideControlStore(database: Database): ControlStore = SqlControlStore(database)
 
     @ApplicationScope
     @Provides
     fun provideEnergyManager(
         worldHolder: WorldHolder, configService: ConfigService, strategy: Strategy,
-        chargerControlStore: ChargerControlStore, carDataService: CarDataService,
-    ): EnergyManager = EnergyManager(worldHolder, configService::current, strategy, chargerControlStore, carDataService)
+        controlStore: ControlStore, carDataService: CarDataService,
+    ): EnergyManager = EnergyManager(worldHolder, configService::current, strategy, controlStore, carDataService)
 
     @ApplicationScope
     @Provides

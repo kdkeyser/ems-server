@@ -1,5 +1,8 @@
 package io.konektis.ocpp.db
 
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.SchemaUtils
+import io.konektis.ManagerMode
 import io.konektis.ChargerMode
 import io.konektis.ocpp.AuthorizationStatus
 import io.konektis.ocpp.Reason
@@ -106,7 +109,7 @@ class OcppStoresTest {
     @Test
     fun chargerControlRoundTrip() = runTest {
         val db = freshTestDb()
-        val store = SqlChargerControlStore(db)
+        val store = SqlControlStore(db)
         store.init()
 
         assertNull(store.get("CP01"))
@@ -153,7 +156,7 @@ class OcppStoresTest {
     fun storedValuesThisVersionDoesNotKnowFallBackSafely() = runTest {
         val db = freshTestDb()
         val tags = IdTagStore(db).also { it.init() }
-        val control = SqlChargerControlStore(db).also { it.init() }
+        val control = SqlControlStore(db).also { it.init() }
         tags.put("TAG1", AuthorizationStatus.Accepted)
         control.put("CP1", ChargerMode.FIXED, 10, true)
         org.jetbrains.exposed.sql.transactions.transaction(db) {
@@ -162,5 +165,20 @@ class OcppStoresTest {
         }
         assertEquals(AuthorizationStatus.Invalid, tags.get("TAG1")?.status, "an unknown status may not allow charging")
         assertEquals(ChargerControlRecord("CP1", ChargerMode.SOLAR, 10, true), control.get("CP1"))
+    }
+
+    @Test
+    fun modeRoundTrip() = runTest {
+        val db = freshTestDb()
+        // A database from before the mode was kept has the other table only.
+        transaction(db) { SchemaUtils.create(OcppChargerControl) }
+        val store = SqlControlStore(db)
+        store.init()
+        assertNull(store.getMode())
+        for (mode in listOf(ManagerMode.MANUAL, ManagerMode.AUTO, ManagerMode.MANUAL)) {
+            store.putMode(mode)
+            store.init()
+            assertEquals(mode, SqlControlStore(db).getMode())
+        }
     }
 }

@@ -126,7 +126,7 @@ class Main : Klogging {
         val reloadMutex = Mutex()
 
         coroutineScope {
-            energyManager.loadChargerControl()
+            energyManager.loadControl()
             launch {
                 while (true) {
                     reloadMutex.withLock {

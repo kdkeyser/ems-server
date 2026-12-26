@@ -21,7 +21,7 @@ import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.ems.ConfiguredStrategy
 import io.konektis.ems.EnergyManager
-import io.konektis.ems.FakeChargerControlStore
+import io.konektis.ems.FakeControlStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -68,7 +68,7 @@ class ConfigReloaderTest {
         FakeModbusDevice().use { device ->
             val holder = WorldHolder(world(SMABattery("127.0.0.1", device.port), gridW = -1000))
             var config = base
-            val manager = EnergyManager(holder, { config }, ConfiguredStrategy { config.strategy }, FakeChargerControlStore())
+            val manager = EnergyManager(holder, { config }, ConfiguredStrategy { config.strategy }, FakeControlStore())
             suspend fun cycle() { holder.current.battery!!.update(); manager.tick() }
             val reloader = reloader(holder) { world(SMABattery("127.0.0.1", device.port), gridW = -1000) }
 
@@ -164,7 +164,7 @@ class ConfigReloaderTest {
         coEvery { battery.getState() } answers { DeviceUpdate(GlobalTimeSource.source.markNow(), BatteryState(50u, Watt(0))) }
         val config = base.copy(strategy = StrategyType.SimpleGridCompensation)
         val holder = WorldHolder(world(battery, gridW = 3000).copy(charger = charger))
-        val manager = EnergyManager(holder, { config }, ConfiguredStrategy { config.strategy }, FakeChargerControlStore())
+        val manager = EnergyManager(holder, { config }, ConfiguredStrategy { config.strategy }, FakeControlStore())
         suspend fun commanded(control: ChargerControl): ChargerCommand? {
             sent.clear()
             manager.setCharging(control)
@@ -187,17 +187,17 @@ class ConfigReloaderTest {
     @Test fun `a stopped charger stays stopped after it is renamed and the server restarts`() = runBlocking<Unit> {
         fun named(name: String) = base.copy(devices = base.devices.copy(
             charger = listOf(Charger(ChargerType.WebastoUnite, name, host = "127.0.0.1", chargingCurrent = ChargingCurrent(6.0, 16.0)))))
-        val store = FakeChargerControlStore()
+        val store = FakeControlStore()
         var config = named("Garage")
         fun manager() = EnergyManager(WorldHolder(world()), { config }, ConfiguredStrategy { config.strategy }, store)
         val stopped = ChargerControl(ChargerMode.FIXED, 10, charging = false)
         val before = manager()
-        before.loadChargerControl()
+        before.loadControl()
         before.setCharging(stopped)
         config = named("Carport")
         before.tick()
         val restarted = manager()
-        restarted.loadChargerControl()
+        restarted.loadControl()
         assertEquals(stopped, restarted.chargerControlFlow.value)
     }
 }

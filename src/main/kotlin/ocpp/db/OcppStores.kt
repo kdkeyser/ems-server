@@ -1,6 +1,7 @@
 package io.konektis.ocpp.db
 
 import io.konektis.ChargerMode
+import io.konektis.ManagerMode
 import io.konektis.ocpp.AuthorizationStatus
 import io.konektis.ocpp.Reason
 import kotlinx.serialization.Serializable
@@ -123,15 +124,18 @@ private fun storedMode(name: String) = ChargerMode.entries.find { it.name == nam
 
 data class ChargerControlRecord(val chargePointId: String, val mode: ChargerMode, val fixedAmps: Int, val charging: Boolean)
 
-/** Persisted per-charger control intent. An interface so EnergyManager unit tests can fake it. */
-interface ChargerControlStore {
+/** What users chose, kept across restarts: the EMS mode, and the charging choice per charger. An interface so EnergyManager unit tests can fake it. */
+interface ControlStore {
     fun init()
     suspend fun get(id: String): ChargerControlRecord?
     suspend fun put(id: String, mode: ChargerMode, fixedAmps: Int, charging: Boolean)
+    /** Null when nobody chose a mode yet. */
+    suspend fun getMode(): ManagerMode?
+    suspend fun putMode(mode: ManagerMode)
 }
 
-class SqlChargerControlStore(private val db: Database) : ChargerControlStore {
-    override fun init() = transaction(db) { SchemaUtils.create(OcppChargerControl) }
+class SqlControlStore(private val db: Database) : ControlStore {
+    override fun init() = transaction(db) { SchemaUtils.create(OcppChargerControl, EmsMode) }
 
     override suspend fun get(id: String): ChargerControlRecord? = dbQuery(db) {
         OcppChargerControl.selectAll().where { OcppChargerControl.chargePointId eq id }.singleOrNull()?.let {
@@ -160,6 +164,22 @@ class SqlChargerControlStore(private val db: Database) : ChargerControlStore {
         }
         Unit
     }
+
+    /** A mode this version doesn't know counts as no choice. */
+    override suspend fun getMode(): ManagerMode? = dbQuery(db) {
+        EmsMode.selectAll().singleOrNull()?.let { row -> ManagerMode.entries.find { it.name == row[EmsMode.mode] } }
+    }
+
+    override suspend fun putMode(mode: ManagerMode) = dbQuery(db) {
+        val updated = EmsMode.update({ EmsMode.id eq MODE_ROW }) { it[EmsMode.mode] = mode.name }
+        if (updated == 0) EmsMode.insert {
+            it[id] = MODE_ROW
+            it[EmsMode.mode] = mode.name
+        }
+        Unit
+    }
+
+    private companion object { const val MODE_ROW = 1 }
 }
 
 @Serializable

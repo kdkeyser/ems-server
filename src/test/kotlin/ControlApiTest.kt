@@ -2,7 +2,7 @@ package io.konektis
 
 import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
-import io.konektis.ems.FakeChargerControlStore
+import io.konektis.ems.FakeControlStore
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.users.TestAccounts
 import io.konektis.users.configureUserApi
@@ -24,7 +24,7 @@ class ControlApiTest {
     private fun server(charger: Boolean = true, test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
         val accounts = TestAccounts()
         energyManager = EnergyManager(
-            World(mockk(relaxed = true), null, emptyMap(), null, null), webTestConfig(charger), SurplusPriorityStrategy(), FakeChargerControlStore(),
+            World(mockk(relaxed = true), null, emptyMap(), null, null), webTestConfig(charger), SurplusPriorityStrategy(), FakeControlStore(),
         )
         application {
             install(ContentNegotiation) { json() }

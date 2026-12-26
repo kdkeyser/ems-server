@@ -151,7 +151,7 @@ The same account works in the phone app.
 
 - **Admins** add and remove users and set passwords at `/users`, and can change the setup:
   configuration, charger reset, and the charge-point and idTag lists. Only they can switch the EMS
-  between automatic and manual.
+  between automatic and manual; the EMS keeps that mode after a restart.
 - **Normal users** can do everything else, including starting and stopping charging.
 
 On the first start the server turns `websocket.username` / `websocket.password` from `config.yaml`

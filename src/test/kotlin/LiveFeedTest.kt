@@ -3,7 +3,7 @@ package io.konektis
 import io.konektis.config.*
 import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
-import io.konektis.ems.FakeChargerControlStore
+import io.konektis.ems.FakeControlStore
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.users.TestAccounts
 import io.konektis.users.configureUserApi
@@ -40,7 +40,7 @@ class LiveFeedTest {
     private val accounts = TestAccounts()
     private val status = MutableStateFlow<StatusState?>(null)
     private val energyManager = EnergyManager(
-        World(mockk(relaxed = true), null, emptyMap(), null, null), webTestConfig(), SurplusPriorityStrategy(), FakeChargerControlStore(),
+        World(mockk(relaxed = true), null, emptyMap(), null, null), webTestConfig(), SurplusPriorityStrategy(), FakeControlStore(),
     )
 
     private fun server(resendAfter: Duration = 10.minutes, test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {

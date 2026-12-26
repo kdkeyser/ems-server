@@ -31,7 +31,7 @@ class RolesTest {
     ).also { it.initStores() }
     private val energyManager = EnergyManager(
         io.konektis.devices.World(mockk(relaxed = true), null, emptyMap(), null, null),
-        webTestConfig(), SurplusPriorityStrategy(), SqlChargerControlStore(db),
+        webTestConfig(), SurplusPriorityStrategy(), SqlControlStore(db),
     )
     private val fileConfig = Config(
         grid = Grid(GridMeterType.P1HomeWizard, "192.168.1.1"),

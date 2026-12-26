@@ -62,7 +62,7 @@ class WorldHotReloadTest {
     @Test fun `EnergyManager steers the battery of the swapped-in world after a reload`() = runTest {
         val batA = battery(0)
         val holder = WorldHolder(World(grid(-1000), null, emptyMap(), null, batA))
-        val em = EnergyManager(holder, { cfg() }, SurplusPriorityStrategy(), FakeChargerControlStore())
+        val em = EnergyManager(holder, { cfg() }, SurplusPriorityStrategy(), FakeControlStore())
 
         // Degraded path (no charger/heat pump): steer the battery to cancel the grid. target = bat - grid.
         em.tick()

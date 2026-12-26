@@ -14,7 +14,7 @@ import io.konektis.devices.WorldHolder
 import io.konektis.devices.charger.ChargerCommand
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.devices.smartConsumers.ConsumeMode
-import io.konektis.ocpp.db.ChargerControlStore
+import io.konektis.ocpp.db.ControlStore
 import io.konektis.devices.DeviceUpdate
 import io.konektis.history.TimestampedEmsState
 import kotlinx.coroutines.channels.BufferOverflow
@@ -38,15 +38,15 @@ class EnergyManager(
     private val worldHolder: WorldHolder,
     private val configProvider: () -> Config,
     private val strategy: Strategy,
-    private val chargerControlStore: ChargerControlStore,
+    private val controlStore: ControlStore,
     private val carDataService: CarDataService? = null,
 ) : Klogging {
 
     /** Fixed-graph convenience (tests and any caller without hot-reload): static world + config. */
     constructor(
         world: World, config: Config, strategy: Strategy,
-        chargerControlStore: ChargerControlStore, carDataService: CarDataService? = null,
-    ) : this(WorldHolder(world), { config }, strategy, chargerControlStore, carDataService)
+        controlStore: ControlStore, carDataService: CarDataService? = null,
+    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService)
 
     // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
@@ -102,11 +102,12 @@ class EnergyManager(
         setCharging(chargerControl)
     }
 
-    /** Load the persisted control on startup (call once before run()). */
-    suspend fun loadChargerControl() {
-        chargerControlStore.init()
+    /** Load what users chose before the restart. Call it before the first [tick], which already acts on the mode. */
+    suspend fun loadControl() {
+        controlStore.init()
+        controlStore.getMode()?.let { modeFlow.value = it }
         val key = chargerKey ?: return
-        val rec = chargerControlStore.get(key) ?: return
+        val rec = controlStore.get(key) ?: return
         _chargerControlFlow.value = ChargerControl(
             mode = rec.mode,
             fixedAmps = rec.fixedAmps,
@@ -118,12 +119,13 @@ class EnergyManager(
         _chargerControlFlow.value = control
         val key = chargerKey ?: return
         runCatchingLog("persist charger control") {
-            chargerControlStore.put(key, control.mode, control.fixedAmps, control.charging)
+            controlStore.put(key, control.mode, control.fixedAmps, control.charging)
         }
     }
 
-    fun setMode(newMode: ManagerMode) {
+    suspend fun setMode(newMode: ManagerMode) {
         modeFlow.value = newMode
+        runCatchingLog("persist mode") { controlStore.putMode(newMode) }
     }
 
     /** One control cycle. Called directly from the merged poll+control loop in Application. */

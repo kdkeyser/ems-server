@@ -18,7 +18,7 @@ and Grafana dashboards, and can optionally display the connected car's charge le
 
 ## Prerequisites
 
-- JDK 24+
+- JDK 25+
 - Node.js 24+ (build only: compiles the web app into the jar)
 - Gradle (wrapper included)
 - All Modbus/HTTP devices reachable on the local network (see `config.yaml` for IPs)

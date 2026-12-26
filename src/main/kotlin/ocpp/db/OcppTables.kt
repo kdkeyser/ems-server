@@ -1,6 +1,6 @@
 package io.konektis.ocpp.db
 
-import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.v1.core.Table
 
 object OcppChargePoints : Table("ocpp_charge_points") {
     val chargePointId = varchar("charge_point_id", 64)

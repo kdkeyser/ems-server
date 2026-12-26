@@ -18,6 +18,7 @@ that moment. It is off until an admin turns it on. The EMS never switches the he
   for 5 minutes. That is what the heat pump could use without importing: a car charging on solar goes first.
 - **Meanwhile** the power limit follows the sun, but stays at least half of the starting value.
 - **It stops** after 5 minutes with less than half the starting value, or at once when the battery drops below 80%.
+- **Without a home battery** only the left-over power counts.
 - **Never** in manual mode, with the strategy "Battery only", or while the grid meter or battery can't be read.
 
 After each start of the compressor Daikin allows up to 4.5 kW for 15 minutes, whatever the limit. The battery

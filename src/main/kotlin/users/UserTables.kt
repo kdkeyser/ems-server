@@ -1,6 +1,6 @@
 package io.konektis.users
 
-import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.v1.core.Table
 
 /** Not "users": older databases still hold an unrelated table of that name from the Ktor template. */
 object Users : Table("ems_users") {

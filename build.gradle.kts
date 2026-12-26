@@ -11,17 +11,16 @@ plugins {
 group = "io.konektis"
 version = "0.0.1"
 
-// Pin both Java and Kotlin to JVM target 24. Kotlin 2.2.x can't emit bytecode newer than 24, so on
-// a host JDK 25/26 compileJava would default to the host version and mismatch compileKotlin (24),
-// failing the build. Emitting 24 keeps the two consistent while still building on a newer JDK.
+// The Java version of the images in Dockerfile and Dockerfile.package. Set for Java and Kotlin both, so that
+// the build also works, with the same result, on a newer JDK.
 java {
-    sourceCompatibility = JavaVersion.VERSION_24
-    targetCompatibility = JavaVersion.VERSION_24
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget = JvmTarget.JVM_24
+        jvmTarget = JvmTarget.JVM_25
     }
 }
 
@@ -32,6 +31,8 @@ application {
 tasks {
     shadowJar {
         mergeServiceFiles()
+        // SQLite is a native library; Java warns about loading one unless it is allowed.
+        manifest { attributes("Enable-Native-Access" to "ALL-UNNAMED") }
     }
 
     register<JavaExec>("batteryWatchdogTest") {
@@ -45,7 +46,7 @@ tasks {
 // ---- Web app ----
 // web/ (TypeScript + MUI) is compiled to static files and packed into the jar. Node is needed only
 // here, at build time. -PwebDist=<dir> uses an already compiled copy instead (see Dockerfile).
-val webInstall by tasks.registering(Exec::class) {
+val webInstall = tasks.register<Exec>("webInstall") {
     workingDir = file("web")
     commandLine("npm", "ci", "--no-audit", "--no-fund")
     inputs.files("web/package.json", "web/package-lock.json")
@@ -59,13 +60,13 @@ fun Exec.fromWebSources() {
     inputs.files("web/index.html", "web/package-lock.json", "web/package.json", "web/tsconfig.json", "web/vite.config.ts")
 }
 
-val webBuild by tasks.registering(Exec::class) {
+val webBuild = tasks.register<Exec>("webBuild") {
     fromWebSources()
     commandLine("npm", "run", "build")
     outputs.dir("web/dist")
 }
 
-val webTest by tasks.registering(Exec::class) {
+val webTest = tasks.register<Exec>("webTest") {
     group = "verification"
     description = "Runs the web app's tests."
     fromWebSources()
@@ -88,11 +89,9 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.server.auth)
-    implementation(libs.ktor.server.rate.limiting)
     implementation(libs.ktor.server.websockets)
     implementation(libs.exposed.core)
     implementation(libs.exposed.jdbc)
-    implementation(libs.h2)
     implementation(libs.sqlite.jdbc)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.sessions)
@@ -106,17 +105,16 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.modbus.tcp)
     implementation(libs.hivemq.mqtt.client)
-    //implementation(libs.klogging.jvm)
     implementation(libs.bits)
     implementation(libs.endian)
     implementation(libs.hoplite.core)
     implementation(libs.hoplite.yaml)
     implementation(libs.klogging.sl4j)
-    testImplementation("com.charleskorn.kaml:kaml:0.79.0")
+    testImplementation(libs.kaml)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)
-    testImplementation("io.mockk:mockk:1.13.16")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.ktor.client.websockets)
     testImplementation(libs.testcontainers)

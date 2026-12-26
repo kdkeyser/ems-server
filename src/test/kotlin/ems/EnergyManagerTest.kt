@@ -119,6 +119,16 @@ class EnergyManagerTest {
         }
     }
 
+    @Test fun `a house without a battery charges the car on solar, one with an unreadable battery doesn't`() = runTest {
+        for ((battery, expected) in listOf(null to ChargerCommand.Charge(Ampere(13)), battery(null) to ChargerCommand.Stop)) {
+            val ch = charger(0)
+            val sent = mutableListOf<ChargerCommand>()
+            coEvery { ch.apply(capture(sent)) } just runs
+            manager(World(grid(-3000), ch, emptyMap(), null, battery)).cycles(13)
+            assertEquals(expected, sent.last())
+        }
+    }
+
     @Test fun `solar charging stops when the charger reading stays away, a fixed current goes on`() = runTest {
         val ch = charger(null)
         val sent = mutableListOf<ChargerCommand>()
@@ -327,7 +337,7 @@ class EnergyManagerTest {
     // --- storing heat ---
 
     /** An EMS whose heat pump, grid (-1000 W: export) and battery (+1500 W, 95 %) leave 3000 W for storing heat. */
-    private class HeatHouse(on: Boolean = true) {
+    private class HeatHouse(on: Boolean = true, withBattery: Boolean = true) {
         val asked = mutableListOf<ConsumeMode>()
         var hpWatts: Int? = 500
         var gridWatts: Int? = -1000
@@ -353,7 +363,7 @@ class EnergyManagerTest {
             override fun decideDegraded(gridPower: Watt, batteryPower: Watt) = strategy.decideDegraded(gridPower, batteryPower)
         }
         // The charger can't be read: storing heat doesn't need it, the grid meter includes it.
-        val ems = EnergyManager(World(meter, charger(null), emptyMap(), pump, battery), config, live, FakeControlStore(), heatStorage = HeatStorage(time))
+        val ems = EnergyManager(World(meter, charger(null), emptyMap(), pump, battery.takeIf { withBattery }), config, live, FakeControlStore(), heatStorage = HeatStorage(time))
         suspend fun sun(): ConsumeMode? { ems.tick(); time += 5.minutes; ems.tick(); return asked.lastOrNull() }
     }
 
@@ -362,6 +372,11 @@ class EnergyManagerTest {
         assertEquals(ConsumeMode.StoreHeat(Watt(3_000)), house.sun())
         assertEquals(ConsumeMode.Normal, house.asked.first(), "undoes whatever an earlier version left behind")
         assertEquals(true, house.ems.storingHeatFlow.value)
+    }
+
+    @Test fun `without a battery, all that is exported can be stored as heat`() = runTest {
+        val house = HeatHouse(withBattery = false).apply { gridWatts = -2500 }
+        assertEquals(ConsumeMode.StoreHeat(Watt(3_000)), house.sun()) // 2500 exported + 500 the heat pump uses already
     }
 
     @Test fun `turned off, the heat pump is only ever asked for normal`() = runTest {

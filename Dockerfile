@@ -1,6 +1,6 @@
 # ---- Stage 1: compile the web app to static files ----
 # Node is only a build tool: nothing from this stage but web/dist goes any further.
-FROM docker.io/library/node:24-slim AS web
+FROM docker.io/library/node:26-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -8,9 +8,9 @@ COPY web ./
 RUN npm run build
 
 # ---- Stage 2: build the fat jar ----
-# JDK major version must match the jvmTarget pinned in build.gradle.kts (24): an older JDK
-# rejects `-target 24` outright, and the runtime stage below must be >= it. Bump all three together.
-FROM docker.io/library/eclipse-temurin:24-jdk AS build
+# JDK major version must match the jvmTarget pinned in build.gradle.kts (25): an older JDK
+# rejects `-target 25` outright, and the runtime stage below must be >= it. Bump all three together.
+FROM docker.io/library/eclipse-temurin:25-jdk AS build
 WORKDIR /app
 
 # Warm the Gradle wrapper/deps cache on dependency files first for better layer caching.
@@ -24,7 +24,7 @@ COPY --from=web /web/dist ./web-dist
 RUN ./gradlew --no-daemon shadowJar -PwebDist=web-dist
 
 # ---- Stage 3: runtime ----
-FROM docker.io/library/eclipse-temurin:24-jre AS runtime
+FROM docker.io/library/eclipse-temurin:25-jre AS runtime
 WORKDIR /app
 
 # Run as a non-root user. Pre-create + own /data and /config so that a freshly-created

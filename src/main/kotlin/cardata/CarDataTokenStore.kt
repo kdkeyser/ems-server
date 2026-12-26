@@ -1,9 +1,10 @@
 package io.konektis.cardata
 
 import io.konektis.ocpp.db.dbQuery
-import org.jetbrains.exposed.sql.*
-import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.v1.core.*
+import org.jetbrains.exposed.v1.jdbc.*
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 object CarDataTokens : Table("cardata_tokens") {
     val clientId = varchar("client_id", 128)

@@ -1,8 +1,9 @@
 package io.konektis.ocpp.db
 
 import kotlinx.coroutines.Dispatchers
-import org.jetbrains.exposed.sql.Database
-import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
+import kotlinx.coroutines.withContext
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 
 /**
  * Open a file-based SQLite database for all non-time-series persistence.
@@ -15,4 +16,4 @@ fun openDatabase(path: String): Database =
 
 /** Run an Exposed transaction on the IO dispatcher (SQLite calls are blocking). */
 suspend fun <T> dbQuery(db: Database, block: suspend () -> T): T =
-    newSuspendedTransaction(Dispatchers.IO, db) { block() }
+    withContext(Dispatchers.IO) { suspendTransaction(db) { block() } }

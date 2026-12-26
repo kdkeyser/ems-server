@@ -4,7 +4,7 @@ import io.konektis.ocpp.freshTestDb
 import io.konektis.configureSecurity
 import io.ktor.server.application.Application
 import kotlinx.coroutines.runBlocking
-import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.v1.jdbc.Database
 
 /** A UserService on its own database, with cheap hashing and no failure delay. */
 fun testUserService(db: Database = freshTestDb(), failureDelayMs: Long = 0): UserService =

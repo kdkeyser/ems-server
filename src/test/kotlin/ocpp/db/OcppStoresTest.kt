@@ -1,7 +1,7 @@
 package io.konektis.ocpp.db
 
-import org.jetbrains.exposed.sql.transactions.transaction
-import org.jetbrains.exposed.sql.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import io.konektis.ManagerMode
 import io.konektis.ChargerMode
 import io.konektis.ocpp.AuthorizationStatus
@@ -159,7 +159,7 @@ class OcppStoresTest {
         val control = SqlControlStore(db).also { it.init() }
         tags.put("TAG1", AuthorizationStatus.Accepted)
         control.put("CP1", ChargerMode.FIXED, 10, true)
-        org.jetbrains.exposed.sql.transactions.transaction(db) {
+        org.jetbrains.exposed.v1.jdbc.transactions.transaction(db) {
             exec("UPDATE ${OcppIdTags.tableName} SET status = 'Someday'")
             exec("UPDATE ${OcppChargerControl.tableName} SET mode = 'SOMEDAY'")
         }

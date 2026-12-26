@@ -63,6 +63,21 @@ class OcppCommandsTest {
         assertEquals(CommandResult.Accepted, job.await())
     }
 
+    /** "Unknown" is how a charger says there was no limit, which is what was asked for. */
+    @Test
+    fun clearingWhenThereIsNoLimitSucceeds() = runTest {
+        for ((status, expected) in listOf("Unknown" to CommandResult.Accepted, "Rejected" to CommandResult.Refused)) {
+            val svc = newService()
+            val sent = mutableListOf<Frame>()
+            svc.registerSession("CP1", capturingSession(sent))
+            val job = async { svc.clearChargingProfile("CP1") }
+            runCurrent()
+            val id = Json.parseToJsonElement((sent.single() as Frame.Text).readText()).jsonArray[1].jsonPrimitive.content
+            svc.completeCall(id, buildJsonObject { put("status", status) })
+            assertEquals(expected, job.await(), status)
+        }
+    }
+
     @Test
     fun clearChargingProfileOmitsConnectorWhenNull() = runTest {
         val svc = newService()

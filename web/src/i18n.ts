@@ -151,6 +151,7 @@ const en = {
   carOff: 'Not connected to BMW: reading the battery level is switched off.',
   carConnecting: 'Connecting to BMW…',
   carConnected: 'Connected to BMW.',
+  carRetrying: "No connection to BMW; the server keeps trying. If this lasts, check the BMW server in the car's settings. The server's log says what went wrong.",
   carApproval: (until: string) => `BMW asks you to approve this connection. Before ${until}, open this address and enter the code:`,
   carNoAddress: "BMW gave no usable address. It is in the server's log.",
   carFailures: {
@@ -341,6 +342,7 @@ const nl: Texts = {
   carOff: 'Niet verbonden met BMW: het accuniveau uitlezen staat uit.',
   carConnecting: 'Verbinden met BMW…',
   carConnected: 'Verbonden met BMW.',
+  carRetrying: 'Geen verbinding met BMW; de server blijft proberen. Blijft dit duren, controleer dan de server van BMW in de instellingen van de auto. Het logboek van de server zegt wat er misging.',
   carApproval: (until) => `BMW vraagt je om deze verbinding goed te keuren. Open voor ${until} dit adres en vul de code in:`,
   carNoAddress: 'BMW gaf geen bruikbaar adres. Het staat in het logboek van de server.',
   carFailures: {

@@ -22,6 +22,8 @@ A new measurement, calculation or step starts in `Definition.kt` or `Periods.kt`
 for the web app's copy in `types.ts`, then show what else needs it. Saved dashboards contain these names, so never
 rename one.
 
+A bar that the period cuts off, or that isn't over yet, is lighter, and the tooltip and table call it incomplete.
+
 It needs the ClickHouse history to be on; see [adding-clickhouse-history.md](adding-clickhouse-history.md).
 
 ## Removing it

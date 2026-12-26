@@ -23,7 +23,10 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.server.websocket.WebSockets
 import io.ktor.websocket.*
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.spyk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.*
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -166,6 +170,29 @@ class LiveFeedTest {
             next()
             accounts.users.setPassword(accounts.family.id, "another-password")
             assertRefused()
+        }
+    }
+
+    @Test fun `a closed page is forgotten`() = runBlocking {
+        val listening = AtomicInteger()
+        fun counted(real: AutoCloseable) = listening.incrementAndGet().let { AutoCloseable { real.close(); listening.decrementAndGet() } }
+        val users = spyk(accounts.users)
+        val sessions = spyk(accounts.sessions)
+        every { users.onAccessEnded(any(), any()) } answers { counted(callOriginal()) }
+        every { sessions.onEnded(any(), any()) } answers { counted(callOriginal()) }
+        testApplication {
+            application {
+                install(ContentNegotiation) { json() }
+                install(WebSockets)
+                testSecurity(accounts)
+                configureUserApi(accounts.users, accounts.sessions)
+                configureLiveFeed(energyManager, status, users, sessions)
+            }
+            webSignIn("family", "family-pw").live {
+                next()
+                assertEquals(2, listening.get())
+            }
+            withTimeout(5_000) { while (listening.get() > 0) delay(10) }
         }
     }
 

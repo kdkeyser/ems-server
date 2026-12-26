@@ -93,13 +93,14 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
         }
     }
 
-    override suspend fun releaseToInverter() {
-        mutex.withLock {
-            if (!engaged) return@withLock
+    override suspend fun releaseToInverter(): Boolean {
+        return mutex.withLock {
+            if (!engaged) return@withLock false
             val disable = ByteArray(4).also { Endian.Big.pack(803, it, 0) }
             modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_CONTROL, 2, disable)
             engaged = false
             lastTarget = null
+            true
         }
     }
 

@@ -25,7 +25,8 @@ class DataCollector(
 
     private val workerPool = Executors.newFixedThreadPool(threads)
     private val dispatcher = workerPool.asCoroutineDispatcher()
-    private val healthMap = ConcurrentHashMap<String, DeviceHealth>()
+    /** By category as well, because an inverter can have any name. */
+    private val healthMap = ConcurrentHashMap<Pair<DeviceCategory, String>, DeviceHealth>()
 
     val statusStateFlow = MutableStateFlow<StatusState?>(null)
 
@@ -77,17 +78,17 @@ class DataCollector(
 
             val statuses = jobs.awaitAll()
 
-            val gridW = (healthMap["Grid meter"] as? DeviceHealth.Online)?.powerW
+            val gridW = online(DeviceCategory.GRID, "Grid meter")?.powerW
             val totalSolarW = world.solar.keys
-                .mapNotNull { (healthMap[it] as? DeviceHealth.Online)?.powerW }
+                .mapNotNull { online(DeviceCategory.SOLAR, it)?.powerW }
                 .takeIf { it.isNotEmpty() }
                 ?.sum()
-            val batteryOnline = if (world.battery != null) healthMap["battery"] as? DeviceHealth.Online else null
+            val batteryOnline = if (world.battery != null) online(DeviceCategory.BATTERY, "battery") else null
             val batteryW = batteryOnline?.powerW
             val batteryCharge = batteryOnline?.batterySoc
-            val chargerOnline = if (world.charger != null) healthMap["charger"] as? DeviceHealth.Online else null
+            val chargerOnline = if (world.charger != null) online(DeviceCategory.CHARGER, "charger") else null
             val chargerW = chargerOnline?.powerW
-            val heatpumpW = if (world.heatPump != null) (healthMap["heatpump"] as? DeviceHealth.Online)?.powerW else null
+            val heatpumpW = if (world.heatPump != null) online(DeviceCategory.HEAT_PUMP, "heatpump")?.powerW else null
 
             statusStateFlow.value = StatusState(
                 devices = statuses,
@@ -102,7 +103,9 @@ class DataCollector(
         }
     }
 
-    private fun previousLastSeen(name: String): Long? = when (val h = healthMap[name]) {
+    private fun online(category: DeviceCategory, name: String) = healthMap[category to name] as? DeviceHealth.Online
+
+    private fun previousLastSeen(category: DeviceCategory, name: String): Long? = when (val h = healthMap[category to name]) {
         is DeviceHealth.Online -> h.lastSeenAt
         is DeviceHealth.Offline -> h.lastSeenAt
         null -> null
@@ -111,16 +114,16 @@ class DataCollector(
     private suspend fun poll(name: String, category: DeviceCategory, block: suspend () -> DeviceHealth.Online): DeviceStatus {
         return try {
             val health = withTimeout(pollTimeoutMs) { block() }
-            healthMap[name] = health
+            healthMap[category to name] = health
             DeviceStatus(name, health, category)
         } catch (e: TimeoutCancellationException) {
             // A hung device must not stall the whole refresh cycle (awaitAll waits for every poll).
-            val health = DeviceHealth.Offline(previousLastSeen(name), "poll timed out after ${pollTimeoutMs}ms")
-            healthMap[name] = health
+            val health = DeviceHealth.Offline(previousLastSeen(category, name), "poll timed out after ${pollTimeoutMs}ms")
+            healthMap[category to name] = health
             DeviceStatus(name, health, category)
         } catch (e: Exception) {
-            val health = DeviceHealth.Offline(previousLastSeen(name), e.message)
-            healthMap[name] = health
+            val health = DeviceHealth.Offline(previousLastSeen(category, name), e.message)
+            healthMap[category to name] = health
             DeviceStatus(name, health, category)
         }
     }

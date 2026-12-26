@@ -4,6 +4,8 @@ import io.konektis.devices.Watt
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 private class FakeBatteryModbus : BatteryModbus {
     // record (register, first-4-byte int value) for each write
@@ -56,14 +58,14 @@ class SMABatteryGuardTest {
     @Test fun `release writes 803 only when engaged`() = runTest {
         val m = FakeBatteryModbus()
         val b = SMABattery(m)
-        b.releaseToInverter()                 // not engaged → no-op
+        assertFalse(b.releaseToInverter())    // not engaged → no-op
         assertEquals(emptyList(), m.writes)
         b.setChargingPower(Watt(500))
         m.writes.clear()
-        b.releaseToInverter()                 // engaged → 803
+        assertTrue(b.releaseToInverter())     // engaged → 803
         assertEquals(listOf(CONTROL to 803), m.writes)
         m.writes.clear()
-        b.releaseToInverter()                 // already released → no-op
+        assertFalse(b.releaseToInverter())    // already released → no-op
         assertEquals(emptyList(), m.writes)
     }
 

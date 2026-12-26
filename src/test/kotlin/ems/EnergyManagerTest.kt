@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.TestTimeSource
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private fun grid(power: Int?): Grid = mockk<Grid>().also {
@@ -77,7 +78,12 @@ private fun config() = Config(
 
 class EnergyManagerTest {
 
-    private fun manager(world: World) = EnergyManager(world, config(), SurplusPriorityStrategy(), FakeControlStore())
+    private val time = TestTimeSource()
+
+    private fun manager(world: World) = EnergyManager(world, config(), SurplusPriorityStrategy(time = time), FakeControlStore(), time = time)
+
+    /** Cycles at the usual pace. */
+    private suspend fun EnergyManager.cycles(count: Int, each: Duration = 5.seconds) = repeat(count) { tick(); time += each }
 
     @Test fun `tier1 full data runs cascade and balances the measured grid`() = runTest {
         val bat = battery(0)
@@ -104,11 +110,11 @@ class EnergyManagerTest {
             val ch = charger(0)
             val sent = mutableListOf<ChargerCommand>()
             coEvery { ch.apply(capture(sent)) } just runs
-            val strategy = SurplusPriorityStrategy(startAfterTicks = 1, stopAfterTicks = 2)
+            val strategy = SurplusPriorityStrategy(startAfter = Duration.ZERO, stopAfter = 5.seconds, time = time)
             val m = EnergyManager(World(g, ch, emptyMap(), heatPump, battery(0)), config(), strategy, FakeControlStore())
             m.tick()
             gridW = 2000 // the sun is gone
-            repeat(2) { m.tick() }
+            m.cycles(2)
             assertEquals(listOf(ChargerCommand.Charge(Ampere(13)), ChargerCommand.Charge(Ampere(6)), ChargerCommand.Stop), sent)
         }
     }
@@ -118,7 +124,7 @@ class EnergyManagerTest {
         val sent = mutableListOf<ChargerCommand>()
         coEvery { ch.apply(capture(sent)) } just runs
         val m = manager(World(grid(3000), ch, emptyMap(), heatpump(0), battery(0)))
-        repeat(5) { m.tick() }
+        m.cycles(6)
         assertEquals(emptyList(), sent, "a short gap changes nothing")
         m.tick()
         m.setCharging(ChargerControl(ChargerMode.FIXED, 10, charging = true))
@@ -126,29 +132,29 @@ class EnergyManagerTest {
         assertEquals(listOf(ChargerCommand.Stop, ChargerCommand.Charge(Ampere(10))), sent)
     }
 
-    @Test fun `blind releases from the 6th tick onward`() = runTest {
+    @Test fun `blind releases after half a minute, however long the cycles take`() = runTest {
         val bat = battery(0)
         val world = World(grid(null), null, emptyMap(), null, bat)
         val m = manager(world)
-        repeat(5) { m.tick() }
+        m.cycles(2, each = 15.seconds)
         coVerify(exactly = 0) { bat.releaseToInverter() }
-        m.tick() // 6th — first release
+        m.tick()
         coVerify(exactly = 1) { bat.releaseToInverter() }
-        m.tick() // 7th — retried each blind tick (SMABattery makes repeat releases a no-op)
+        m.tick() // asked again in every blind cycle: the first time may have failed, and more is a no-op
         coVerify(exactly = 2) { bat.releaseToInverter() }
     }
 
-    @Test fun `blind stops a solar-mode charger from the release tick onward`() = runTest {
+    @Test fun `blind stops a solar-mode charger once the battery is released`() = runTest {
         val ch = charger(0)
         val world = World(grid(null), ch, emptyMap(), null, battery(0))
         val m = manager(world)
-        repeat(5) { m.tick() }
+        m.cycles(6)
         coVerify(exactly = 0) { ch.apply(any()) } // solar mode: uncommanded while briefly blind
-        m.tick() // 6th blind tick — battery released AND charger stopped
+        m.tick()
         coVerify(exactly = 1) { ch.apply(ChargerCommand.Stop) }
     }
 
-    @Test fun `good tick resets blind counter`() = runTest {
+    @Test fun `a good reading starts the wait again`() = runTest {
         val bat = battery(0)
         val g = mockk<Grid>().also {
             coEvery { it.update() } just runs
@@ -160,8 +166,24 @@ class EnergyManagerTest {
         }
         val world = World(g, null, emptyMap(), null, bat)
         val m = manager(world)
-        repeat(7) { m.tick() }
-        coVerify(exactly = 0) { bat.releaseToInverter() } // never 6 consecutive blind
+        m.cycles(7, each = 10.seconds)
+        coVerify(exactly = 0) { bat.releaseToInverter() } // blind twice, for 20 seconds
+    }
+
+    @Test fun `time in MANUAL does not count as time without readings`() = runTest {
+        val ch = charger(0)
+        val sent = mutableListOf<ChargerCommand>()
+        coEvery { ch.apply(capture(sent)) } just runs
+        val m = manager(World(grid(null), ch, emptyMap(), null, battery(0)))
+        m.cycles(1)
+        m.setMode(ManagerMode.MANUAL)
+        m.cycles(20)
+        m.setMode(ManagerMode.AUTO)
+        sent.clear()
+        m.cycles(6)
+        assertEquals(emptyList(), sent)
+        m.tick()
+        assertEquals(listOf<ChargerCommand>(ChargerCommand.Stop), sent)
     }
 
     @Test fun `switching to MANUAL releases battery once`() = runTest {
@@ -248,7 +270,7 @@ class EnergyManagerTest {
         val bat = battery(0)
         val world = World(g, null, emptyMap(), null, bat)
         val m = manager(world)
-        repeat(EnergyManager.BLIND_RELEASE_TICKS) { m.tick() }
+        m.cycles(7)
         coVerify(exactly = 1) { bat.releaseToInverter() }
     }
 

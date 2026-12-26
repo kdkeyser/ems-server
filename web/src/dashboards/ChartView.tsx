@@ -4,7 +4,7 @@ import { today } from '../dates';
 import { SessionContext } from '../session';
 import { dashboards, failureOf, type Failure } from './api';
 import { EChart } from './EChart';
-import { chartOption, formatValue, stepNames, weekdayNames } from './options';
+import { chartOption, formatValue, hasLighterBars, stepNamesOf, weekdayNames } from './options';
 import { fit, isValid, measurementsOf, selected, titleOf, unitOf } from './rules';
 import { texts } from './texts';
 import type { ChartData, Content, Exact, QueryPeriod } from './types';
@@ -21,7 +21,7 @@ function showsNow(period: QueryPeriod): boolean {
 
 type Shown = { content: Content; data: ChartData };
 
-/** The data of a chart. What was shown stays until the new data is there; an answer that arrives too late is ignored. */
+/** The data of a chart. What was shown stays until the new data is there; a question that is outdated by then is cancelled. */
 function useChartData(content: Content, period: QueryPeriod) {
   const session = useContext(SessionContext);
   const [shown, setShown] = useState<Shown>();
@@ -31,16 +31,16 @@ function useChartData(content: Content, period: QueryPeriod) {
   const question = JSON.stringify({ content, period });
 
   useEffect(() => {
-    let outdated = false;
+    const outdated = new AbortController();
     const load = async (quietly: boolean) => {
       if (!quietly) setBusy(true);
       try {
-        const data = await dashboards.data(content, period);
-        if (outdated) return;
+        const data = await dashboards.data(content, period, outdated.signal);
+        if (outdated.signal.aborted) return;
         setShown({ content, data });
         setFailure(undefined);
       } catch (e) {
-        if (outdated) return;
+        if (outdated.signal.aborted) return;
         const code = failureOf(e);
         if (code === 'signed_out') session?.signedOut();
         else if (!quietly) setFailure(code);
@@ -54,7 +54,7 @@ function useChartData(content: Content, period: QueryPeriod) {
     }
     void load(false);
     const timer = showsNow(period) ? setInterval(() => void load(true), REFRESH_MS) : undefined;
-    return () => { outdated = true; clearInterval(timer); };
+    return () => { outdated.abort(); clearInterval(timer); };
   }, [question, attempt]); // the question stands for the content and the period
   return { shown, failure, busy, reload: () => setAttempt((n) => n + 1) };
 }
@@ -86,6 +86,7 @@ export function ChartView({ title, content: chosen, period, onZoom }: Props) {
       {!failure && shown && option && !empty && (
         <Box aria-busy={busy} sx={{ opacity: busy ? 0.5 : 1 }}>
           <EChart option={option} label={name} {...zooming} />
+          {hasLighterBars(shown.content, shown.data) && <Typography variant="caption" component="p" color="textSecondary">{t.lighterBars}</Typography>}
           <AsTable {...shown} />
         </Box>
       )}
@@ -110,7 +111,7 @@ function Rows({ content, data }: Shown) {
   const t = texts();
   // Over time a row per step; in a heatmap a row per hour, which leaves room for the seven days.
   const heads = data.type === 'heatmap' ? weekdayNames() : measurementsOf(content).map((m) => t.measurement[m]);
-  const names = data.type === 'heatmap' ? data.values[0]!.map((_, hour) => `${hour}:00`) : stepNames(data.step, data.times).map((step) => step.long);
+  const names = data.type === 'heatmap' ? data.values[0]!.map((_, hour) => `${hour}:00`) : stepNamesOf(data).map((step) => step.long);
   return (
     <TableContainer sx={{ maxHeight: 320 }}>
       <Table size="small" stickyHeader sx={{ '& td, & th': { whiteSpace: 'nowrap' } }}>

@@ -153,7 +153,15 @@ describe('looking at a dashboard', () => {
     const user = open('/dashboards?id=1');
     await user.click(await screen.findByText('Als tabel tonen'));
     const rows = within(await screen.findByRole('table')).getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
-    expect(rows).toEqual([['', 'Zon'], ['za 26 dec 00:00', '1,5 kW'], ['za 26 dec 01:00', '1,5 kW']]);
+    expect(rows).toEqual([['', 'Zon'], ['za 26 dec 00:00', '1,5 kW'], ['za 26 dec 01:00 (onvolledig)', '1,5 kW']]);
+  });
+
+  test('explains the lighter bars, only where there are any', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A', { style: 'bars' }), chart(2, 'B')] });
+    open('/dashboards?id=1');
+    await waitFor(() => expect(drawings()).toEqual(['A', 'B']));
+    expect(screen.getAllByText('A lighter bar is not complete.')).toHaveLength(1);
   });
 
   test('a step too fine for the chosen period becomes automatic, without changing the chart', async () => {
@@ -271,7 +279,7 @@ describe('changing a dashboard', () => {
     await waitFor(() => expect(server.queries.at(-1)).toMatchObject({ content: { step: 'auto' }, period: { range: 'this_year' } }));
   });
 
-  test('an earlier preview that arrives late is ignored', async () => {
+  test('an earlier preview that takes long is cancelled', async () => {
     const { server, user } = await editing({ charts: [chart(1, 'A')] });
     await user.click(button('Change'));
     const form = screen.getByRole('dialog');
@@ -282,7 +290,7 @@ describe('changing a dashboard', () => {
     const drawn = () => JSON.parse(within(form).getByRole('img').textContent!).map((s: { name: string }) => s.name);
     await waitFor(() => expect(drawn()).toEqual(['Charger']));
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
-    expect(server.queries.some((q) => q.content.type === 'over_time' && q.content.measurements.length === 2)).toBe(true);
+    expect(server.cancelled).toBe(1);
     expect(drawn()).toEqual(['Charger']);
   });
 

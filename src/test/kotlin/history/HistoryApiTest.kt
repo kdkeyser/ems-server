@@ -42,7 +42,7 @@ class HistoryApiTest {
         val response = web.get("/api/history/energy?period=day&date=2026-12-26")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(
-            """{"bars":[{"date":"2026-12-26","solarWh":1500,"gridImportWh":null,"gridExportWh":null,"chargerWh":null,"heatpumpWh":null,"batteryChargedWh":null,"batteryDischargedWh":null}]}""",
+            """{"bars":[{"date":"2026-12-26","solarWh":1500,"gridImportWh":null,"gridExportWh":null,"chargerWh":null,"heatpumpWh":null,"batteryChargedWh":null,"batteryDischargedWh":null,"houseWh":null}]}""",
             response.bodyAsText(),
         )
     }

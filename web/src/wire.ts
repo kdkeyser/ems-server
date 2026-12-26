@@ -49,7 +49,7 @@ export const chargerConnections = ['NotConnected', 'Connected', 'Charging', 'Unk
 export type ChargerConnection = (typeof chargerConnections)[number];
 
 /** The `type` of the car connection's state. */
-export const carStates = ['off', 'connecting', 'approval_needed', 'connected', 'failed'] as const;
+export const carStates = ['off', 'connecting', 'approval_needed', 'connected', 'retrying', 'failed'] as const;
 export const carFailures = ['approval_expired', 'login_refused', 'error'] as const;
 export type CarFailure = (typeof carFailures)[number];
 

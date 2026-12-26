@@ -19,6 +19,10 @@ sealed interface CarState {
     @Serializable @SerialName("connected")
     data object Connected : CarState
 
+    /** The last attempt failed or the connection dropped; the next attempt follows by itself. */
+    @Serializable @SerialName("retrying")
+    data object Retrying : CarState
+
     /** Stopped until someone asks to try again or the car's settings change. */
     @Serializable @SerialName("failed")
     data class Failed(val reason: CarFailure) : CarState

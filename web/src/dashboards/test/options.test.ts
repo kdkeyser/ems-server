@@ -26,7 +26,7 @@ const labels = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map((m
 const midnight = Date.parse('2026-12-20T23:00:00Z') / 1000; // Monday 21 December at home
 const hours = (n: number) => Array.from({ length: n }, (_, i) => midnight + 3600 * i);
 const content: OverTime = { type: 'over_time', measurements: ['solar', 'grid'], calculation: 'average', step: 'hour', style: 'lines', stacked: false };
-const data = (times: number[], ...values: (number | null)[][]): ChartData => ({ type: 'over_time', from: times[0]!, to: times.at(-1)! + 3600, step: 'hour', times, values });
+const data = (times: number[], ...values: (number | null)[][]): ChartData => ({ type: 'over_time', from: times[0]!, to: times.at(-1)! + 3600, step: 'hour', times, incomplete: [], values });
 
 describe('over time', () => {
   test('is drawn in kW with a legend, and times below it', () => {
@@ -51,6 +51,15 @@ describe('over time', () => {
   test('stacked bars and one measurement draw as well', () => {
     draw({ ...content, measurements: ['solar', 'charger'], style: 'bars', stacked: true }, data(hours(3), [1, 2, 3], [1, null, 3]));
     expect(labels(draw({ ...content, measurements: ['battery_level'], style: 'area' }, data(hours(3), [40, 50, null])))).toEqual(expect.arrayContaining(['0', '100']));
+  });
+
+  test('a bar that is only part of a step is lighter, and says so', () => {
+    const bars: OverTime = { ...content, measurements: ['solar'], style: 'bars' };
+    const cut = { ...data(hours(3), [1000, 2000, 500]), incomplete: [hours(3)[2]!] };
+    const option = chartOption(bars, cut, false);
+    expect((option.series as { data: unknown[] }[])[0]!.data).toEqual([1, 2, { value: 0.5, itemStyle: { opacity: 0.45 } }]);
+    expect((option.xAxis as { data: string[] }).data[2]).toBe('Mon, Dec 21 02:00 (incomplete)');
+    draw(bars, cut);
   });
 
   test('steps are named for the clock at home', () => {

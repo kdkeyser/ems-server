@@ -1,5 +1,6 @@
 package io.konektis.users
 
+import io.konektis.ocpp.freshTestDb
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -125,5 +126,22 @@ class UserServiceTest {
     @Test fun `only admins have permissions`() {
         assertEquals(setOf(Permission.MANAGE_USERS, Permission.MANAGE_SETUP, Permission.CHANGE_MODE), Role.ADMIN.permissions())
         assertEquals(emptySet(), Role.USER.permissions())
+    }
+
+    @Test fun `a password an admin sets meanwhile is not overwritten by the user's own change`() = runBlocking {
+        val db = freshTestDb()
+        val admin = testUserService(db)
+        val anna = admin.add("anna", "old-password", Role.USER)
+        // The admin is just faster: their change lands while the user's new password is being hashed.
+        val hasher = PasswordHasher(iterations = 1) { password, salt, iterations ->
+            if (String(password) == "annas-new-password") runBlocking { admin.setPassword(anna.id, "set-by-admin") }
+            PasswordHasher.pbkdf2(password, salt, iterations)
+        }
+        val refused = assertFailsWith<UserException> {
+            UserService(db, hasher, failureDelayMs = 0).changeOwnPassword(anna.id, "old-password", "annas-new-password")
+        }
+        assertEquals(UserError.WrongPassword, refused.error)
+        assertNotNull(admin.verify("anna", "set-by-admin"))
+        assertNull(admin.verify("anna", "annas-new-password"))
     }
 }

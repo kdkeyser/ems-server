@@ -36,7 +36,7 @@ export type ConfigResponse = {
 export type FieldProblem = { field: string; code: ValidationCode };
 
 export type CarState =
-  | { type: 'off' | 'connecting' | 'connected' }
+  | { type: 'off' | 'connecting' | 'connected' | 'retrying' }
   | { type: 'approval_needed'; url: string | null; code: string; expiresAt: number }
   | { type: 'failed'; reason: CarFailure };
 
@@ -44,6 +44,8 @@ export type CarState =
 export type EnergyBar = {
   date: string; solarWh: number | null; gridImportWh: number | null; gridExportWh: number | null;
   chargerWh: number | null; heatpumpWh: number | null; batteryChargedWh: number | null; batteryDischargedWh: number | null;
+  /** Everything the house used, charger and heat pump included, as on Home. */
+  houseWh: number | null;
 };
 /** Averages over the 5 minutes from `ts` (seconds), with the signs of the EMS: the grid and battery are negative while exporting and discharging. */
 export type PowerPoint = {

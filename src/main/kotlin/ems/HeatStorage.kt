@@ -7,7 +7,6 @@ import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -17,12 +16,12 @@ import kotlin.time.TimeSource
  *
  * Both starting and stopping wait [SUSTAINED], so that clouds don't switch the compressor on and off.
  */
-class HeatStorage(private val time: TimeSource = GlobalTimeSource.source) {
+class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
     /** The limit of the running storage, or null when not storing. */
     private var limit: Int? = null
     /** Since when there is enough sun to start or, while storing, too little to go on. */
-    private var changeDue: TimeMark? = null
-    private var unknownSince: TimeMark? = null
+    private val changeDue = Lasting(time)
+    private val unknown = Lasting(time)
 
     /**
      * @param leftOver what the heat pump could use without importing: solar minus the house and the car. What
@@ -31,11 +30,10 @@ class HeatStorage(private val time: TimeSource = GlobalTimeSource.source) {
      */
     fun decide(leftOver: Watt?, batteryCharge: Int?, startFrom: Watt): ConsumeMode {
         if (leftOver == null || batteryCharge == null) {
-            val since = unknownSince ?: time.markNow().also { unknownSince = it }
-            if (since.elapsedNow() >= UNKNOWN_FOR) reset()
+            if (unknown.lasts(UNKNOWN_FOR)) reset()
             return answer()
         }
-        unknownSince = null
+        unknown.reset()
 
         val lowest = startFrom.value / 2
         val running = limit
@@ -53,20 +51,15 @@ class HeatStorage(private val time: TimeSource = GlobalTimeSource.source) {
     /** Back to normal, without memory of the sun so far. */
     fun reset() {
         limit = null
-        changeDue = null
+        changeDue.reset()
     }
 
     private fun answer(): ConsumeMode = limit?.let { ConsumeMode.StoreHeat(Watt(it)) } ?: ConsumeMode.Normal
 
     /** Whether [condition] has now held for [SUSTAINED] without a break. */
     private fun lasted(condition: Boolean): Boolean {
-        if (!condition) {
-            changeDue = null
-            return false
-        }
-        val since = changeDue ?: time.markNow().also { changeDue = it }
-        if (since.elapsedNow() < SUSTAINED) return false
-        changeDue = null
+        if (!changeDue.lasts(SUSTAINED, condition)) return false
+        changeDue.reset()
         return true
     }
 

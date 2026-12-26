@@ -75,6 +75,15 @@ fun Step.starts(window: Window): Sequence<Long> {
     return starts.takeWhile { it < window.to }
 }
 
+/** The steps in the [window] that lie partly outside it, or that [now] is in. */
+fun Step.incomplete(window: Window, now: Instant): List<Long> {
+    val all = starts(window).toList()
+    val ends = starts(Window(window.from, Long.MAX_VALUE)).drop(1)
+    return all.zip(ends.take(all.size).toList())
+        .filter { (start, end) -> start < window.from || end > window.to || now.epochSecond in start until end }
+        .map { it.first }
+}
+
 /** The finest step that still reads well: bars need more room than lines, so [few] of them. */
 fun Step.resolve(window: Window, few: Boolean): Step {
     if (this != Step.AUTO) return this

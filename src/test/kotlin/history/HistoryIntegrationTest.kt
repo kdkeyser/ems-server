@@ -86,7 +86,7 @@ class HistoryIntegrationTest {
             )))
             writer.flushOnce()
             val date = LocalDate.parse("2026-01-15")
-            val bar = EnergyBar("2026-01-15", 1000, 1000, 500, null, 600, 0, 500)
+            val bar = EnergyBar("2026-01-15", 1000, 1000, 500, null, 600, 0, 500, 2000)
             assertEquals(listOf(bar), repo.energy(HistoryPeriod.DAY, date).bars)
             assertEquals(listOf(bar), repo.energy(HistoryPeriod.WEEK, date).bars.filter { it.solarWh != null })
             assertEquals(bar, repo.energy(HistoryPeriod.MONTH, date).bars[14])

@@ -8,6 +8,8 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.request.receive
@@ -37,10 +39,14 @@ fun Application.configureDashboards(database: Database, clickhouse: ClickHouseCo
             route("/api/dashboards") {
                 get { call.explaining { respond(store.list(me())) } }
                 post { call.explaining { respond(HttpStatusCode.Created, store.add(me(), body())) } }
-                post("/query") {
-                    call.explaining {
-                        val (content, period) = body<QueryBody>()
-                        respond(queries.run(content, period))
+                route("/query") {
+                    // Someone who chose something else closes the request: stop asking ClickHouse, and let the next one go.
+                    install(HttpRequestLifecycle) { cancelCallOnClose = true }
+                    post {
+                        call.explaining {
+                            val (content, period) = body<QueryBody>()
+                            respond(queries.run(content, period))
+                        }
                     }
                 }
                 get("/{id}") { call.explaining { respond(store.get(me(), id())) } }

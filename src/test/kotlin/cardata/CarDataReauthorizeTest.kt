@@ -9,10 +9,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import kotlin.test.Test
@@ -160,6 +162,15 @@ class CarDataReauthorizeTest {
         val job = launch { CarDataMqttClient(config, auth).run {} }
         third.await()
         assertEquals(20_000, testScheduler.currentTime, "with a pause in between")
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun `an address where nobody answers is reported, while it keeps trying`() = runBlocking {
+        val states = Channel<CarState>(Channel.UNLIMITED)
+        val auth = auth("""{"id_token":"id","refresh_token":"new","expires_in":3600}""", HttpStatusCode.OK)
+        val job = launch { CarDataMqttClient(config, auth, { states.trySend(it) }, reconnectBackoff = 1.milliseconds).run {} }
+        assertEquals(List(2) { CarState.Retrying }, withTimeout(20_000) { List(2) { states.receive() } })
         job.cancelAndJoin()
     }
 

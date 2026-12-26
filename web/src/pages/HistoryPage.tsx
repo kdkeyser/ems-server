@@ -10,7 +10,7 @@ import { SessionContext } from '../session';
 import { historyPeriods, type ErrorCode, type HistoryPeriod } from '../wire';
 import { DayCharts } from './history/DayCharts';
 import { EnergyCharts } from './history/EnergyCharts';
-import { color, colorVariables, houseWh, total, type Source } from './history/series';
+import { color, colorVariables, total, type Source } from './history/series';
 
 type Shown = { period: HistoryPeriod; bars: EnergyBar[]; power?: PowerHistory };
 
@@ -90,7 +90,7 @@ function Totals({ bars }: { bars: EnergyBar[] }) {
   const t = texts();
   const all: { label: string; source: Source; value: (bar: EnergyBar) => number | null }[] = [
     { label: t.solar, source: 'solar', value: (b) => b.solarWh },
-    { label: t.house, source: 'house', value: houseWh },
+    { label: t.house, source: 'house', value: (b) => b.houseWh },
     { label: t.imported, source: 'grid', value: (b) => b.gridImportWh },
     { label: t.exported, source: 'grid', value: (b) => b.gridExportWh },
     { label: t.charger, source: 'charger', value: (b) => b.chargerWh },

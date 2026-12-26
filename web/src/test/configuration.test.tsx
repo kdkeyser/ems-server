@@ -198,6 +198,12 @@ describe('the car', () => {
     expect(server.count('POST /api/config/car-state/retry')).toBe(1);
   });
 
+  test('says that there is no connection while the server keeps trying', async () => {
+    await setup((s) => { s.carState = { type: 'retrying' }; });
+    expect(await screen.findByText(/check the BMW server/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   test('says when it is connected, and asks nothing without a car', async () => {
     const { server, user } = await setup();
     expect(await screen.findByText('Connected to BMW.')).toBeTruthy();

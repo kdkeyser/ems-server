@@ -20,9 +20,14 @@ import java.time.Instant
 /** W, Wh or %, by the calculation and measurement asked for. Null: no readings, or no such device. */
 @Serializable
 sealed interface ChartData {
-    /** `values[m][t]` is measurement m in the step that starts at `times[t]`. */
+    /**
+     * `values[m][t]` is measurement m in the step that starts at `times[t]`. The steps that start at
+     * [incomplete] are cut off by the period or aren't over yet, so they can't be compared with the others.
+     */
     @Serializable @SerialName("over_time")
-    data class OverTime(val from: Long, val to: Long, val step: Step, val times: List<Long>, val values: List<List<Int?>>) : ChartData
+    data class OverTime(
+        val from: Long, val to: Long, val step: Step, val times: List<Long>, val incomplete: List<Long>, val values: List<List<Int?>>,
+    ) : ChartData
 
     /** `values[day][hour]`, from Monday. */
     @Serializable @SerialName("heatmap")
@@ -39,18 +44,18 @@ class QueryRunner(private val config: ClickHouseConfig, private val http: HttpCl
         if (!config.enabled) throw DashboardException(DashboardError.history_off)
         val window = period.window(now)
         return when (content) {
-            is ChartContent.OverTime -> overTime(content, window)
+            is ChartContent.OverTime -> overTime(content, window, now)
             is ChartContent.Heatmap -> heatmap(content, window)
         }
     }
 
-    private suspend fun overTime(chart: ChartContent.OverTime, window: Window): ChartData {
+    private suspend fun overTime(chart: ChartContent.OverTime, window: Window, now: Instant): ChartData {
         val step = chart.step.resolve(window, few = chart.style == Style.BARS || chart.calculation == Calculation.ENERGY)
         val times = step.starts(window).take(MAX_STEPS + 1).toList()
         if (times.size > MAX_STEPS) throw DashboardException(DashboardError.too_many_steps)
         val rows = jsonRows(select(overTimeSql(config.database, chart, step, window))).associateBy { intField(it, "time")!!.toLong() }
         // Every step, so that a chart shows a gap instead of drawing across it.
-        return ChartData.OverTime(window.from, window.to, step, times,
+        return ChartData.OverTime(window.from, window.to, step, times, step.incomplete(window, now),
             chart.measurements.indices.map { m -> times.map { t -> rows[t]?.let { intField(it, "v$m") } } })
     }
 
@@ -66,6 +71,7 @@ class QueryRunner(private val config: ClickHouseConfig, private val http: HttpCl
                 basicAuth(config.user, config.password)
                 parameter("query", sql)
                 parameter("max_execution_time", 10)
+                parameter("cancel_http_readonly_queries_on_client_close", 1)
             }
             val body = response.bodyAsText()
             if (response.status.isSuccess()) return@withPermit body

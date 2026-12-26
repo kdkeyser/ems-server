@@ -85,12 +85,8 @@ class RolesTest {
         Endpoint(HttpMethod.Get, "/api/sessions"),
         Endpoint(HttpMethod.Get, "/api/config"),
         Endpoint(HttpMethod.Get, "/api/config/schema"),
-        Endpoint(HttpMethod.Get, "/api/config/grid"),
         Endpoint(HttpMethod.Get, "/api/config/car-state"),
         Endpoint(HttpMethod.Post, "/api/config/car-state/retry"),
-        Endpoint(HttpMethod.Get, "/api/config/settings"),
-        Endpoint(HttpMethod.Get, "/api/config/devices"),
-        Endpoint(HttpMethod.Get, "/api/config/devices/solar"),
         Endpoint(HttpMethod.Put, "/api/config/grid", """{"type":"P1HomeWizard","host":"6.6.6.6"}"""),
         Endpoint(HttpMethod.Delete, "/api/config/devices/solar/Roof"),
     )
@@ -131,13 +127,11 @@ class RolesTest {
         }
     }
 
-    @Test fun `config responses hold no passwords and can be saved back`() = server {
+    @Test fun `config responses hold no passwords, and a change keeps them`() = server {
         val shown = call(HttpMethod.Get, "/api/config", null, admin).bodyAsText()
         assertFalse("yaml-password" in shown || "ch-password" in shown || "websocket" in shown || "\"password\"" in shown, shown)
 
-        val document = kotlinx.serialization.json.Json.parseToJsonElement(shown)
-            .let { it as kotlinx.serialization.json.JsonObject }["config"].toString()
-        val saved = call(HttpMethod.Put, "/api/config", document.replace("192.168.1.1", "10.0.0.9"), admin)
+        val saved = call(HttpMethod.Put, "/api/config/grid", """{"type":"P1HomeWizard","host":"10.0.0.9"}""", admin)
         assertEquals(HttpStatusCode.OK, saved.status)
         assertFalse("yaml-password" in saved.bodyAsText() || "ch-password" in saved.bodyAsText())
         assertEquals("10.0.0.9", config.current().grid.host)

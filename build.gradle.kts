@@ -88,7 +88,6 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.netty)
-    implementation(libs.ktor.server.config.yaml)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.content.negotiation)

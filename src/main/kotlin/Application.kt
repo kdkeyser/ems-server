@@ -10,7 +10,6 @@ import io.konektis.devices.World
 import io.konektis.config.ClickHouseConfig
 import io.konektis.config.ConfigReloader
 import io.konektis.config.ConfigService
-import io.konektis.config.ConfigSource
 import io.konektis.config.ConfigStore
 import io.konektis.config.configureConfigApi
 import io.konektis.config.externalConfigFile

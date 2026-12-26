@@ -66,12 +66,32 @@ class ConfigServiceTest {
         assertEquals("172.16.0.5", resolved.grid.host)
     }
 
+    /** So that a setting can be retired: servers that run today have it in their file and in their database. */
+    @Test
+    fun `a key that no longer exists, in the file or in the stored document, doesn't stop the start`() {
+        val yaml = File.createTempFile("retired", ".yaml").apply { deleteOnExit() }
+        yaml.writeText("""
+            grid: { type: P1HomeWizard, host: 10.0.0.9, retiredKey: 1 }
+            devices: { car: [ { type: BMW, retiredKey: x } ] }
+            ocpp: { enabled: true, heartbeatInterval: 300, connectionTimeout: 60, retiredKey: 60 }
+            retiredBlock: { enabled: true }
+            configSource: database
+        """.trimIndent())
+        val file = loadConfig("/config.yaml", yaml.path)
+        assertEquals("10.0.0.9", file.grid.host)
+
+        val store = ConfigStore(freshTestDb()).also { it.init() }
+        store.save("""{"grid":{"type":"P1HomeWizard","host":"172.16.0.5","retiredKey":1},"devices":{"retiredKind":[]},""" +
+            """"ocpp":{"enabled":true,"heartbeatInterval":300,"connectionTimeout":60,"retiredKey":60},"retiredBlock":{}}""")
+        assertEquals("172.16.0.5", ConfigService(file, store).resolve().grid.host)
+    }
+
     @Test
     fun `update in file mode is rejected`() {
         val store = ConfigStore(freshTestDb()).also { it.init() }
         val service = ConfigService(cfg(ConfigSource.file), store).also { it.resolve() }
         assertFailsWith<ConfigReadOnlyException> {
-            service.update(cfg(ConfigSource.file, gridHost = "10.9.9.9"))
+            service.update { cfg(ConfigSource.file, gridHost = "10.9.9.9") }
         }
         assertNull(store.load(), "a rejected update must not write")
     }
@@ -82,7 +102,7 @@ class ConfigServiceTest {
         val service = ConfigService(cfg(ConfigSource.database, dbPath = "/data/ems.db"), store)
         service.resolve()  // seeds, version 1
 
-        val updated = service.update(cfg(ConfigSource.database, gridHost = "10.1.2.3", dbPath = "/tampered.db"))
+        val updated = service.update { cfg(ConfigSource.database, gridHost = "10.1.2.3", dbPath = "/tampered.db") }
 
         assertEquals("10.1.2.3", updated.grid.host)
         assertEquals("/data/ems.db", updated.database.path, "bootstrap stays from the file")
@@ -102,7 +122,7 @@ class ConfigServiceTest {
                 Battery(BatteryType.SMA_Sunny_Boy_Storage, "B", "1.1.1.2"),
             ))
         )
-        assertFailsWith<ConfigValidationException> { service.update(twoBatteries) }
+        assertFailsWith<ConfigValidationException> { service.update { twoBatteries } }
         assertEquals(1, service.version, "a rejected update must not bump the version")
     }
 

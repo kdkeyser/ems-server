@@ -37,8 +37,7 @@ private data class ErrorBody(val error: ApiError, val message: String)
 /**
  * REST config API, for admins: the web app's Configuration page, and scripts.
  *
- * The whole document is
- * editable via `PUT /api/config`, with convenience sub-resources for grid, individual devices and
+ * `GET /api/config` gives the whole document; it is changed in parts: the grid meter, one device, or the
  * settings. Every mutation is validated and, in `database` mode, persisted; in `file` mode mutations
  * are rejected (409). A successful mutation applies at once: `ConfigService.update` publishes on
  * `configFlow`, which [ConfigReloader] and the car connection follow.
@@ -47,8 +46,6 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     // Derived from the @Serializable config model; stable for the process lifetime, so build once.
     val schemaJson = json.encodeToString(ConfigSchemaBuilder.build())
-
-    fun current() = configService.current()
 
     suspend fun RoutingCall.respondConfig() {
         val (version, config) = configService.versioned()
@@ -83,12 +80,6 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
                 get("/schema") { call.respondText(schemaJson, ContentType.Application.Json) }
 
                 get { call.respondConfig() }
-                put {
-                    call.explainingRefusals {
-                        val candidate = receiveBody<Config>()
-                        applyChange { candidate }
-                    }
-                }
 
                 // How the connection to the car is doing, including the approval BMW asks for.
                 get("/car-state") {
@@ -100,7 +91,6 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
                     call.respond(HttpStatusCode.NoContent)
                 }
 
-                get("/grid") { call.respondText(json.encodeToString(current().grid), ContentType.Application.Json) }
                 put("/grid") {
                     call.explainingRefusals {
                         val grid = receiveBody<Grid>()
@@ -108,21 +98,11 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
                     }
                 }
 
-                get("/settings") {
-                    val c = current()
-                    call.respondText(json.encodeToString(Settings(c.ocpp, c.strategy, c.pollIntervalMs)),
-                        ContentType.Application.Json)
-                }
                 put("/settings") {
                     call.explainingRefusals {
                         val s = receiveBody<Settings>()
                         applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs) }
                     }
-                }
-
-                get("/devices") { call.respondText(json.encodeToString(current().devices), ContentType.Application.Json) }
-                get("/devices/{kind}") {
-                    call.explainingRefusals { respondText(kind().list(current().devices, json), ContentType.Application.Json) }
                 }
 
                 // Add one device of the given kind. The body is the device object for that kind.

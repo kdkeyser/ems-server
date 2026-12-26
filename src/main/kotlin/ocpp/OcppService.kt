@@ -134,11 +134,13 @@ class OcppService(
 
     suspend fun handleBootNotification(chargePointId: String, request: BootNotificationRequest): BootNotificationResponse {
         logger.info("BootNotification $chargePointId vendor=${request.chargePointVendor} model=${request.chargePointModel}")
+        val known = chargePoints.get(chargePointId) != null
         chargePoints.recordBoot(chargePointId, request.chargePointVendor, request.chargePointModel, request.firmwareVersion)
         val existing = chargePoints.get(chargePointId)
         val accepted = when {
             existing?.accepted == true -> true
-            config.acceptUnknownChargePoints -> { chargePoints.setAccepted(chargePointId, true); true }
+            // Only for one never seen before: an admin may have revoked a known one.
+            !known && config.acceptUnknownChargePoints -> { chargePoints.setAccepted(chargePointId, true); true }
             else -> false
         }
         val status = if (accepted) RegistrationStatus.Accepted else RegistrationStatus.Pending
@@ -291,7 +293,10 @@ class OcppService(
     }
 
     suspend fun listChargePoints() = chargePoints.all()
-    suspend fun setChargePointAccepted(id: String, accepted: Boolean) = chargePoints.setAccepted(id, accepted)
+    suspend fun setChargePointAccepted(id: String, accepted: Boolean) {
+        chargePoints.setAccepted(id, accepted)
+        sessions[id]?.registrationStatus = if (accepted) RegistrationStatus.Accepted else RegistrationStatus.Pending
+    }
     suspend fun listIdTags() = idTags.all()
     suspend fun putIdTag(idTag: String, status: String) = idTags.put(idTag, status)
     suspend fun deleteIdTag(idTag: String) = idTags.delete(idTag)

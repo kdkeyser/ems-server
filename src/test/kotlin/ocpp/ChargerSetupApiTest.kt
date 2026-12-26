@@ -68,6 +68,18 @@ class ChargerSetupApiTest {
         }
     }
 
+    @Test fun `revoking takes effect at once and survives a reboot of the charger`() = asAdmin {
+        ocpp.registerSession("CP1", mockk(relaxed = true))
+        known("CP1") // accepted by itself: acceptUnknownChargePoints is on in this test
+        assertTrue(ocpp.isCallAllowed("CP1"))
+        ok(HttpMethod.Put, "/api/chargers/CP1/accepted", """{"accepted":false}""")
+        assertFalse(ocpp.isCallAllowed("CP1"))
+        assertEquals(RegistrationStatus.Pending, ocpp.handleBootNotification("CP1", BootNotificationRequest("Acme", "X1")).status)
+        assertFalse(ocpp.isCallAllowed("CP1"))
+        ok(HttpMethod.Put, "/api/chargers/CP1/accepted", """{"accepted":true}""")
+        assertTrue(ocpp.isCallAllowed("CP1"))
+    }
+
     @Test fun `an unknown charger is not found, and not created`() = asAdmin {
         assertError(HttpStatusCode.NotFound, "charger_not_found", api(HttpMethod.Put, "/api/chargers/NOPE/accepted", """{"accepted":true}"""))
         for (action in listOf("reset", "clear-profiles"))

@@ -52,8 +52,6 @@ class DashboardStore(private val db: Database) {
         Unit
     }
 
-    suspend fun count(): Long = dbQuery(db) { Dashboards.selectAll().count() }
-
     /** The viewer's own first. */
     suspend fun list(viewer: Int): List<DashboardSummary> = dbQuery(db) {
         visibleTo(viewer).map { row ->

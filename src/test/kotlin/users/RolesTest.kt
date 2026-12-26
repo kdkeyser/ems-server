@@ -7,7 +7,7 @@ import io.konektis.configureControlApi
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.history.HistoryRepository
-import io.konektis.history.configureHistoryAuthenticated
+import io.konektis.history.configureHistoryApi
 import io.konektis.ocpp.*
 import io.konektis.ocpp.db.*
 import io.konektis.webSignIn
@@ -50,7 +50,7 @@ class RolesTest {
             val accounts = TestAccounts(db)
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
-            configureHistoryAuthenticated(ClickHouseConfig(enabled = false), HistoryRepository(ClickHouseConfig(), mockk()))
+            configureHistoryApi(ClickHouseConfig(enabled = false), HistoryRepository(ClickHouseConfig(), mockk()))
             configureControlApi(energyManager)
             configureChargerSetupApi(ocpp)
             configureConfigApi(config)
@@ -68,7 +68,7 @@ class RolesTest {
     private class Endpoint(val method: HttpMethod, val path: String, val body: String? = null)
 
     private val everyone = listOf(
-        Endpoint(HttpMethod.Get, "/history"),
+        Endpoint(HttpMethod.Get, "/api/history/power?date=2026-12-26"),
         Endpoint(HttpMethod.Get, "/api/me"),
         Endpoint(HttpMethod.Put, "/api/charging", """{"mode":"SOLAR","fixedAmps":16,"charging":true}"""),
         Endpoint(HttpMethod.Put, "/api/charging", """{"mode":"FIXED","fixedAmps":10,"charging":false}"""),
@@ -104,7 +104,7 @@ class RolesTest {
         for (login in listOf(admin, family)) for (e in everyone) {
             val status = call(e.method, e.path, e.body, login).status
             // 503: history answers, but ClickHouse is off in this test.
-            assertTrue(status.isSuccess() || e.path == "/history" && status == HttpStatusCode.ServiceUnavailable,
+            assertTrue(status.isSuccess() || e.path.startsWith("/api/history") && status == HttpStatusCode.ServiceUnavailable,
                 "${login.first}: ${e.method} ${e.path} -> $status")
         }
     }

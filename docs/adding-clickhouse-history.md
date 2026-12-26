@@ -6,7 +6,7 @@ and battery power (Watts), plus battery charge (%). Sign convention is the same 
 rest of the EMS — **negative = producing/exporting, positive = consuming/importing**, except solar, which is positive while producing.
 
 This integration is **read-only from the EMS's perspective** — it writes power data and
-answers `GET /history` queries; it never controls any device. It is **disabled by
+answers the History page and the dashboards; it never controls any device. It is **disabled by
 default** and requires no extra hardware beyond the ClickHouse container.
 
 ## Enabling it
@@ -30,11 +30,11 @@ clickhouse:
 ```
 
 When `enabled: false` (the default in `src/main/resources/config.yaml`) the writer is
-dormant and `GET /history` returns `503`.
+dormant and `/api/history` answers `503` (`history_off`).
 
 ### Authentication
 
-The writer and the `GET /history` query path both authenticate to ClickHouse over HTTP
+The writer and the queries both authenticate to ClickHouse over HTTP
 Basic, using `clickhouse.user` / `clickhouse.password` (default: `default` with an empty
 password). The bundled `docker-compose.yml` mounts
 `deploy/clickhouse/users.d/default.xml`, which pins the `default` user to **passwordless,
@@ -56,52 +56,15 @@ automatically on the first ClickHouse start. It creates:
 A materialized view (`ems.power_1m_mv`) feeds `power_1m` automatically as new rows
 arrive in `power_raw` — no manual intervention needed on a fresh deploy.
 
-## The `GET /history` API
+## Writing
 
-Authenticate with HTTP Basic using any EMS user account, the same
-as for the `/ws` endpoint.
+`HistoryWriter` collects the ticks and sends them every 30 seconds as one insert. When ClickHouse does not answer, it
+keeps the newest 10 000 rows (about 14 hours) and tries again. A server that stops sends what it still holds first:
+`HistoryWriter.close()`, with 5 seconds to do it.
 
-### Query parameters
+## The API of the History page
 
-| Parameter | Values | Default |
-|-----------|--------|---------|
-| `range` | `1h`, `6h`, `24h`, `7d`, `30d`, `365d` | `1h` |
-| `resolution` | `5s`, `1m` | auto: `5s` for ≤ 24h, `1m` for longer |
-
-### Response
-
-```json
-{
-  "resolution": "5s",
-  "points": [
-    {
-      "ts": 1749340800,
-      "gridPower": 420,
-      "solarPower": 1850,
-      "chargerPower": 3680,
-      "heatpumpPower": 0,
-      "batteryPower": -250,
-      "batteryCharge": 78
-    }
-  ]
-}
-```
-
-All power values are in Watts. `batteryCharge` is a percentage (0–100). `null` means the
-device reading was unavailable at that tick.
-
-### Status codes
-
-| Code | Meaning |
-|------|---------|
-| `200` | OK — JSON body as above |
-| `400` | Invalid `range` or `resolution` parameter |
-| `503` | ClickHouse disabled in config |
-| `502` | ClickHouse unreachable or query error |
-
-### For the web app
-
-The History page (`/energy`, every user) uses two addresses of its own, with a web session. Days start at
+The History page (`/energy`, every user) uses two addresses, with a web session. Days start at
 midnight in Belgium; `date` is any day in the period.
 
 | Address | Answer |
@@ -109,19 +72,21 @@ midnight in Belgium; `date` is any day in the period.
 | `/api/history/energy?period=day\|week\|month\|year&date=2026-12-26` | `bars`: Wh per day, or per month for a year |
 | `/api/history/power?date=2026-12-26` | `points`: average W per 5 minutes of that day |
 
-`null` means there were no readings, or there is no such device.
+`null` means there were no readings, or there is no such device. A refusal is `{"error": code}`: `history_off`
+(503), `history_unavailable` (502: ClickHouse does not answer, or sent something that can't be read) or
+`invalid_input` (422).
 
-### Example request
+What the house used is only known while the grid, the solar panels and the battery all give a reading. `houseWh`
+adds up the minutes in which it is known, and `houseMissingMinutes` says how many minutes with readings that leaves
+out. Above 0 the house used more than `houseWh`; the page then says "at least" and draws a lighter bar.
 
-```bash
-curl -u admin:yourpassword \
-  "https://ems.kenas.be/history?range=6h&resolution=1m"
-```
+There is no address for raw readings: for those, use Grafana ([adding-grafana-dashboards.md](adding-grafana-dashboards.md)).
 
-## Developer note: running the integration test
+## Developer note: the tests that need a real ClickHouse
 
-`HistoryIntegrationTest` uses Testcontainers to spin up a real ClickHouse instance. It
-requires a container socket. With rootless **podman**, enable it once:
+All SQL — of the History page, the dashboards and Grafana's panels — is only tested against a real ClickHouse, which
+Testcontainers starts (`withClickHouse` in `src/test/kotlin/history/TestClickHouse.kt`). That requires a container
+socket. With rootless **podman**, enable it once:
 
 ```bash
 systemctl --user enable --now podman.socket
@@ -129,8 +94,8 @@ export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"
 export TESTCONTAINERS_RYUK_DISABLED=true
 ```
 
-Then `./gradlew test` picks it up. Without a socket the test self-skips — it does not
-fail the build.
+Then `./gradlew test` picks it up. Without a socket these tests are **skipped**, and the build still succeeds. Set
+`REQUIRE_DOCKER=1` where that must not happen, such as the build of a release: then they fail instead.
 
 ## Migration note: backfilling `power_1m` from existing data
 

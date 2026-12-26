@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.net.Socket
@@ -41,12 +42,12 @@ class DashboardApiTest {
     private val db = freshTestDb()
     private val accounts = TestAccounts(db)
 
-    private fun server(test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+    private fun server(clickhouse: (sql: String) -> String = { "" }, test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
         application {
             install(ContentNegotiation) { json() }
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
-            configureDashboards(db, ClickHouseConfig(enabled = true), HttpClient(MockEngine { respond("") }))
+            configureDashboards(db, ClickHouseConfig(enabled = true), HttpClient(MockEngine { respond(clickhouse(it.url.parameters["query"]!!)) }))
         }
         test()
     }
@@ -164,7 +165,7 @@ class DashboardApiTest {
             accounts.users.remove(accounts.admin.id, accounts.family.id)
             assertEquals(emptyList(), admin().names())
         }
-        fun stored() = runBlocking { DashboardStore(db).count() }
+        fun stored() = transaction(db) { Dashboards.selectAll().count() }
         assertEquals(1, stored())
         DashboardStore(db).init()
         assertEquals(0, stored())

@@ -42,7 +42,7 @@ class HistoryApiTest {
         val response = web.get("/api/history/energy?period=day&date=2026-12-26")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(
-            """{"bars":[{"date":"2026-12-26","solarWh":1500,"gridImportWh":null,"gridExportWh":null,"chargerWh":null,"heatpumpWh":null,"batteryChargedWh":null,"batteryDischargedWh":null,"houseWh":null}]}""",
+            """{"bars":[{"date":"2026-12-26","solarWh":1500,"gridImportWh":null,"gridExportWh":null,"chargerWh":null,"heatpumpWh":null,"batteryChargedWh":null,"batteryDischargedWh":null,"houseWh":null,"houseMissingMinutes":0}]}""",
             response.bodyAsText(),
         )
     }
@@ -71,5 +71,10 @@ class HistoryApiTest {
 
     @Test fun `says so when the database does not answer`() = server(status = HttpStatusCode.InternalServerError) { web ->
         assertError(HttpStatusCode.BadGateway, "history_unavailable", web.get("/api/history/power?date=2026-12-26"))
+    }
+
+    @Test fun `says the same when the database sends what it shouldn't`() = server(body = """{"time":"soon"}""") { web ->
+        assertError(HttpStatusCode.BadGateway, "history_unavailable", web.get("/api/history/power?date=2026-12-26"))
+        assertError(HttpStatusCode.BadGateway, "history_unavailable", web.get("/api/history/energy?period=day&date=2026-12-26"))
     }
 }

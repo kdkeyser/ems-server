@@ -55,10 +55,15 @@ private fun Step.startSql(): String {
     }
 }
 
-/** Rows of `time` and `v0`, `v1`… in the order of the measurements. */
+const val HOUSE_MISSING = "house_missing"
+
+/** Rows of `time` and `v0`, `v1`… in the order of the measurements; [HOUSE_MISSING] minutes, where that matters. */
 fun overTimeSql(database: String, chart: ChartContent.OverTime, step: Step, window: Window): String {
     val values = chart.measurements.withIndex().joinToString { (i, m) -> "${value(database, m, chart.calculation, perHour = false)} AS v$i" }
-    return "SELECT ${step.startSql()} AS time, $values FROM (${minutes(database, window)}) GROUP BY time ORDER BY time FORMAT JSONEachRow"
+    // Energy is a sum: with minutes in which the house is unknown, a step has too little of it.
+    val missing = if (chart.calculation == Calculation.ENERGY && Measurement.HOUSE in chart.measurements)
+        ", countIf(isNull(${Measurement.HOUSE.sql(database)})) AS $HOUSE_MISSING" else ""
+    return "SELECT ${step.startSql()} AS time, $values$missing FROM (${minutes(database, window)}) GROUP BY time ORDER BY time FORMAT JSONEachRow"
 }
 
 /** Rows of `day` (Monday is 1), `hour` and `v0`. */

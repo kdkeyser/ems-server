@@ -86,6 +86,13 @@ On the next `docker compose up -d grafana` the updated JSON is loaded automatica
   inserting (`SELECT count(), max(ts) FROM ems.power_raw`) and that the dashboard time
   range covers when data started arriving.
 
+## Changing a panel
+
+The queries live in one place: `rawSql` in `deploy/grafana/dashboards/*.json`. `EnergyQueriesTest` runs each of
+them against a real ClickHouse, by the title of its panel, and `ClickHouseGrafanaUserTest` signs in with the deployed
+`deploy/clickhouse/users.d/grafana.xml`. A new panel needs a line in `EnergyQueriesTest`. Both need a container
+socket; see [adding-clickhouse-history.md](adding-clickhouse-history.md#developer-note-the-tests-that-need-a-real-clickhouse).
+
 ## Security note
 
 Grafana is intentionally **not** added to the Cloudflare tunnel. The tunnel stays scoped

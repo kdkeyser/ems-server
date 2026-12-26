@@ -1,99 +1,69 @@
 package io.konektis.history
 
-import io.konektis.config.ClickHouseConfig
 import io.konektis.ems.EMSState
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import kotlinx.coroutines.runBlocking
-import org.junit.Assume.assumeTrue
-import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.wait.strategy.Wait
-import org.testcontainers.utility.MountableFile
 import java.time.Instant
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlin.test.*
 
-/**
- * Boots a real ClickHouse, applies deploy/clickhouse-init.sql, writes via HistoryWriter, and reads
- * back via HistoryRepository. Docker-gated: skips (not fails) when no container socket is reachable.
- *
- * Uses a GenericContainer with an HTTP /ping wait rather than the JDBC-based ClickHouseContainer —
- * our code only ever talks to ClickHouse over HTTP, and the JDBC readiness probe is incompatible with
- * recent clickhouse-jdbc. The image entrypoint applies the init scripts before the foreground server
- * starts accepting connections, so once /ping returns 200 the schema already exists.
- *
- * Run with the podman socket exposed:
- *   DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock TESTCONTAINERS_RYUK_DISABLED=true \
- *     ./gradlew test --tests "io.konektis.history.HistoryIntegrationTest"
- */
+/** Writes with HistoryWriter into a real ClickHouse and reads back with HistoryRepository; see [withClickHouse]. */
 class HistoryIntegrationTest {
-    private fun dockerAvailable(): Boolean = runCatching {
-        org.testcontainers.DockerClientFactory.instance().isDockerAvailable
-    }.getOrDefault(false)
-
-    private fun state(grid: Int, soc: Int) = EMSState(
-        gridPower = grid, gridVoltage = 230, chargerPower = 0, heatpumpPower = 0,
-        solarPower = -500, batteryPower = 0, batteryCharge = soc,
+    private fun grid(watts: Int) = EMSState(
+        gridPower = watts, gridVoltage = 230, chargerPower = null, heatpumpPower = null, solarPower = null, batteryPower = null, batteryCharge = null,
     )
 
-    @Test
-    fun writeThenQueryRoundTrip() = runBlocking {
-        assumeTrue("Docker/podman socket not available; skipping", dockerAvailable())
+    @Test fun `what is written comes back as the energy and the power of a day`() = withClickHouse { cfg ->
+        val writer = HistoryWriter(cfg, clickHouseClient())
+        val repo = HistoryRepository(cfg, clickHouseClient())
 
-        val ch = GenericContainer("clickhouse/clickhouse-server:24.8").apply {
-            withExposedPorts(8123)
-            withCopyFileToContainer(
-                MountableFile.forClasspathResource("/clickhouse-init.sql"),
-                "/docker-entrypoint-initdb.d/init.sql",
-            )
-            waitingFor(Wait.forHttp("/ping").forPort(8123).forStatusCode(200))
-        }
+        // Two readings in one minute become their average, also of the battery level (70.5).
+        val noon = Instant.parse("2026-02-01T11:00:00Z")
+        for ((seconds, watts, level) in listOf(Triple(0L, -1200, 70), Triple(5L, -1100, 71)))
+            writer.enqueue(TimestampedEmsState(noon.plusSeconds(seconds), grid(watts).copy(batteryCharge = level)))
+        writer.flushOnce()
+        val averaged = repo.power(LocalDate.parse("2026-02-01")).points.single { it.gridPower != null }
+        assertEquals(Triple(noon.epochSecond, -1150, 71), Triple(averaged.ts, averaged.gridPower, averaged.batteryCharge))
 
-        ch.use { container ->
-            container.start()
-
-            val cfg = ClickHouseConfig(
-                enabled = true, host = container.host, port = container.getMappedPort(8123), database = "ems",
-            )
-            val writer = HistoryWriter(cfg, HttpClient(CIO))
-            val repo = HistoryRepository(cfg, HttpClient(CIO))
-
-            // Pin both ticks to the same wall-clock minute so the 1-minute aggregate is deterministic
-            // (one bucket) and both rows fall inside the H1 window.
-            val minute = Instant.now().truncatedTo(ChronoUnit.MINUTES)
-            writer.enqueue(TimestampedEmsState(minute, state(-1200, 70)))
-            writer.enqueue(TimestampedEmsState(minute.plusSeconds(5), state(-1100, 71)))
-            writer.flushOnce()
-
-            // Raw path: both ticks come back unaggregated from power_raw.
-            val raw = repo.query(HistoryRange.H1, HistoryResolution.RAW)
-            assertEquals(2, raw.points.size)
-            assertEquals(setOf(-1200, -1100), raw.points.map { it.gridPower }.toSet())
-
-            // 1-minute path: the materialized view + avgMerge collapse both ticks into one bucket
-            // averaging the two values (grid avg(-1200,-1100) = -1150, soc avg(70,71) rounds to 71).
-            val minuteAgg = repo.query(HistoryRange.D365, HistoryResolution.MINUTE)
-            assertEquals(1, minuteAgg.points.size, "both ticks share one minute bucket")
-            assertEquals(-1150, minuteAgg.points[0].gridPower)
-            assertEquals(71, minuteAgg.points[0].batteryCharge)
-
-            // The History page: a whole day at home, just after midnight and with both directions of the grid.
-            val midnight = LocalDate.parse("2026-01-15").atStartOfDay(HOME_ZONE).toInstant()
-            for (m in 0L until 60) writer.enqueue(TimestampedEmsState(midnight.plusSeconds(60 * m), EMSState(
+        // The History page: a whole day at home, just after midnight and with both directions of the grid.
+        val date = LocalDate.parse("2026-01-15")
+        val midnight = date.atStartOfDay(HOME_ZONE).toInstant()
+        writer.writeMinutes(midnight, 60) { m ->
+            EMSState(
                 gridPower = if (m < 30) 2000 else -1000, gridVoltage = 230, chargerPower = null, heatpumpPower = 600,
                 solarPower = 1000, batteryPower = -500, batteryCharge = 40,
-            )))
-            writer.flushOnce()
-            val date = LocalDate.parse("2026-01-15")
-            val bar = EnergyBar("2026-01-15", 1000, 1000, 500, null, 600, 0, 500, 2000)
-            assertEquals(listOf(bar), repo.energy(HistoryPeriod.DAY, date).bars)
-            assertEquals(listOf(bar), repo.energy(HistoryPeriod.WEEK, date).bars.filter { it.solarWh != null })
-            assertEquals(bar, repo.energy(HistoryPeriod.MONTH, date).bars[14])
-            assertEquals(bar.copy(date = "2026-01-01"), repo.energy(HistoryPeriod.YEAR, date).bars[0])
-            val power = repo.power(date).points
-            assertEquals(PowerPoint(midnight.epochSecond, 2000, 1000, null, 600, -500, 40), power[0])
-            assertEquals(listOf(-1000, null), listOf(power[11].gridPower, power[12].gridPower))
+            )
+        }
+        val bar = EnergyBar("2026-01-15", 1000, 1000, 500, null, 600, 0, 500, 2000, houseMissingMinutes = 0)
+        assertEquals(listOf(bar), repo.energy(HistoryPeriod.DAY, date).bars)
+        assertEquals(listOf(bar), repo.energy(HistoryPeriod.WEEK, date).bars.filter { it.solarWh != null })
+        assertEquals(bar, repo.energy(HistoryPeriod.MONTH, date).bars[14])
+        assertEquals(bar.copy(date = "2026-01-01"), repo.energy(HistoryPeriod.YEAR, date).bars[0])
+        val power = repo.power(date).points
+        assertEquals(PowerPoint(midnight.epochSecond, 2000, 1000, null, 600, -500, 40), power[0])
+        assertEquals(listOf(-1000, null), listOf(power[11].gridPower, power[12].gridPower))
+
+        // A day with 20 minutes during which the solar panels gave no reading: the house is known for 40 of them.
+        val gap = LocalDate.parse("2026-01-16")
+        writer.writeMinutes(gap.atStartOfDay(HOME_ZONE).toInstant(), 60) { m -> grid(1000).copy(solarPower = if (m < 20) null else 500, batteryPower = 0, heatpumpPower = 600) }
+        val partial = repo.energy(HistoryPeriod.DAY, gap).bars.single()
+        assertEquals(listOf(1000, 600, 1000, 20), listOf(partial.gridImportWh, partial.heatpumpWh, partial.houseWh, partial.houseMissingMinutes))
+    }
+
+    /** The clock goes forward on 29 March 2026 and back on 25 October, both Sundays: days of 23 and 25 hours. */
+    @Test fun `a day on which the clock changes is one bar of 23 or 25 hours`() = withClickHouse { cfg ->
+        val writer = HistoryWriter(cfg, clickHouseClient())
+        val repo = HistoryRepository(cfg, clickHouseClient())
+        for ((day, hours) in listOf("2026-03-29" to 23, "2026-10-25" to 25)) {
+            val date = LocalDate.parse(day)
+            // 1 kW from an hour before the day starts at home until an hour after it ends.
+            writer.writeMinutes(date.atStartOfDay(HOME_ZONE).toInstant().minusSeconds(3600), (hours + 2) * 60) { grid(1000) }
+
+            assertEquals(listOf(hours * 1000), repo.energy(HistoryPeriod.DAY, date).bars.map { it.gridImportWh }, day)
+            assertEquals(listOf(null, null, null, null, null, 1000, hours * 1000), repo.energy(HistoryPeriod.WEEK, date).bars.map { it.gridImportWh }, day)
+            assertEquals(hours * 1000, repo.energy(HistoryPeriod.MONTH, date).bars[date.dayOfMonth - 1].gridImportWh, day)
+            assertEquals((hours + 2) * 1000, repo.energy(HistoryPeriod.YEAR, date).bars[date.monthValue - 1].gridImportWh, day)
+            val power = repo.power(date)
+            assertEquals(hours * 3600L, power.to - power.from, day)
+            assertEquals(List(hours * 12) { 1000 }, power.points.map { it.gridPower }, day)
         }
     }
 }

@@ -7,12 +7,13 @@ import io.ktor.server.application.Application
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlin.time.Duration.Companion.days
 
 /** The app's own page addresses; keep in step with the routes in web/src/App.tsx. */
-private val PAGES = listOf("/", "/login", "/users", "/account")
+private val PAGES = listOf("/", "/login", "/users", "/account", "/charger")
 
 /**
  * Serves the web app (built from `web/` by Gradle). Public, because it includes the login page; all
@@ -22,6 +23,9 @@ fun Application.configureWebApp() {
     val index = checkNotNull(Application::class.java.getResourceAsStream("/web/index.html")) { "The web app is not in the build" }
         .use { it.readBytes() }
     routing {
+        // Pages from before the web app, which people may have bookmarked.
+        for (old in listOf("/status", "/ocpp-ui")) get(old) { call.respondRedirect("/") }
+
         for (page in PAGES) get(page) {
             // The page names the current asset files, so it must be fresh after every deploy...
             call.response.header(HttpHeaders.CacheControl, "no-cache")

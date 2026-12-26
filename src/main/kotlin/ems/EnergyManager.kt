@@ -24,8 +24,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import java.time.Instant
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.time.Duration.Companion.seconds
+
+/** Whole amps, both ends included. */
+@Serializable
+data class AmpRange(val min: Int, val max: Int)
 
 class EnergyManager(
     private val worldHolder: WorldHolder,
@@ -68,6 +75,13 @@ class EnergyManager(
 
     private val chargerKey: String?
         get() = config.devices.charger.firstOrNull()?.let { it.chargePointId ?: it.name }
+
+    /** The whole amps the configured charger may be set to, or null without a charger. */
+    val chargerAmps: AmpRange?
+        get() = config.devices.charger.firstOrNull()?.chargingCurrent?.let {
+            val min = ceil(it.min).toInt()
+            AmpRange(min, maxOf(min, floor(it.max).toInt()))
+        }
 
     private fun defaultControl() =
         ChargerControl(ChargerMode.SOLAR, config.devices.charger.firstOrNull()?.chargingCurrent?.max?.toInt() ?: 16, true)

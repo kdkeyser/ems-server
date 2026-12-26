@@ -30,6 +30,7 @@ data class Session(val user: User, val tokenHash: String, val renewed: Boolean)
  */
 class SessionService(private val db: Database, private val now: () -> Long = System::currentTimeMillis) {
     private val random = SecureRandom()
+    private val ended = EndListeners<String>()
 
     /** A token for a new session, or null if the user was removed or changed password since [user] was read. */
     suspend fun create(user: User): String? {
@@ -65,7 +66,17 @@ class SessionService(private val db: Database, private val now: () -> Long = Sys
 
     suspend fun end(tokenHash: String) {
         dbQuery(db) { UserSessions.deleteWhere { UserSessions.tokenHash eq tokenHash } }
+        ended.end(tokenHash)
     }
+
+    /**
+     * Runs [callback] when this session is signed out. An ended account is reported by
+     * [UserService.onAccessEnded] instead. Register before checking [exists]. [callback] must not block.
+     */
+    fun onEnded(tokenHash: String, callback: () -> Unit): AutoCloseable = ended.add(tokenHash, callback)
+
+    suspend fun exists(tokenHash: String): Boolean =
+        dbQuery(db) { !UserSessions.selectAll().where { UserSessions.tokenHash eq tokenHash }.empty() }
 
     fun hashOf(token: String): String =
         MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).toHexString()

@@ -14,7 +14,7 @@ describe('signing in', () => {
 
     await user.clear(screen.getByLabelText(/^Password/));
     await user.type(screen.getByLabelText(/^Password/), 'password1{Enter}');
-    expect(await screen.findByRole('link', { name: /Status/ })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: 'Energy' })).toBeTruthy();
   });
 
   test('returns to the page that was asked for', async () => {
@@ -32,7 +32,7 @@ describe('signing in', () => {
     expect((await screen.findByRole('alert')).textContent).toContain("can't be reached");
     server.offline = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('link', { name: /Status/ })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: 'Energy' })).toBeTruthy();
   });
 
   test('signing out returns to the login page', async () => {

@@ -526,4 +526,31 @@ class OcppServerTest {
             assertEquals("SecurityError", err[2].jsonPrimitive.content)
         }
     }
+
+    @Test
+    fun aRevokedChargerCanStillReportThatChargingStopped() = testApplication {
+        val db = io.konektis.ocpp.freshTestDb()
+        val service = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db),
+            OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60, callTimeoutSeconds = 1,
+                acceptUnknownChargePoints = true, autoProbeOnBoot = false)).also { it.initStores() }
+        application { install(WebSockets); configureOcppServer(service) }
+        val client = createClient { install(ClientWebSockets) }
+        client.webSocket("/ocpp/CP1", request = { header(HttpHeaders.SecWebSocketProtocol, "ocpp1.6") }) {
+            suspend fun call(action: String, payload: String) = run {
+                send(Frame.Text("""[2,"$action","$action",$payload]"""))
+                Json.parseToJsonElement((incoming.receive() as Frame.Text).readText()).jsonArray
+            }
+            call("BootNotification", """{"chargePointVendor":"V","chargePointModel":"M"}""")
+            val start = call("StartTransaction", """{"connectorId":1,"idTag":"EMS","meterStart":1000,"timestamp":"2026-12-26T10:00:00Z"}""")
+            val transaction = start[2].jsonObject["transactionId"]!!.jsonPrimitive.int
+            assertEquals(transaction, service.activeTransactionId("CP1", 1))
+
+            service.setChargePointAccepted("CP1", false)
+            assertEquals(4, call("StatusNotification", """{"connectorId":1,"errorCode":"NoError","status":"Available"}""")[0].jsonPrimitive.int)
+            call("StopTransaction", """{"transactionId":$transaction,"meterStop":8500,"timestamp":"2026-12-26T11:00:00Z"}""")
+            // Otherwise the EMS would still see a running session after accepting it again, and never start one.
+            assertEquals(null, service.activeTransactionId("CP1", 1))
+            assertEquals(8500, service.recentTransactions(1).single().meterStop)
+        }
+    }
 }

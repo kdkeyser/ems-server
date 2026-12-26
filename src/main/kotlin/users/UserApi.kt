@@ -3,14 +3,14 @@ package io.konektis.users
 import io.konektis.appendSessionCookie
 import io.konektis.clearSessionCookie
 import io.konektis.emsPrincipal
+import io.konektis.explainingRefusals
+import io.konektis.receiveBody
+import io.konektis.RefusedException
 import io.konektis.respondError
 import io.konektis.signedInOnWeb
 import io.konektis.withPermission
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
-import io.ktor.server.plugins.BadRequestException
-import io.ktor.server.plugins.ContentTransformationException
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.delete
@@ -90,24 +90,14 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
     }
 }
 
-private class InvalidBodyException : Exception()
-
-private suspend inline fun <reified T : Any> RoutingCall.receiveBody(): T = try {
-    receive<T>()
-} catch (_: BadRequestException) {
-    throw InvalidBodyException()
-} catch (_: ContentTransformationException) {
-    throw InvalidBodyException()
-}
-
 private fun RoutingCall.userId(): Int = parameters["id"]?.toIntOrNull() ?: throw UserException(UserError.not_found)
 
-private suspend fun RoutingCall.handlingErrors(block: suspend RoutingCall.() -> Unit) = try {
-    block()
-} catch (_: InvalidBodyException) {
-    respondError(HttpStatusCode.UnprocessableEntity, "invalid_input")
-} catch (e: UserException) {
-    respondError(e.error.status(), e.error.name)
+private suspend fun RoutingCall.handlingErrors(block: suspend RoutingCall.() -> Unit) = explainingRefusals {
+    try {
+        block()
+    } catch (e: UserException) {
+        throw RefusedException(e.error.status(), e.error.name)
+    }
 }
 
 private fun UserError.status(): HttpStatusCode = when (this) {

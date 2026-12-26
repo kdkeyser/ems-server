@@ -82,7 +82,9 @@ class OcppMessageHandler(private val service: OcppService) {
     }
 
     private suspend fun handleCall(chargePointId: String, uniqueId: String, action: String, payload: JsonObject): String {
-        val gated = action != Action.BootNotification.name && action != Action.Heartbeat.name
+        // StopTransaction too: a charger revoked while charging must be able to end that session, or the
+        // EMS would believe it still runs and not start a new one after the charger is accepted again.
+        val gated = action !in setOf(Action.BootNotification.name, Action.Heartbeat.name, Action.StopTransaction.name)
         if (gated && !service.isCallAllowed(chargePointId)) {
             return errorResponse(uniqueId, ErrorCode.SecurityError, "Charge point not accepted")
         }

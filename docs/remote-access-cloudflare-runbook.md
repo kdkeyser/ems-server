@@ -2,7 +2,7 @@
 
 Exposes the EMS app's two WebSocket endpoints (`/ws`, `/status-ws`) at
 `https://ems.kenas.be` over TLS, without a fixed IP or open ports. The charger
-endpoint (`/ocpp/{id}`) and the local admin pages (`/ocpp-ui`, `/status`, `/users`) stay LAN-only.
+endpoint (`/ocpp/{id}`) and the local admin pages (the web app, `/config-ui`) stay LAN-only.
 
 New to this? Start with the [Getting Started guide](remote-access-getting-started.md).
 See the design spec: `docs/superpowers/specs/2026-06-03-remote-access-cloudflare-design.md`.
@@ -68,16 +68,16 @@ In the tunnel's **Public Hostname** config, add (in order):
 2. Hostname `ems.kenas.be`, Path `^/status-ws$`, Service `http://ems-server:8080`
 3. A final **catch-all** rule → Service **`http_status:404`**
 
-The path is an **unanchored regular expression**: a plain `ws` also matches `/ocpp-ui/ws`,
+The path is an **unanchored regular expression**: a plain `ws` also matches
 `/ocpp/<id containing ws>` and anything else with "ws" in it. Keep the `^` and `$`, and check
-afterwards that the app still connects and that `/ocpp-ui/ws` returns 404 (step 7).
+afterwards that the app still connects and that `/api/live` returns 404 (step 7).
 
 Only `/ws` and `/status-ws` reach the server; every other path returns 404, so the admin pages and
 charger endpoint are never exposed.
 
 ## 6. Edge auth — WAF custom rule (shared-secret header)
 
-`/status-ws` is app-unauthenticated (the local `status.html` needs no creds), so we gate the public
+`/status-ws` is app-unauthenticated (it only carries read-only telemetry), so we gate the public
 hostname at the edge with a shared secret in a header. Cloudflare **Access** would also work but its
 dashboard now requires a payment method on file; the Free-plan **WAF custom rules** (5 included) do
 the same job — a secret over TLS — without one.
@@ -117,11 +117,12 @@ websocat -H "x-ems-edge-key: <secret>" "wss://ems.kenas.be/ws"
 # then type: {"type":"Authenticate","username":"<cfg user>","password":"<cfg pass>"}
 
 # not exposed
-curl -i -H "x-ems-edge-key: <secret>" https://ems.kenas.be/ocpp-ui/ws   # expect 404: the path rules are anchored
-curl -i https://ems.kenas.be/ocpp-ui   # expect 404
+curl -i -H "x-ems-edge-key: <secret>" https://ems.kenas.be/api/live   # expect 404
+curl -i -H "x-ems-edge-key: <secret>" https://ems.kenas.be/xws   # expect 404 from Cloudflare: the path rules are anchored
+curl -i -H "x-ems-edge-key: <secret>" https://ems.kenas.be/   # expect 404
 ```
 
-**LAN unchanged:** `http://<NAS-LAN-IP>:8080/status` still serves `status.html` with no creds;
+**LAN unchanged:** `http://<NAS-LAN-IP>:8080/` serves the web app, which asks for a login;
 the charger still connects to `ws://<NAS-LAN-IP>:8080/ocpp/CP01`.
 
 ## 8. Configure the app

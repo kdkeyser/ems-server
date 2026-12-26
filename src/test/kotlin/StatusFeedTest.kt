@@ -1,9 +1,5 @@
 package io.konektis
 
-import io.konektis.users.testSecurity
-import io.ktor.client.request.*
-import io.ktor.client.statement.*
-import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.testing.*
 import io.ktor.server.websocket.*
@@ -18,7 +14,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
 
-private fun ApplicationTestBuilder.installStatusPage(flow: kotlinx.coroutines.flow.Flow<StatusState?>) {
+private fun ApplicationTestBuilder.installStatusFeed(flow: kotlinx.coroutines.flow.Flow<StatusState?>) {
     application {
         install(WebSockets) {
             pingPeriod = 30.seconds
@@ -26,36 +22,11 @@ private fun ApplicationTestBuilder.installStatusPage(flow: kotlinx.coroutines.fl
             maxFrameSize = Long.MAX_VALUE
             masking = false
         }
-        testSecurity()
-        configureStatusPage(flow)
+        configureStatusFeed(flow)
     }
 }
 
-class StatusPageTest {
-
-    @Test
-    fun `GET slash status requires auth`() = testApplication {
-        installStatusPage(emptyFlow())
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/status").status)
-    }
-
-    @Test
-    fun `GET slash status returns 200 with HTML content type`() = testApplication {
-        installStatusPage(emptyFlow())
-        val response = client.get("/status") { basicAuth("admin", "secret") }
-        assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(
-            response.contentType()!!.match(ContentType.Text.Html),
-            "Expected text/html but got ${response.contentType()}"
-        )
-    }
-
-    @Test
-    fun `GET slash status response body contains EMS`() = testApplication {
-        installStatusPage(emptyFlow())
-        val body = client.get("/status") { basicAuth("admin", "secret") }.bodyAsText()
-        assertTrue(body.contains("EMS"), "Expected 'EMS' in response body")
-    }
+class StatusFeedTest {
 
     @Test
     fun `WS slash status-ws sends StatusState JSON when flow emits`() = testApplication {
@@ -71,7 +42,7 @@ class StatusPageTest {
             chargerW = null,
             heatpumpW = null
         )
-        installStatusPage(flowOf(state))
+        installStatusFeed(flowOf(state))
 
         val wsClient = createClient { install(ClientWebSockets) }
         wsClient.webSocket("/status-ws") {
@@ -83,7 +54,7 @@ class StatusPageTest {
 
     @Test
     fun `WS slash status-ws skips null values from flow`() = testApplication {
-        installStatusPage(flowOf(null))
+        installStatusFeed(flowOf(null))
 
         val wsClient = createClient { install(ClientWebSockets) }
         wsClient.webSocket("/status-ws") {

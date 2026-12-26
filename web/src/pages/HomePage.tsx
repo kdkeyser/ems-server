@@ -1,28 +1,24 @@
-import { Card, CardActionArea, CardContent, Stack, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Stack } from '@mui/material';
 import { texts } from '../i18n';
-import { useSession } from '../session';
+import { useLive } from '../live';
+import { Charging } from './home/Charging';
+import { EnergyFlow } from './home/EnergyFlow';
+import { ModeCard } from './home/ModeCard';
 
-/** Links to the pages that have not moved into this app yet. */
 export function HomePage() {
-  const t = texts();
-  const { me } = useSession();
-  const pages = [
-    { href: '/status', title: t.status, text: t.statusText },
-    { href: '/ocpp-ui', title: t.charger, text: t.chargerText },
-    ...(me.permissions.includes('MANAGE_SETUP') ? [{ href: '/config-ui', title: t.configuration, text: t.configurationText }] : []),
-  ];
+  const { state, lost } = useLive();
   return (
     <Stack spacing={2}>
-      {pages.map((page) => (
-        <Card key={page.href} variant="outlined">
-          <CardActionArea href={page.href}>
-            <CardContent>
-              <Typography variant="h6" component="h2">{page.title}</Typography>
-              <Typography color="textSecondary">{page.text}</Typography>
-            </CardContent>
-          </CardActionArea>
-        </Card>
-      ))}
+      {lost && <Alert severity="warning">{texts().connectionLost}</Alert>}
+      {!state && <CircularProgress sx={{ alignSelf: 'center', my: 4 }} />}
+      {state && (
+        <>
+          {/* Old values stay readable, but look old. */}
+          <Box sx={{ opacity: lost ? 0.5 : 1 }}><EnergyFlow status={state.status} /></Box>
+          {state.amps && <Charging live={state} amps={state.amps} disabled={lost} />}
+          <ModeCard mode={state.mode} disabled={lost} />
+        </>
+      )}
     </Stack>
   );
 }

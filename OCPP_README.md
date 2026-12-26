@@ -4,8 +4,8 @@ This project includes an OCPP 1.6J (Open Charge Point Protocol) Central System i
 built on Ktor WebSockets. Electric-vehicle charge points dial *in* to the server; the EMS reads
 their power and throttles their charging current to follow solar surplus.
 
-> **Operator guide.** For connecting and configuring a real charger (config fields, the `/ocpp-ui`
-> web page, capability detection, the Webasto hybrid fallback, troubleshooting), see
+> **Operator guide.** For connecting and configuring a real charger (config fields, the web app's
+> Charger setup page, capability detection, the Webasto hybrid fallback, troubleshooting), see
 > [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md). This file is the
 > protocol/implementation reference for developers.
 
@@ -16,7 +16,7 @@ their power and throttles their charging current to follow solar surplus.
 | [`ocpp/OcppMessages.kt`](src/main/kotlin/ocpp/OcppMessages.kt) | Serializable data classes for OCPP 1.6J message types (Core + Smart Charging + Remote Trigger), and the `Action` enum. |
 | [`ocpp/OcppServer.kt`](src/main/kotlin/ocpp/OcppServer.kt) | Ktor WebSocket endpoints, subprotocol negotiation, framing of the JSON-RPC array messages, and routing to the service. |
 | [`ocpp/OcppService.kt`](src/main/kotlin/ocpp/OcppService.kt) | DI singleton holding live session state (`StateFlow`); inbound handlers, request/response correlation, outbound commands, and runtime capability detection. |
-| [`ocpp/OcppWebUi.kt`](src/main/kotlin/ocpp/OcppWebUi.kt) | `/ocpp-ui` config + status web page, its live WebSocket, and the REST API. |
+| [`ocpp/ChargerSetupApi.kt`](src/main/kotlin/ocpp/ChargerSetupApi.kt) | The admins' API behind the web app's `/charger` page: chargers, idTags, sessions. |
 | [`ocpp/db/`](src/main/kotlin/ocpp/db/) | SQLite persistence (Exposed): charge-point allow-list, idTags, per-charger control settings, and transactions. |
 
 ## WebSocket Endpoints
@@ -83,7 +83,7 @@ OCPP support varies by charger, so the server detects two capabilities at runtim
 - **Power reading** — set once the charger reports a `Power.Active.Import` measurand in
   `MeterValues`.
 
-Both surface as pills on `/ocpp-ui`. When a charger lacks SmartCharging, run the Webasto
+The web app's `/charger` page says when either is missing. When a charger lacks SmartCharging, run the Webasto
 Modbus hybrid setup described in the [operator guide](docs/adding-an-ocpp-charger.md#5-capability-detection-and-the-webasto-fallback).
 
 ## Persistence
@@ -110,7 +110,7 @@ Tests live in [`src/test/kotlin/ocpp/`](src/test/kotlin/ocpp/) (package `io.kone
 - `OcppCommandsTest` — outbound commands (SetChargingProfile, RemoteStart/Stop, Reset, …)
 - `OcppCorrelationTest` — request/response id correlation and timeouts
 - `OcppCapabilityTest` — SmartCharging / power-read capability detection
-- `OcppWebUiTest` — the `/ocpp-ui` REST API and live status feed
+- `ChargerSetupApiTest` — the API behind the web app's `/charger` page
 
 Run them:
 
@@ -127,8 +127,8 @@ Run them:
 
 ## Scope
 
-- The OCPP endpoint and `/ocpp-ui` are **LAN-only** (no TLS/auth on `/ocpp`; `/ocpp-ui` needs
-  an EMS user account, and an admin for setup actions). The deployment trusts the local network.
+- The OCPP endpoint and the web app are **LAN-only** (no TLS/auth on `/ocpp`; the web app needs
+  an EMS user account, and an admin for setup). The deployment trusts the local network.
 - OCPP 2.0.1 is not supported.
 - Power is read from `Power.Active.Import`; deriving it from cumulative
   `Energy.Active.Import.Register` is not implemented.

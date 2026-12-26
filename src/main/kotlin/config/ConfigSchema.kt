@@ -34,6 +34,7 @@ data class ObjectSchema(val name: String, val fields: List<FieldSchema>)
 @Serializable
 data class ConfigSchema(
     val grid: ObjectSchema,
+    val settings: ObjectSchema,
     /** Keyed by API device kind (solar, charger, battery, heatPump, car) → its object shape. */
     val deviceKinds: Map<String, ObjectSchema>,
 )
@@ -42,6 +43,7 @@ data class ConfigSchema(
 object ConfigSchemaBuilder {
     fun build(): ConfigSchema = ConfigSchema(
         grid = objectSchema(Grid.serializer().descriptor),
+        settings = objectSchema(Settings.serializer().descriptor),
         deviceKinds = linkedMapOf(
             "solar" to objectSchema(Solar.serializer().descriptor),
             "charger" to objectSchema(Charger.serializer().descriptor),

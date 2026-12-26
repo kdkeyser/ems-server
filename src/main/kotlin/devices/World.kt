@@ -6,7 +6,8 @@ import io.konektis.config.Config
 import io.konektis.config.GridMeterType
 import io.konektis.config.HeatPumpType
 import io.konektis.config.SolarType
-import io.konektis.config.validatedOrThrow
+import io.konektis.config.orThrow
+import io.konektis.config.structuralErrors
 import io.konektis.devices.Heatpump.DaikinHeatpump
 import io.konektis.devices.Solar.SMASolar
 import io.konektis.devices.battery.Battery
@@ -42,7 +43,7 @@ data class World(
 
     companion object {
         fun fromConfig(config: Config, ocppService: OcppService): World {
-            config.validatedOrThrow()
+            config.structuralErrors().orThrow()
             val grid = when (config.grid.type) {
                 GridMeterType.P1HomeWizard -> P1Meter(config.grid.host)
             }

@@ -10,8 +10,12 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.testing.*
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class ConfigApiTest {
     private val json = ConfigService.DEFAULT_JSON
@@ -116,6 +120,73 @@ class ConfigApiTest {
         }
         assertEquals(HttpStatusCode.UnprocessableEntity, resp.status)
         val errors = json.decodeFromString<List<ValidationError>>(resp.bodyAsText())
-        assertEquals("devices.battery", errors.single().field)
+        assertEquals("devices.battery" to "only_one", errors.single().let { it.field to it.code })
+    }
+
+    @Test
+    fun `file mode still refuses every write`() = testApplication {
+        val store = ConfigStore(freshTestDb()).also { it.init() }
+        installApi(ConfigService(baseConfig(ConfigSource.file), store).also { it.resolve() })
+        val solar = json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1"))
+        val settings = json.encodeToString(Settings(OcppConfig(true, 300, 60), StrategyType.SurplusPriority, 5_000))
+        val writes = listOf(
+            Triple(HttpMethod.Put, "", json.encodeToString(baseConfig(ConfigSource.file))),
+            Triple(HttpMethod.Put, "/grid", json.encodeToString(Grid(GridMeterType.P1HomeWizard, "10.0.0.9"))),
+            Triple(HttpMethod.Put, "/settings", settings),
+            Triple(HttpMethod.Post, "/devices/solar", solar),
+            Triple(HttpMethod.Delete, "/devices/solar/Roof", null),
+        )
+        for ((method, path, body) in writes) {
+            val resp = client.request("/api/config$path") {
+                this.method = method
+                basicAuth("admin", "secret")
+                body?.let { contentType(ContentType.Application.Json); setBody(it) }
+            }
+            assertEquals(HttpStatusCode.Conflict, resp.status, "$method $path")
+            val error = json.parseToJsonElement(resp.bodyAsText()).jsonObject
+            assertEquals("config_read_only", error["error"]?.jsonPrimitive?.content)
+            assertNotNull(error["message"], "scripts read this")
+        }
+        assertNull(store.load(), "nothing may be stored")
+    }
+
+    @Test
+    fun `an unreadable body is refused with a code`() = testApplication {
+        installApi(service(ConfigSource.database))
+        for (body in listOf("not json", """{"type":"NoSuchType","name":"x","host":"y"}""", "{}")) {
+            val resp = client.post("/api/config/devices/solar") {
+                basicAuth("admin", "secret")
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            assertEquals(HttpStatusCode.UnprocessableEntity, resp.status, body)
+            assertEquals("invalid_input", json.parseToJsonElement(resp.bodyAsText()).jsonObject["error"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test
+    fun `changing an unknown device is a 404`() = testApplication {
+        installApi(service(ConfigSource.database))
+        val resp = client.put("/api/config/devices/solar/Nope") {
+            basicAuth("admin", "secret")
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1")))
+        }
+        assertEquals(HttpStatusCode.NotFound, resp.status)
+    }
+
+    @Test
+    fun `a device with a slash in its name can be changed and removed`() = testApplication {
+        val svc = service(ConfigSource.database)
+        svc.update { it.copy(devices = Devices(solar = listOf(Solar(SolarType.SMA_Sunny_Boy, "Roof/East", "127.0.0.1")))) }
+        installApi(svc)
+        val put = client.put("/api/config/devices/solar/Roof%2FEast") {
+            basicAuth("admin", "secret")
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "A/B", "127.0.0.1")))
+        }
+        assertEquals(listOf("A/B"), put.config().config.devices.solar.map { it.name })
+        val gone = client.delete("/api/config/devices/solar/A%2FB") { basicAuth("admin", "secret") }
+        assertEquals(emptyList(), gone.config().config.devices.solar)
     }
 }

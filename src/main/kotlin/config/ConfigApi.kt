@@ -2,10 +2,12 @@ package io.konektis.config
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.konektis.RefusedException
+import io.konektis.explainingRefusals
+import io.konektis.receiveBody
 import io.konektis.signedIn
 import io.konektis.users.Permission
 import io.konektis.withPermission
-import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
@@ -25,7 +27,7 @@ data class ConfigResponse(val source: ConfigSource, val version: Int, val config
 data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIntervalMs: Long)
 
 @Serializable
-private data class ErrorBody(val message: String)
+private data class ErrorBody(val error: String, val message: String)
 
 /**
  * REST config API + a small editor page, for admins.
@@ -48,12 +50,12 @@ fun Application.configureConfigApi(configService: ConfigService) {
         ContentType.Application.Json,
     )
 
-    // Validate + persist a candidate, translating the service's failure modes into HTTP status codes.
-    suspend fun RoutingCall.applyCandidate(candidate: Config) {
+    // Apply and persist a change, translating the service's failure modes into HTTP status codes.
+    suspend fun RoutingCall.applyChange(change: (Config) -> Config) {
         try {
-            respondConfig(configService.update(candidate))
+            respondConfig(configService.update(change))
         } catch (e: ConfigReadOnlyException) {
-            respondText(json.encodeToString(ErrorBody(e.message!!)),
+            respondText(json.encodeToString(ErrorBody("config_read_only", e.message!!)),
                 ContentType.Application.Json, HttpStatusCode.Conflict)
         } catch (e: ConfigValidationException) {
             respondText(json.encodeToString(e.errors),
@@ -73,10 +75,20 @@ fun Application.configureConfigApi(configService: ConfigService) {
                 get("/schema") { call.respondText(schemaJson, ContentType.Application.Json) }
 
                 get { call.respondConfig(current()) }
-                put { call.applyCandidate(call.receive<Config>()) }
+                put {
+                    call.explainingRefusals {
+                        val candidate = receiveBody<Config>()
+                        applyChange { candidate }
+                    }
+                }
 
                 get("/grid") { call.respondText(json.encodeToString(current().grid), ContentType.Application.Json) }
-                put("/grid") { call.applyCandidate(current().copy(grid = call.receive<Grid>())) }
+                put("/grid") {
+                    call.explainingRefusals {
+                        val grid = receiveBody<Grid>()
+                        applyChange { it.copy(grid = grid) }
+                    }
+                }
 
                 get("/settings") {
                     val c = current()
@@ -84,8 +96,10 @@ fun Application.configureConfigApi(configService: ConfigService) {
                         ContentType.Application.Json)
                 }
                 put("/settings") {
-                    val s = call.receive<Settings>()
-                    call.applyCandidate(current().copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs))
+                    call.explainingRefusals {
+                        val s = receiveBody<Settings>()
+                        applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs) }
+                    }
                 }
 
                 get("/devices") { call.respondText(json.encodeToString(current().devices), ContentType.Application.Json) }
@@ -104,45 +118,48 @@ fun Application.configureConfigApi(configService: ConfigService) {
 
                 // Add one device of the given kind. The body is the device object for that kind.
                 post("/devices/{kind}") {
-                    val d = current().devices
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.copy(solar = d.solar + call.receive<Solar>())
-                        "charger" -> d.copy(charger = d.charger + call.receive<Charger>())
-                        "battery" -> d.copy(battery = d.battery + call.receive<Battery>())
-                        "heatPump" -> d.copy(heatPump = d.heatPump + call.receive<HeatPump>())
-                        "car" -> d.copy(car = d.car + call.receive<Car>())
-                        else -> return@post call.respond(HttpStatusCode.NotFound)
+                    call.explainingRefusals {
+                        val add: (Devices) -> Devices = when (parameters["kind"]) {
+                            "solar" -> receiveBody<Solar>().let { new -> { d -> d.copy(solar = d.solar + new) } }
+                            "charger" -> receiveBody<Charger>().let { new -> { d -> d.copy(charger = d.charger + new) } }
+                            "battery" -> receiveBody<Battery>().let { new -> { d -> d.copy(battery = d.battery + new) } }
+                            "heatPump" -> receiveBody<HeatPump>().let { new -> { d -> d.copy(heatPump = d.heatPump + new) } }
+                            "car" -> receiveBody<Car>().let { new -> { d -> d.copy(car = d.car + new) } }
+                            else -> throw unknownDevice()
+                        }
+                        applyChange { it.copy(devices = add(it.devices)) }
                     }
-                    call.applyCandidate(current().copy(devices = devices))
                 }
 
                 // Replace the device with the given name (within its kind).
                 put("/devices/{kind}/{name}") {
-                    val d = current().devices
-                    val name = call.parameters["name"]!!
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.solar.replaceByName(name, call.receive<Solar>()) { it.name }?.let { d.copy(solar = it) }
-                        "charger" -> d.charger.replaceByName(name, call.receive<Charger>()) { it.name }?.let { d.copy(charger = it) }
-                        "battery" -> d.battery.replaceByName(name, call.receive<Battery>()) { it.name }?.let { d.copy(battery = it) }
-                        "heatPump" -> d.heatPump.replaceByName(name, call.receive<HeatPump>()) { it.name }?.let { d.copy(heatPump = it) }
-                        "car" -> d.car.replaceByName(name, call.receive<Car>()) { it.name }?.let { d.copy(car = it) }
-                        else -> return@put call.respond(HttpStatusCode.NotFound)
-                    } ?: return@put call.respond(HttpStatusCode.NotFound)
-                    call.applyCandidate(current().copy(devices = devices))
+                    call.explainingRefusals {
+                        val name = parameters["name"]!!
+                        val replace: (Devices) -> Devices = when (parameters["kind"]) {
+                            "solar" -> receiveBody<Solar>().let { new -> { d -> d.copy(solar = d.solar.replaceByName(name, new) { it.name }) } }
+                            "charger" -> receiveBody<Charger>().let { new -> { d -> d.copy(charger = d.charger.replaceByName(name, new) { it.name }) } }
+                            "battery" -> receiveBody<Battery>().let { new -> { d -> d.copy(battery = d.battery.replaceByName(name, new) { it.name }) } }
+                            "heatPump" -> receiveBody<HeatPump>().let { new -> { d -> d.copy(heatPump = d.heatPump.replaceByName(name, new) { it.name }) } }
+                            "car" -> receiveBody<Car>().let { new -> { d -> d.copy(car = d.car.replaceByName(name, new) { it.name }) } }
+                            else -> throw unknownDevice()
+                        }
+                        applyChange { it.copy(devices = replace(it.devices)) }
+                    }
                 }
 
                 delete("/devices/{kind}/{name}") {
-                    val d = current().devices
-                    val name = call.parameters["name"]!!
-                    val devices = when (call.parameters["kind"]) {
-                        "solar" -> d.copy(solar = d.solar.filterNot { it.name == name })
-                        "charger" -> d.copy(charger = d.charger.filterNot { it.name == name })
-                        "battery" -> d.copy(battery = d.battery.filterNot { it.name == name })
-                        "heatPump" -> d.copy(heatPump = d.heatPump.filterNot { it.name == name })
-                        "car" -> d.copy(car = d.car.filterNot { it.name == name })
-                        else -> return@delete call.respond(HttpStatusCode.NotFound)
+                    call.explainingRefusals {
+                        val name = parameters["name"]!!
+                        val remove: (Devices) -> Devices = when (parameters["kind"]) {
+                            "solar" -> { d -> d.copy(solar = d.solar.filterNot { it.name == name }) }
+                            "charger" -> { d -> d.copy(charger = d.charger.filterNot { it.name == name }) }
+                            "battery" -> { d -> d.copy(battery = d.battery.filterNot { it.name == name }) }
+                            "heatPump" -> { d -> d.copy(heatPump = d.heatPump.filterNot { it.name == name }) }
+                            "car" -> { d -> d.copy(car = d.car.filterNot { it.name == name }) }
+                            else -> throw unknownDevice()
+                        }
+                        applyChange { it.copy(devices = remove(it.devices)) }
                     }
-                    call.applyCandidate(current().copy(devices = devices))
                 }
             }
         } }
@@ -159,8 +176,10 @@ private fun JsonElement.withoutSecrets(): JsonElement {
     return JsonObject(jsonObject + ("config" to JsonObject(config - "websocket" + ("clickhouse" to clickhouse))))
 }
 
-/** Replace the single element whose name matches; null (→ 404) if no element matched. */
-private inline fun <T> List<T>.replaceByName(name: String, replacement: T, nameOf: (T) -> String): List<T>? {
-    if (none { nameOf(it) == name }) return null
+private fun unknownDevice() = RefusedException(HttpStatusCode.NotFound, "not_found")
+
+/** Replace the single element whose name matches; 404 if no element matched. */
+private inline fun <T> List<T>.replaceByName(name: String, replacement: T, nameOf: (T) -> String): List<T> {
+    if (none { nameOf(it) == name }) throw unknownDevice()
     return map { if (nameOf(it) == name) replacement else it }
 }

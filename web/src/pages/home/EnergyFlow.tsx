@@ -53,7 +53,7 @@ export function EnergyFlow({ status }: { status: Status | null }) {
                 ? <Typography color="error">{allOffline ? t.offline : '—'}</Typography>
                 : <>
                     <Typography sx={{ fontWeight: 600 }}>{formatWatts(node.watts)}</Typography>
-                    <Typography variant="caption" component="div" color={tone(node) === 'idle' ? 'textSecondary' : `${tone(node)}.main`}>
+                    <Typography variant="caption" component="div" sx={{ color: tone(node) === 'idle' ? 'text.secondary' : `${tone(node)}.main` }}>
                       {node.watts === 0 ? t.idle : node.words[node.watts > 0 ? 1 : 0]}
                     </Typography>
                   </>}
@@ -77,7 +77,7 @@ function Tile({ icon, label, x, y, children }: { icon: string; label: string; x:
     <Box
       component="li" aria-label={label}
       sx={{
-        position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: 108, px: 0.5, py: 0.75,
+        position: 'absolute', left: `${x}%`, top: `${y}%`, transform: 'translate(-50%, -50%)', width: { xs: 92, sm: 108 }, px: 0.5, py: 0.75,
         textAlign: 'center', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, lineHeight: 1.3,
       }}
     >

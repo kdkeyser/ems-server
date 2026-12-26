@@ -40,13 +40,14 @@ class EnergyManager(
     private val strategy: Strategy,
     private val controlStore: ControlStore,
     private val carDataService: CarDataService? = null,
+    private val heatStorage: HeatStorage = HeatStorage(),
 ) : Klogging {
 
     /** Fixed-graph convenience (tests and any caller without hot-reload): static world + config. */
     constructor(
         world: World, config: Config, strategy: Strategy,
-        controlStore: ControlStore, carDataService: CarDataService? = null,
-    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService)
+        controlStore: ControlStore, carDataService: CarDataService? = null, heatStorage: HeatStorage = HeatStorage(),
+    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService, heatStorage)
 
     // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
@@ -59,6 +60,10 @@ class EnergyManager(
 
     val emsStateFlow = MutableStateFlow(EMSState(null, null, null, null, null, null, null))
     val modeFlow = MutableStateFlow(ManagerMode.AUTO)
+
+    private val _storingHeatFlow = MutableStateFlow(false)
+    /** Whether the heat pump was asked to store heat. */
+    val storingHeatFlow: StateFlow<Boolean> = _storingHeatFlow.asStateFlow()
 
     /**
      * Non-conflating tap of every tick for the history collector. Unlike [emsStateFlow] (a StateFlow
@@ -150,9 +155,39 @@ class EnergyManager(
         val override = configMaxAmps()?.let { effectiveChargerCommand(it, connected) }
 
         when (mode) {
-            // Independent charger control (battery/heat pump already released on transition).
+            // Independent charger control (battery already released on transition).
             ManagerMode.MANUAL -> applyChargerCommand(override ?: ChargerCommand.Stop)
             ManagerMode.AUTO -> steer(readings(emsState), override)
+        }
+        steerHeatPump(emsState, mode)
+    }
+
+    /**
+     * Asks for normal whenever no heat is to be stored; the driver skips what it already asked. That also
+     * undoes what was left behind by a crash, or by versions that used Daikin's "forced off".
+     */
+    private suspend fun steerHeatPump(state: EMSState, mode: ManagerMode) {
+        val heatPump = world.heatPump
+        val using = state.heatpumpPower
+        if (heatPump == null || using == null) {
+            // Unreachable: every attempt would delay the next cycle. It starts again on normal.
+            heatStorage.reset()
+            _storingHeatFlow.value = false
+            return
+        }
+        val settings = config.devices.heatPump.firstOrNull()
+        val wanted = if (settings?.storeSolarHeat == true && mode == ManagerMode.AUTO && strategy.usesSolarSurplus) {
+            val leftOver = state.gridPower?.let { grid -> state.batteryPower?.let { Watt(it - grid + using) } }
+            heatStorage.decide(leftOver, state.batteryCharge, Watt(settings.storeFromWatts))
+        } else {
+            heatStorage.reset()
+            ConsumeMode.Normal
+        }
+        runCatchingLog("set the heat pump to $wanted") {
+            heatPump.setConsumeMode(wanted)
+            val storing = wanted is ConsumeMode.StoreHeat
+            if (storing != _storingHeatFlow.value) logger.info("Heat pump: $wanted")
+            _storingHeatFlow.value = storing
         }
     }
 
@@ -180,7 +215,6 @@ class EnergyManager(
                 batteryCharge = (state.batteryCharge ?: 0).toUShort(),
                 batteryPower = Watt(battery),
                 chargerPower = Watt(charger),
-                heatpumpPower = state.heatpumpPower?.let(::Watt),
                 chargerMinAmps = limits.min.toInt(),
                 chargerMaxAmps = limits.max.toInt(),
             )
@@ -242,9 +276,6 @@ class EnergyManager(
         world.battery?.let { battery ->
             runCatchingLog("release battery") { battery.releaseToInverter() }
         }
-        world.heatPump?.let { consumer ->
-            runCatchingLog("heatpump normal") { consumer.setConsumeMode(ConsumeMode.Unrestricted) }
-        }
         // TODO: charger release is best-effort. A full revert needs stopping the Webasto
         // keepalive (register 6000); not implemented. We simply stop sending setpoints.
     }
@@ -291,7 +322,7 @@ class EnergyManager(
                 val amps = c.fixedAmps.coerceIn(0, maxAmps)
                 if (amps == 0) ChargerCommand.Stop else ChargerCommand.Charge(Ampere(amps))
             }
-            ChargerMode.SOLAR -> if (strategy.chargesOnSolar) null else ChargerCommand.Stop
+            ChargerMode.SOLAR -> if (strategy.usesSolarSurplus) null else ChargerCommand.Stop
         }
     }
 
@@ -320,15 +351,6 @@ class EnergyManager(
                     }
                 } catch (e: Exception) {
                     logger.error("Failed to apply battery command", e)
-                }
-            }
-        }
-        decisions.heatpumpConsumeMode?.let { consumeMode ->
-            world.heatPump?.let { consumer ->
-                try {
-                    consumer.setConsumeMode(consumeMode)
-                } catch (e: Exception) {
-                    logger.error("Failed to set heat pump mode", e)
                 }
             }
         }

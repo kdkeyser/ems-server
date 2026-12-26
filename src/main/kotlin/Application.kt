@@ -117,6 +117,8 @@ class Main : Klogging {
                         runCatching { it.releaseToInverter() }
                     }
                 }
+                // After the battery: a heat pump that goes on storing heat does no harm.
+                withTimeoutOrNull(3_000) { component.worldHolder.current.releaseHeatPump() }
             }
         })
 

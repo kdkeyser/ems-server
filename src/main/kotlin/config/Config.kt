@@ -30,7 +30,15 @@ enum class HeatPumpType {
     DaikinHomeHub,
 }
 @Serializable
-data class HeatPump(val type: HeatPumpType, val name: String, val host: String)
+data class HeatPump(
+    val type: HeatPumpType,
+    val name: String,
+    val host: String,
+    /** Heat the hot water further on solar power that is left over once the battery is full; see ems/HeatStorage.kt. */
+    val storeSolarHeat: Boolean = false,
+    /** Start with at least this much left over. */
+    val storeFromWatts: Int = 2_000,
+)
 
 @Serializable
 enum class ChargerType {

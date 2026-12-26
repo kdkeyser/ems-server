@@ -24,6 +24,9 @@ private const val MAX_POLL_INTERVAL_MS = 10_000L
 /** The control loop waits for the charger, so the battery is not steered during this time. */
 private const val MAX_CALL_TIMEOUT_S = 30
 
+/** Below this, a compressor can't run; above it, no home has it left over. */
+private val STORE_FROM_WATTS = 500..20_000
+
 /** The most a home charger can deliver per phase. */
 private const val MAX_CHARGING_CURRENT = 63.0
 
@@ -44,6 +47,10 @@ fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
     devices.charger.forEachIndexed { i, c ->
         if (c.chargingCurrent.max > MAX_CHARGING_CURRENT)
             add(ValidationError("devices.charger[$i].chargingCurrent", "max is at most $MAX_CHARGING_CURRENT A", ValidationCode.bad_range))
+    }
+    devices.heatPump.forEachIndexed { i, h ->
+        if (h.storeFromWatts !in STORE_FROM_WATTS)
+            add(ValidationError("devices.heatPump[$i].storeFromWatts", "must be from ${STORE_FROM_WATTS.first} to ${STORE_FROM_WATTS.last} W", ValidationCode.bad_range))
     }
     if (pollIntervalMs > MAX_POLL_INTERVAL_MS)
         add(ValidationError("pollIntervalMs", "must be at most $MAX_POLL_INTERVAL_MS ms", ValidationCode.bad_range))

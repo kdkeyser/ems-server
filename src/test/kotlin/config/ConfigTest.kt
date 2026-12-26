@@ -155,4 +155,14 @@ class ConfigTest {
         assertEquals(9000, config.clickhouse.port)
         assertEquals("hist", config.clickhouse.database)
     }
+
+    @Test
+    fun `the power to start storing heat from must be realistic`() {
+        val config = loadConfig("/config.yaml", filePath = null)
+        fun problems(watts: Int) = config.copy(devices = config.devices.copy(
+            heatPump = listOf(HeatPump(HeatPumpType.DaikinHomeHub, "hp", "127.0.0.1", storeFromWatts = watts)),
+        )).validate().map { it.field to it.code }.filter { it.first.startsWith("devices.heatPump") }
+        for (ok in listOf(500, 2_000, 20_000)) assertEquals(emptyList(), problems(ok))
+        for (bad in listOf(499, 20_001, -1)) assertEquals(listOf("devices.heatPump[0].storeFromWatts" to ValidationCode.bad_range), problems(bad))
+    }
 }

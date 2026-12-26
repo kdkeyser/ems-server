@@ -24,9 +24,6 @@ class ConfigReloader(
             if (new.connections() != applied.connections()) {
                 worldHolder.swap(build(new)).shutdown()
                 logger.info("Devices reloaded: ${new.describeDevices()}")
-            } else if (new.strategy != applied.strategy) {
-                // The next strategy may not steer the heat pump at all, and would leave it throttled.
-                worldHolder.current.releaseHeatPump()
             }
             if (new.strategy != applied.strategy) logger.info("Control strategy: ${new.strategy}")
             applied = new
@@ -38,10 +35,11 @@ class ConfigReloader(
     }
 }
 
-/** What the drivers are built from. The charging current is left out: it is read live every cycle. */
+/** What the drivers are built from. Settings that are read live every cycle are left out. */
 private fun Config.connections() = grid to devices.copy(
     car = emptyList(),
     charger = devices.charger.map { it.copy(chargingCurrent = ChargingCurrent(0.0, 0.0)) },
+    heatPump = devices.heatPump.map { HeatPump(it.type, it.name, it.host) },
 )
 
 private fun Config.describeDevices(): String = buildList {

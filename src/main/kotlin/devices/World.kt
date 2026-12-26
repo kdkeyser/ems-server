@@ -37,7 +37,7 @@ data class World(
      * Releases this device graph after a new one replaced it. The safety-critical step comes first:
      * handing the battery back to the inverter (write 803) before its connection is dropped — the SMA
      * watchdog is too slow (≥15 min) to recover a stale setpoint. A heat pump that is no longer
-     * steered would otherwise stay throttled. Every step runs, also when one before it fails.
+     * steered would otherwise keep storing heat. Every step runs, also when one before it fails.
      */
     suspend fun shutdown() {
         battery?.let { releaseBattery(it) }
@@ -62,9 +62,9 @@ data class World(
         }
     }
 
-    /** Lifts any throttling; failures are only logged. */
+    /** Stops storing heat; failures are only logged. */
     suspend fun releaseHeatPump() {
-        heatPump?.let { attempt("return the heat pump to normal") { it.setConsumeMode(ConsumeMode.Unrestricted) } }
+        heatPump?.let { attempt("return the heat pump to normal") { it.setConsumeMode(ConsumeMode.Normal) } }
     }
 
     private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean = try {

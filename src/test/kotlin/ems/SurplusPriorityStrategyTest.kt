@@ -3,7 +3,6 @@ package io.konektis.ems
 import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
-import io.konektis.devices.smartConsumers.ConsumeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,7 +17,6 @@ class SurplusPriorityStrategyTest {
         solarPower: Int = 0,
         chargerPower: Int = 0,
         batteryPower: Int = 0,
-        heatpumpPower: Int = 0,
         batteryCharge: UShort = 50u,
         chargerMinAmps: Int = 6,
         chargerMaxAmps: Int = 32,
@@ -29,7 +27,6 @@ class SurplusPriorityStrategyTest {
         batteryCharge = batteryCharge,
         batteryPower = Watt(batteryPower),
         chargerPower = Watt(chargerPower),
-        heatpumpPower = Watt(heatpumpPower),
         chargerMinAmps = chargerMinAmps,
         chargerMaxAmps = chargerMaxAmps,
         chargerOverride = chargerOverride
@@ -48,7 +45,6 @@ class SurplusPriorityStrategyTest {
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -2000, chargerPower = 2000))
         assertEquals(ChargerCommand.Charge(Ampere(17)), decisions.chargerCommand)
         assertEquals(BatteryCommand.SetPower(Watt(2000)), decisions.batteryCommand)
-        assertTrue(decisions.heatpumpConsumeMode is ConsumeMode.Unrestricted)
     }
 
     @Test
@@ -85,20 +81,6 @@ class SurplusPriorityStrategyTest {
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -10000, chargerPower = 6000, chargerMaxAmps = 32))
         assertEquals(ChargerCommand.Charge(Ampere(32)), decisions.chargerCommand)
         assertEquals(BatteryCommand.SetPower(Watt(10000)), decisions.batteryCommand)
-    }
-
-    @Test
-    fun `heat pump unrestricted when surplus available`() {
-        val decisions = strategy.decide(snapshot(gridPower = -500, chargerPower = 0))
-        assertTrue(decisions.heatpumpConsumeMode is ConsumeMode.Unrestricted)
-    }
-
-    @Test
-    fun `heat pump throttled when in deficit`() {
-        // Importing 800W, heat pump using 1000W
-        val decisions = strategy.decide(snapshot(gridPower = 800, chargerPower = 0, heatpumpPower = 1000))
-        val mode = decisions.heatpumpConsumeMode
-        assertTrue(mode is ConsumeMode.SuggestConsumeUpTo)
     }
 
     @Test

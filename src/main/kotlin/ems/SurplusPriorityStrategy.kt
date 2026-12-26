@@ -3,15 +3,13 @@ package io.konektis.ems
 import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
-import io.konektis.devices.smartConsumers.ConsumeMode
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val VOLTAGE = 230 // single-phase installation; the only amps<->watts site
 
 /**
- * Surplus cascade: heat pump -> charger -> battery.
+ * Surplus cascade: charger -> battery. What the full battery leaves over may be stored as heat: [HeatStorage].
  *
  * The battery soaks up whatever grid imbalance the charger didn't. Because the battery's own power
  * cancels against its contribution to the grid reading, one full correction per tick (deadbeat,
@@ -45,7 +43,7 @@ class SurplusPriorityStrategy(
     private val startAfterTicks: Int = 12, // ~60 s at 5 s cadence
     private val stopAfterTicks: Int = 60,  // ~5 min at 5 s cadence
 ) : Strategy {
-    override val chargesOnSolar = true
+    override val usesSolarSurplus = true
 
     private var sessionActive = false
     private var startTicks = 0
@@ -55,13 +53,6 @@ class SurplusPriorityStrategy(
         // Available power = what charger + battery currently use, minus any grid import (or plus export).
         // gridPower: negative = exporting (surplus), positive = importing (deficit)
         val available = snapshot.chargerPower.value + snapshot.batteryPower.value - snapshot.gridPower.value
-
-        // Heat pump: unrestricted when surplus, throttled to currently-available headroom on deficit.
-        // Without a reading its headroom is unknown, so it is left alone.
-        val heatpumpMode: ConsumeMode? = snapshot.heatpumpPower?.let { power ->
-            if (available >= 0) ConsumeMode.Unrestricted
-            else ConsumeMode.SuggestConsumeUpTo(Watt(max(0, power.value + available)))
-        }
 
         val override = snapshot.chargerOverride
         val chargerCommand: ChargerCommand = if (override != null) {
@@ -84,7 +75,6 @@ class SurplusPriorityStrategy(
         return ControlDecisions(
             chargerCommand = chargerCommand,
             batteryCommand = BatteryCommand.SetPower(batteryTarget),
-            heatpumpConsumeMode = heatpumpMode
         )
     }
 

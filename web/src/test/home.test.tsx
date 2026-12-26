@@ -40,6 +40,13 @@ describe('energy', () => {
     expect(node('Battery').textContent).toContain('1.4 kWdischarging');
   });
 
+  test('says when the heat pump was asked to store solar heat', async () => {
+    const { live } = await home();
+    expect(node('Heat pump').textContent).not.toContain('storing heat');
+    live.send({ storingHeat: true });
+    expect(node('Heat pump').textContent).toContain('350 Wusingstoring heat');
+  });
+
   test('shows only the devices there are', async () => {
     const { live } = await home();
     live.status({ devices: [online('Grid meter', 'grid')], totalSolarW: null, batteryW: null, gridW: 400 });

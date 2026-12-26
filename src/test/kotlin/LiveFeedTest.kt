@@ -76,7 +76,7 @@ class LiveFeedTest {
         webSignIn("family", "family-pw").live {
             assertEquals(
                 Json.parseToJsonElement(
-                    """{"status":null,"charging":{"mode":"SOLAR","fixedAmps":32,"charging":true},"mode":"AUTO","car":null,"amps":{"min":6,"max":32}}"""
+                    """{"status":null,"charging":{"mode":"SOLAR","fixedAmps":32,"charging":true},"mode":"AUTO","car":null,"storingHeat":false,"amps":{"min":6,"max":32}}"""
                 ), next(),
             )
             energyManager.setMode(ManagerMode.MANUAL)

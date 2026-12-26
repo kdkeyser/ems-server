@@ -13,7 +13,6 @@ import io.konektis.devices.battery.BatteryState
 import io.konektis.devices.charger.OcppCharger
 import io.konektis.devices.grid.Grid
 import io.konektis.devices.grid.GridState
-import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.smartConsumers.SmartConsumerState
 import io.konektis.ocpp.ChargingRateUnitType
@@ -46,7 +45,7 @@ class OcppEmsIntegrationTest {
 
         val heatpump = mockk<SmartConsumer>(relaxed = true)
         coEvery { heatpump.getState() } returns
-            DeviceUpdate(GlobalTimeSource.source.markNow(), SmartConsumerState(Watt(0), ConsumeMode.Unrestricted))
+            DeviceUpdate(GlobalTimeSource.source.markNow(), SmartConsumerState(Watt(0)))
 
         val world = World(
             grid = grid,

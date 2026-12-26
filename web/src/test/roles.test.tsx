@@ -4,26 +4,24 @@ import { fakeServer } from './fakeServer';
 import { language, open } from './helpers';
 
 describe('what each role sees', () => {
-  test('a normal user sees status and charger, not setup or users', async () => {
+  test('a normal user sees Home and their account, not setup or users', async () => {
     fakeServer('Anna');
     open('/');
-    expect((await screen.findByRole('link', { name: /Status/ })).getAttribute('href')).toBe('/status');
-    expect(screen.getByRole('link', { name: /Charger/ }).getAttribute('href')).toBe('/ocpp-ui');
-    expect(screen.queryByRole('link', { name: /Configuration/ })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
+    await screen.findByRole('list', { name: 'Energy' });
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/account']);
   });
 
-  test('an admin also sees configuration and users', async () => {
+  test('an admin also sees charger setup, users and configuration', async () => {
     fakeServer('Koen');
     open('/');
-    expect((await screen.findByRole('link', { name: /Configuration/ })).getAttribute('href')).toBe('/config-ui');
-    expect(screen.getByRole('link', { name: 'Users' })).toBeTruthy();
+    await screen.findByRole('list', { name: 'Energy' });
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/charger', '/users', '/config-ui', '/account']);
   });
 
   test('a normal user opening the users page by hand is sent home', async () => {
     const server = fakeServer('Anna');
     open('/users');
-    expect(await screen.findByRole('link', { name: /Status/ })).toBeTruthy();
+    expect(await screen.findByRole('list', { name: 'Energy' })).toBeTruthy();
     expect(server.count('GET /api/users')).toBe(0);
   });
 });

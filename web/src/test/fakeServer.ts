@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import type { Charger, ChargingSession } from '../api';
+import { fakeLive } from './fakeLive';
 
 type Account = { id: number; username: string; role: 'admin' | 'user'; password: string; createdAt: number };
 
@@ -12,6 +14,17 @@ export function fakeServer(signedInAs?: string) {
     ] as Account[],
     session: undefined as string | undefined,
     calls: [] as string[],
+    bodies: [] as unknown[],
+    live: fakeLive(),
+    chargers: [
+      { id: 'CP1', accepted: true, vendor: 'Acme', model: 'X1', online: true, smartChargingSupported: true, powerReadable: true, connectors: [{ connectorId: 1, status: 'Charging', powerW: 7400 }] },
+    ] as Charger[],
+    idTags: ['TAG1'],
+    sessions: [] as ChargingSession[],
+    /** Whether the live feed reports a change right after it was requested. */
+    confirms: true,
+    /** Refuses this call with this error. */
+    refuse: undefined as { call: string; status: number; code: string } | undefined,
     offline: false,
     /** Answers this call once, then nothing: the connection dropped. */
     offlineAfter: (call: string) => { lastCall = call; },
@@ -31,6 +44,8 @@ export function fakeServer(signedInAs?: string) {
     if (server.offline) throw new TypeError('Failed to fetch');
     if (call === lastCall) server.offline = true;
     const body = init.body ? JSON.parse(init.body as string) : {};
+    if (init.body) server.bodies.push(body);
+    if (server.refuse?.call === call) return error(server.refuse.status, server.refuse.code);
 
     if (call === 'POST /api/login') {
       const account = server.accounts.find((a) => a.username.toLowerCase() === body.username.toLowerCase() && a.password === body.password);
@@ -48,7 +63,28 @@ export function fakeServer(signedInAs?: string) {
       me.password = body.password;
       return reply(204);
     }
+    if (call === 'PUT /api/charging') {
+      if (server.confirms) server.live.send({ charging: body });
+      return reply(204);
+    }
     if (me.role !== 'admin') return error(403, 'forbidden');
+    if (call === 'PUT /api/mode') {
+      if (server.confirms) server.live.send(body);
+      return reply(204);
+    }
+    if (call === 'GET /api/chargers') return reply(200, server.chargers);
+    if (call === 'GET /api/sessions') return reply(200, server.sessions);
+    if (call === 'GET /api/idtags') return reply(200, server.idTags);
+    const [, , resource, name] = path.split('/').map(decodeURIComponent);
+    if (resource === 'chargers') {
+      if (path.endsWith('/accepted')) server.chargers = server.chargers.map((c) => (c.id === name ? { ...c, accepted: body.accepted } : c));
+      return reply(204);
+    }
+    if (resource === 'idtags') {
+      server.idTags = server.idTags.filter((tag) => tag !== name);
+      if (init.method === 'PUT') server.idTags.push(name!);
+      return reply(204);
+    }
     if (call === 'GET /api/users') return reply(200, server.accounts.map(({ password: _, ...rest }) => rest));
     if (call === 'POST /api/users') {
       if (server.accounts.some((a) => a.username.toLowerCase() === body.username.toLowerCase())) return error(409, 'username_taken');

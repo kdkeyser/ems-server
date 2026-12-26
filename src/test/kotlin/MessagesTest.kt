@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Ampere
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,7 +10,7 @@ class MessagesTest {
     @Test
     fun `ChargerControlUpdate uses the agreed discriminator and encodes the control`() {
         val json = Json.encodeToString(
-            Message.ChargerControlUpdate(ChargerControl(ChargerMode.FIXED, 16, true)) as Message
+            Message.ChargerControlUpdate(ChargerControl(ChargerMode.FIXED, Ampere(16), true)) as Message
         )
         assertTrue(json.contains("\"type\":\"ChargerControlUpdate\""), "unexpected discriminator: $json")
         assertTrue(json.contains("\"mode\":\"FIXED\""), "missing mode: $json")

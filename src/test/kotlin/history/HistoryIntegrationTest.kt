@@ -1,13 +1,15 @@
 package io.konektis.history
 
+import io.konektis.devices.Watt
 import io.konektis.ems.EMSState
+import io.konektis.ems.emsStateOf
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.*
 
 /** Writes with HistoryWriter into a real ClickHouse and reads back with HistoryRepository; see [withClickHouse]. */
 class HistoryIntegrationTest {
-    private fun grid(watts: Int) = EMSState(
+    private fun grid(watts: Int) = emsStateOf(
         gridPower = watts, gridVoltage = 230, chargerPower = null, heatpumpPower = null, solarPower = null, batteryPower = null, batteryCharge = null,
     )
 
@@ -27,7 +29,7 @@ class HistoryIntegrationTest {
         val date = LocalDate.parse("2026-01-15")
         val midnight = date.atStartOfDay(HOME_ZONE).toInstant()
         writer.writeMinutes(midnight, 60) { m ->
-            EMSState(
+            emsStateOf(
                 gridPower = if (m < 30) 2000 else -1000, gridVoltage = 230, chargerPower = null, heatpumpPower = 600,
                 solarPower = 1000, batteryPower = -500, batteryCharge = 40,
             )
@@ -43,7 +45,7 @@ class HistoryIntegrationTest {
 
         // A day with 20 minutes during which the solar panels gave no reading: the house is known for 40 of them.
         val gap = LocalDate.parse("2026-01-16")
-        writer.writeMinutes(gap.atStartOfDay(HOME_ZONE).toInstant(), 60) { m -> grid(1000).copy(solarPower = if (m < 20) null else 500, batteryPower = 0, heatpumpPower = 600) }
+        writer.writeMinutes(gap.atStartOfDay(HOME_ZONE).toInstant(), 60) { m -> grid(1000).copy(solarPower = if (m < 20) null else Watt(500), batteryPower = Watt(0), heatpumpPower = Watt(600)) }
         val partial = repo.energy(HistoryPeriod.DAY, gap).bars.single()
         assertEquals(listOf(1000, 600, 1000, 20), listOf(partial.gridImportWh, partial.heatpumpWh, partial.houseWh, partial.houseMissingMinutes))
     }

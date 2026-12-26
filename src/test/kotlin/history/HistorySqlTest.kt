@@ -42,7 +42,7 @@ class HistorySqlTest {
         val rows = listOf(
             TimestampedEmsState(
                 java.time.Instant.ofEpochSecond(1749456000),
-                io.konektis.ems.EMSState(
+                io.konektis.ems.emsStateOf(
                     gridPower = -1200, gridVoltage = 230, chargerPower = 1100,
                     heatpumpPower = 800, solarPower = -3400, batteryPower = -1300,
                     batteryCharge = 72,
@@ -50,7 +50,7 @@ class HistorySqlTest {
             ),
             TimestampedEmsState(
                 java.time.Instant.ofEpochSecond(1749456005),
-                io.konektis.ems.EMSState(
+                io.konektis.ems.emsStateOf(
                     gridPower = null, gridVoltage = null, chargerPower = null,
                     heatpumpPower = null, solarPower = null, batteryPower = null,
                     batteryCharge = null,

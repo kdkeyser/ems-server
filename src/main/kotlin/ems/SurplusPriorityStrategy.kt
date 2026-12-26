@@ -1,5 +1,7 @@
 package io.konektis.ems
 
+import io.konektis.devices.Watt
+import io.konektis.devices.Volt
 import io.konektis.GlobalTimeSource
 import io.konektis.devices.Ampere
 import io.konektis.devices.charger.ChargerCommand
@@ -12,7 +14,7 @@ import kotlin.time.TimeSource
 /** As long as [EnergyManager] waits before it calls the surplus unknown. */
 private val FORGET_AFTER = 30.seconds
 
-private const val VOLTAGE = 230 // single-phase installation; the only amps<->watts site
+private val VOLTAGE = Volt(230u) // single-phase installation; the only amps<->watts site
 
 /**
  * Surplus cascade: charger -> battery. What the full battery leaves over may be stored as heat: [HeatStorage].
@@ -55,7 +57,7 @@ class SurplusPriorityStrategy(
 
         // Available power = what charger + battery currently use, minus any grid import (or plus export).
         // gridPower: negative = exporting (surplus), positive = importing (deficit)
-        val available = snapshot.chargerPower.value + snapshot.batteryPower.value - snapshot.gridPower.value
+        val available = snapshot.chargerPower + snapshot.batteryPower - snapshot.gridPower
 
         val override = snapshot.chargerOverride
         val chargerCommand: ChargerCommand = if (override != null) {
@@ -79,7 +81,7 @@ class SurplusPriorityStrategy(
      * Charger command for an unforced (solar) tick: hysteresis-gated session start/stop, and while
      * a session is active, the surplus mapped to amps with the min floor applied (see class KDoc).
      */
-    private fun solarSessionCommand(available: Int, minAmps: Int, maxAmps: Int): ChargerCommand {
+    private fun solarSessionCommand(available: Watt, minAmps: Ampere, maxAmps: Ampere): ChargerCommand {
         val minW = minAmps * VOLTAGE
         val change = if (sessionActive) changeDue.lasts(stopAfter, available < minW / 2) else changeDue.lasts(startAfter, available >= minW)
         if (change) {
@@ -87,6 +89,6 @@ class SurplusPriorityStrategy(
             changeDue.reset()
         }
         if (!sessionActive) return ChargerCommand.Stop
-        return ChargerCommand.Charge(Ampere((available / VOLTAGE).coerceIn(minAmps, maxAmps)))
+        return ChargerCommand.Charge((available / VOLTAGE).coerceIn(minAmps, maxAmps))
     }
 }

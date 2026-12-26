@@ -66,7 +66,6 @@ class WireNamesTest {
     @Test fun `the phone app knows every value the server sends`() {
         assertEquals(names(ManagerMode.serializer()), phoneNames("WsMessage", "ManagerMode"))
         assertEquals(names(ChargerMode.serializer()), phoneNames("WsMessage", "ChargerMode"))
-        assertEquals(names(Devices.serializer()), phoneNames("WsMessage", "Devices"))
         assertEquals(names(ChargerConnection.serializer()), phoneNames("ChargerConnection", "ChargerConnection"))
         assertEquals(names(DeviceCategory.serializer()) + "unknown", quoted(phone("DeviceCategory", "DeviceCategory"), '"'))
     }

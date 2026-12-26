@@ -28,8 +28,8 @@ class SurplusPriorityStrategyTest {
         gridPower = Watt(gridPower),
         batteryPower = Watt(batteryPower),
         chargerPower = Watt(chargerPower),
-        chargerMinAmps = chargerMinAmps,
-        chargerMaxAmps = chargerMaxAmps,
+        chargerMinAmps = Ampere(chargerMinAmps),
+        chargerMaxAmps = Ampere(chargerMaxAmps),
         chargerOverride = chargerOverride
     )
 

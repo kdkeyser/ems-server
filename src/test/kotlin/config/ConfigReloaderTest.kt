@@ -177,9 +177,9 @@ class ConfigReloaderTest {
             manager.tick()
             return sent.lastOrNull()
         }
-        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.SOLAR, 16, charging = true)))
-        assertEquals(ChargerCommand.Charge(Ampere(10)), commanded(ChargerControl(ChargerMode.FIXED, 10, charging = true)))
-        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.FIXED, 10, charging = false)))
+        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.SOLAR, Ampere(16), charging = true)))
+        assertEquals(ChargerCommand.Charge(Ampere(10)), commanded(ChargerControl(ChargerMode.FIXED, Ampere(10), charging = true)))
+        assertEquals(ChargerCommand.Stop, commanded(ChargerControl(ChargerMode.FIXED, Ampere(10), charging = false)))
     }
 
     @Test fun `a battery that misses the first release is asked again before its connection closes`() = runBlocking<Unit> {
@@ -196,7 +196,7 @@ class ConfigReloaderTest {
         val store = FakeControlStore()
         var config = named("Garage")
         fun manager() = EnergyManager(WorldHolder(world()), { config }, ConfiguredStrategy { config.strategy }, store)
-        val stopped = ChargerControl(ChargerMode.FIXED, 10, charging = false)
+        val stopped = ChargerControl(ChargerMode.FIXED, Ampere(10), charging = false)
         val before = manager()
         before.loadControl()
         before.setCharging(stopped)

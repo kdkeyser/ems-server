@@ -1,15 +1,15 @@
 package io.konektis.ems
 
+import io.konektis.devices.Ampere
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
-import kotlin.math.abs
 
 data class WorldSnapshot(
     val gridPower: Watt,          // signed: negative = exporting, positive = importing
     val batteryPower: Watt,       // net power: positive = charging, negative = discharging
     val chargerPower: Watt,
-    val chargerMinAmps: Int,      // from config: minimum amps before charger stops
-    val chargerMaxAmps: Int,      // from config: maximum amps
+    val chargerMinAmps: Ampere,      // from config: minimum amps before charger stops
+    val chargerMaxAmps: Ampere,      // from config: maximum amps
     val chargerOverride: ChargerCommand? = null  // non-null = forced command (Stop / Fixed); null = compute from surplus
 )
 
@@ -31,7 +31,7 @@ interface Strategy {
 }
 
 /** A grid imbalance below this is meter and control noise, which the battery must not chase back and forth. */
-private const val GRID_DEADBAND_W = 50
+private val GRID_DEADBAND = Watt(50)
 
 /**
  * The battery power that brings the grid to zero, from the grid and battery readings alone.
@@ -48,4 +48,4 @@ private const val GRID_DEADBAND_W = 50
  * the sun drops (observed as "charging the battery while importing from the grid").
  */
 fun balanceGrid(gridPower: Watt, batteryPower: Watt): Watt =
-    if (abs(gridPower.value) <= GRID_DEADBAND_W) batteryPower else Watt(batteryPower.value - gridPower.value)
+    if (gridPower.absolute <= GRID_DEADBAND) batteryPower else batteryPower - gridPower

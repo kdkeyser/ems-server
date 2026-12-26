@@ -17,8 +17,8 @@ class SimpleGridCompensationStrategyTest {
         gridPower = Watt(gridPower),
         batteryPower = Watt(batteryPower),
         chargerPower = Watt(0),
-        chargerMinAmps = 6,
-        chargerMaxAmps = 32,
+        chargerMinAmps = Ampere(6),
+        chargerMaxAmps = Ampere(32),
     )
 
     @Test

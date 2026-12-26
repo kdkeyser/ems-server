@@ -34,7 +34,6 @@ private suspend fun WebSocketSession.sendMessage(message: Message) = send(Json.e
 
 /** `/ws`: the phone app's control connection. Closed when nobody logs in on it within [loginWithin]. */
 fun Application.configureSockets(energyManager: EnergyManager, users: UserService, loginWithin: Duration = 10.seconds) {
-    val emsStateFlow = energyManager.emsStateFlow
     install(WebSockets) {
         pingPeriod = 30.seconds
         timeout = 30.seconds
@@ -59,20 +58,6 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
             launch {
                 delay(loginWithin)
                 if (login.get() == null) close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-            }
-
-            launch {
-                emsStateFlow.collect { emsState ->
-                    if (isAuthenticated()) {
-                        sendMessage(Message.PowerUsageUpdate(listOfNotNull(
-                            emsState.gridPower?.let { Update(Devices.GRID, it) },
-                            emsState.chargerPower?.let { Update(Devices.CAR_CHARGER, it) },
-                            emsState.heatpumpPower?.let { Update(Devices.HEATPUMP, it) },
-                            emsState.solarPower?.let { Update(Devices.SOLAR, it) },
-                            emsState.batteryPower?.let { Update(Devices.BATTERY, it) },
-                        )))
-                    }
-                }
             }
 
             // Push EMS AUTO/MANUAL mode to the client whenever it changes (once authenticated).

@@ -2,6 +2,7 @@ package io.konektis.history
 
 import io.konektis.config.ClickHouseConfig
 import io.konektis.ems.EMSState
+import io.konektis.ems.emsStateOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -20,7 +21,7 @@ import java.time.Instant
 import kotlin.test.*
 
 class HistoryWriterTest {
-    private fun state() = EMSState(
+    private fun state() = emsStateOf(
         gridPower = -100, gridVoltage = 230, chargerPower = 0, heatpumpPower = 0,
         solarPower = -500, batteryPower = 0, batteryCharge = 50,
     )

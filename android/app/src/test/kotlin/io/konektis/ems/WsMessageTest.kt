@@ -49,11 +49,11 @@ class WsMessageTest {
         )
     }
 
-    // Admins, and any user of a server from before accounts had roles.
+    // The server always says it. Should it ever not, nobody gets a switch that the server would refuse anyway.
     @Test
-    fun `Authenticated without canChangeMode allows it`() {
+    fun `Authenticated without canChangeMode does not allow it`() {
         assertEquals(
-            Message.Authenticated("koen", canChangeMode = true),
+            Message.Authenticated("koen", canChangeMode = false),
             Json.decodeFromString<Message>("""{"type":"Authenticated","username":"koen"}"""),
         )
     }

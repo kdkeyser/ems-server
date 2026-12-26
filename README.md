@@ -89,7 +89,7 @@ devices:
 
 | Endpoint | Auth | Description |
 |----------|------|-------------|
-| `WS /ws` | message-based | Live power data stream. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive `PowerUsageUpdate`, mode, charger, and `CarStateUpdate` messages. |
+| `WS /ws` | message-based | The phone app's control connection. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive mode, charger, and `CarStateUpdate` messages. Power readings are on `/status-ws`. |
 | `GET /` · `/charger` · `/configuration` · `/users` · `/account` | login page | Web app: live energy flow and charging, charger setup, devices and settings, user management, own password. |
 | `/api/login` · `/api/me` · `/api/users` | web session | API of the web app. |
 | `WS /status-ws` | none | Read-only live device status, for the phone app. |

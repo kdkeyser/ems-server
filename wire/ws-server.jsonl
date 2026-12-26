@@ -1,5 +1,4 @@
-{"type":"PowerUsageUpdate","updates":[{"device":"SOLAR","power":900},{"device":"GRID","power":-120}]}
-{"type":"Authenticated","username":"anna"}
+{"type":"Authenticated","username":"anna","canChangeMode":true}
 {"type":"Authenticated","username":"anna","canChangeMode":false}
 {"type":"Unauthorized","username":"anna"}
 {"type":"ModeUpdate","mode":"MANUAL"}

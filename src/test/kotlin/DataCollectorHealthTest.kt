@@ -76,7 +76,7 @@ class DataCollectorHealthTest {
         assertNotNull(status)
         val solarStatus = status.devices.first { it.name == "Sunny Boy 4" }
         assertTrue(solarStatus.health is DeviceHealth.Online)
-        assertEquals(1800, (solarStatus.health as DeviceHealth.Online).powerW)
+        assertEquals(Watt(1800), (solarStatus.health as DeviceHealth.Online).powerW)
     }
 
     @Test
@@ -190,6 +190,6 @@ class DataCollectorHealthTest {
         val battery = mockk<Battery>().also { coEvery { it.update() } throws Exception("off") }
         val world = makeWorld(solar = mapOf("battery" to inverter(1000), "Grid meter" to inverter(500)), battery = battery)
         val status = DataCollector(1, world).also { it.refresh() }.statusStateFlow.value!!
-        assertEquals(listOf(1500, null, 0), listOf(status.totalSolarW, status.batteryW, status.gridW))
+        assertEquals(listOf(Watt(1500), null, Watt(0)), listOf(status.totalSolarW, status.batteryW, status.gridW))
     }
 }

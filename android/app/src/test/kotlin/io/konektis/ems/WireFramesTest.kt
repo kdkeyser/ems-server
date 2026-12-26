@@ -7,11 +7,9 @@ import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
-import io.konektis.ems.data.model.Devices
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.model.StatusState
-import io.konektis.ems.data.model.Update
 import io.konektis.ems.data.ws.WS_JSON
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -26,7 +24,6 @@ class WireFramesTest {
     @Test
     fun `the app reads every message the server sends`() {
         val expected: List<Message> = listOf(
-            Message.PowerUsageUpdate(listOf(Update(Devices.SOLAR, 900), Update(Devices.GRID, -120))),
             Message.Authenticated("anna", canChangeMode = true),
             Message.Authenticated("anna", canChangeMode = false),
             Message.Unauthorized("anna"),

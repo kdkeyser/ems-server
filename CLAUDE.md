@@ -82,9 +82,9 @@ See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for t
 
 ## Power Sign Convention
 
-All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/exporting, positive = consuming/importing**. Grid power from the P1 meter follows this directly.
+Power is a `Watt`, current an `Ampere` (`devices/Devices.kt`; plain numbers in JSON and in the database). All of them use: **negative = producing/exporting, positive = consuming/importing**. Grid power from the P1 meter follows this directly.
 
-**Exception — solar:** `solarPower` is reported as **positive watts while producing** (SMA register 30775 is an unsigned production value, and the Android app renders it as-is). Do not feed `solarPower` into control math expecting the negative-producing convention.
+**Exception — solar:** `solarPower` is reported as **positive watts while producing** (SMA register 30775 is an unsigned production value, and the apps render it as-is). The type doesn't show this: do not feed `solarPower` into control math expecting the negative-producing convention.
 
 ## Key Quirks
 

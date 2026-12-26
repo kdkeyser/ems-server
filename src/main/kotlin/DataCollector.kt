@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.sum
 import io.klogging.Klogging
 import io.konektis.devices.Device
 import io.konektis.devices.Watt
@@ -70,7 +71,7 @@ class DataCollector(
 
             statusStateFlow.value = StatusState(
                 devices = statuses,
-                totalSolarW = onlineOf(DeviceCategory.SOLAR).takeIf { it.isNotEmpty() }?.sumOf { it.powerW },
+                totalSolarW = onlineOf(DeviceCategory.SOLAR).takeIf { it.isNotEmpty() }?.map { it.powerW }?.sum(),
                 gridW = onlineOf(DeviceCategory.GRID).firstOrNull()?.powerW,
                 batteryW = battery?.powerW,
                 batteryCharge = battery?.batterySoc,
@@ -82,7 +83,7 @@ class DataCollector(
     }
 
     private fun online(power: Watt, extraInfo: String? = null, batterySoc: Int? = null) =
-        DeviceHealth.Online(System.currentTimeMillis(), power.value, extraInfo, batterySoc)
+        DeviceHealth.Online(System.currentTimeMillis(), power, extraInfo, batterySoc)
 
     private fun previousLastSeen(category: DeviceCategory, name: String): Long? = when (val h = healthMap[category to name]) {
         is DeviceHealth.Online -> h.lastSeenAt

@@ -1,5 +1,7 @@
 package io.konektis
 
+import io.konektis.devices.Watt
+import io.konektis.devices.Ampere
 import io.konektis.config.*
 import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
@@ -88,9 +90,9 @@ class LiveFeedTest {
             )
             energyManager.setMode(ManagerMode.MANUAL)
             awaitState { it["mode"]!!.jsonPrimitive.content == "MANUAL" }
-            energyManager.setCharging(ChargerControl(ChargerMode.FIXED, 10, false))
+            energyManager.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(10), false))
             awaitState { it["charging"]!!.jsonObject["fixedAmps"]!!.jsonPrimitive.int == 10 }
-            status.value = StatusState(emptyList(), 3200, -1100, null, null, null, null)
+            status.value = StatusState(emptyList(), Watt(3200), Watt(-1100), null, null, null, null)
             awaitState { (it["status"] as? JsonObject)?.get("gridW")?.jsonPrimitive?.int == -1100 }
         }
     }

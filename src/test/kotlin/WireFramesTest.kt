@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Ampere
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -8,12 +9,11 @@ import kotlin.test.assertEquals
 
 /** `/ws` against the fixtures in `wire/`, which the phone app's tests read too. See wire/README.md. */
 class WireFramesTest {
-    private val control = ChargerControl(ChargerMode.FIXED, 10, charging = false)
+    private val control = ChargerControl(ChargerMode.FIXED, Ampere(10), charging = false)
 
     @Test fun `the server sends exactly the agreed messages`() {
         val sent: List<Message> = listOf(
-            Message.PowerUsageUpdate(listOf(Update(Devices.SOLAR, 900), Update(Devices.GRID, -120))),
-            Message.Authenticated("anna"),
+            Message.Authenticated("anna", canChangeMode = true),
             Message.Authenticated("anna", canChangeMode = false),
             Message.Unauthorized("anna"),
             Message.ModeUpdate(ManagerMode.MANUAL),

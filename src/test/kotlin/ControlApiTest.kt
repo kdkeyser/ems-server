@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Ampere
 import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.FakeControlStore
@@ -46,7 +47,7 @@ class ControlApiTest {
         val family = family()
         for ((mode, amps, on) in listOf(Triple("SOLAR", 16, true), Triple("FIXED", 6, true), Triple("FIXED", 32, true), Triple("FIXED", 32, false))) {
             assertEquals(HttpStatusCode.NoContent, family.charging(mode, amps, on).status)
-            assertEquals(ChargerControl(ChargerMode.valueOf(mode), amps, on), current())
+            assertEquals(ChargerControl(ChargerMode.valueOf(mode), Ampere(amps), on), current())
         }
     }
 
@@ -61,7 +62,7 @@ class ControlApiTest {
         val family = family()
         for ((amps, stored) in listOf(0 to 6, 99 to 32)) {
             assertEquals(HttpStatusCode.NoContent, family.charging("FIXED", amps, false).status)
-            assertEquals(ChargerControl(ChargerMode.FIXED, stored, false), current())
+            assertEquals(ChargerControl(ChargerMode.FIXED, Ampere(stored), false), current())
         }
     }
 

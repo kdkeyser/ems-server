@@ -40,8 +40,8 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
     private enum class Steering { Ours, Inverters, Unknown }
     /** Unknown after a start: the server before this one may have stopped while it was steering. */
     private var steering = Steering.Unknown
-    private var lastTarget: Int? = null
-    private val POWER_EPSILON_W = 25
+    private var lastTarget: Watt? = null
+    private val POWER_EPSILON = Watt(25)
 
     // State of charge percentage (0-100), U32, unit-id 3. Verify scaling against SMA docs.
     private val MODBUS_INPUT_REGISTER_CURRENT_BATTERY_CAPACITY = 30845
@@ -74,13 +74,13 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
                 steering = Steering.Ours
             } else {
                 val last = lastTarget
-                if (last != null && kotlin.math.abs(power.value - last) <= POWER_EPSILON_W) return@withLock
+                if (last != null && (power - last).absolute <= POWER_EPSILON) return@withLock
             }
             // Negate: register 40149 is + = discharge, - = charge, opposite of our Watt convention
             // (+ = charge, - = discharge). lastTarget stays in our convention for the epsilon check.
             val target = ByteArray(4).also { Endian.Big.pack(-power.value, it, 0) }
             modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_POWER, 2, target)
-            lastTarget = power.value
+            lastTarget = power
         }
     }
 

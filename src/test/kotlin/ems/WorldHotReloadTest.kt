@@ -1,5 +1,6 @@
 package io.konektis.ems
 
+import io.konektis.devices.Ampere
 import io.konektis.GlobalTimeSource
 import io.konektis.config.Config
 import io.konektis.config.Devices as DevicesConfig
@@ -80,7 +81,7 @@ class WorldHotReloadTest {
 
     private fun snapshot() = WorldSnapshot(
         gridPower = Watt(-3000), batteryPower = Watt(0),
-        chargerPower = Watt(0), chargerMinAmps = 6, chargerMaxAmps = 16,
+        chargerPower = Watt(0), chargerMinAmps = Ampere(6), chargerMaxAmps = Ampere(16),
     )
 
     @Test fun `a new strategy is used in the next cycle, and the same one keeps its memory`() {

@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Ampere
 import io.konektis.ems.EnergyManager
 import io.konektis.users.Permission
 import io.ktor.http.HttpStatusCode
@@ -11,7 +12,7 @@ import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 
 /** Not [ChargerControl] itself: its defaults would turn an incomplete request into "start charging". */
-@Serializable private data class ChargingBody(val mode: ChargerMode, val fixedAmps: Int, val charging: Boolean)
+@Serializable private data class ChargingBody(val mode: ChargerMode, val fixedAmps: Ampere, val charging: Boolean)
 @Serializable private data class ModeBody(val mode: ManagerMode)
 
 /** Everyday control from the web app. The control loop acts on it within its next cycle. */

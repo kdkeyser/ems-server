@@ -79,9 +79,9 @@ class SocketsAuthTest {
         }
     }
 
-    @Test fun `an admin may change the mode and sees the message older apps know`() = phone {
+    @Test fun `an admin may change the mode, and is told so`() = phone {
         login("admin", "secret")
-        assertEquals("""{"type":"Authenticated","username":"admin"}""", next())
+        assertEquals("""{"type":"Authenticated","username":"admin","canChangeMode":true}""", next())
         awaitType("CarStateUpdate")
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertContains(awaitType("ModeUpdate"), "MANUAL")

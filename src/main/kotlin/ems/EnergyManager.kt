@@ -1,5 +1,6 @@
 package io.konektis.ems
 
+import io.konektis.devices.sum
 import io.klogging.Klogging
 import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
@@ -34,7 +35,7 @@ import kotlin.time.TimeSource
 
 /** Whole amps, both ends included. */
 @Serializable
-data class AmpRange(val min: Int, val max: Int)
+data class AmpRange(val min: Ampere, val max: Ampere)
 
 class EnergyManager(
     private val worldHolder: WorldHolder,
@@ -93,11 +94,11 @@ class EnergyManager(
     val chargerAmps: AmpRange?
         get() = config.devices.charger.firstOrNull()?.chargingCurrent?.let {
             val min = ceil(it.min).toInt()
-            AmpRange(min, maxOf(min, floor(it.max).toInt()))
+            AmpRange(Ampere(min), Ampere(maxOf(min, floor(it.max).toInt())))
         }
 
     private fun defaultControl() =
-        ChargerControl(ChargerMode.SOLAR, chargerAmps?.max ?: 16, true)
+        ChargerControl(ChargerMode.SOLAR, chargerAmps?.max ?: Ampere(16), true)
 
     private val _chargerControlFlow = MutableStateFlow(defaultControl())
     val chargerControlFlow: StateFlow<ChargerControl> = _chargerControlFlow.asStateFlow()
@@ -122,7 +123,7 @@ class EnergyManager(
         val rec = controlStore.get(key) ?: return
         _chargerControlFlow.value = ChargerControl(
             mode = rec.mode,
-            fixedAmps = rec.fixedAmps,
+            fixedAmps = Ampere(rec.fixedAmps),
             charging = rec.charging,
         )
     }
@@ -131,7 +132,7 @@ class EnergyManager(
         _chargerControlFlow.value = control
         val key = chargerKey ?: return
         runCatchingLog("persist charger control") {
-            controlStore.put(key, control.mode, control.fixedAmps, control.charging)
+            controlStore.put(key, control.mode, control.fixedAmps.value, control.charging)
         }
     }
 
@@ -195,7 +196,7 @@ class EnergyManager(
         }
         val settings = config.devices.heatPump.firstOrNull()
         val wanted = if (settings?.storeSolarHeat == true && mode == ManagerMode.AUTO && strategy.usesSolarSurplus) {
-            val leftOver = state.gridPower?.let { grid -> batteryPower(state)?.let { Watt(it - grid + using) } }
+            val leftOver = state.gridPower?.let { grid -> batteryPower(state)?.let { it - grid + using } }
             // Without a battery, there is none to fill first.
             val batteryCharge = if (world.battery == null) 100 else state.batteryCharge
             heatStorage.decide(leftOver, batteryCharge, Watt(settings.storeFromWatts))
@@ -222,20 +223,20 @@ class EnergyManager(
     }
 
     /** Null when it can't be read. A house without a battery has nothing to read: its battery does nothing. */
-    private fun batteryPower(state: EMSState): Int? = if (world.battery == null) 0 else state.batteryPower
+    private fun batteryPower(state: EMSState): Watt? = if (world.battery == null) Watt.ZERO else state.batteryPower
 
     private fun readings(state: EMSState): Readings {
         val grid = state.gridPower ?: return Readings.Blind
         val battery = batteryPower(state) ?: return Readings.Blind
-        val batteryOnly = Readings.BatteryOnly(Watt(grid), Watt(battery))
+        val batteryOnly = Readings.BatteryOnly(grid, battery)
         val charger = state.chargerPower ?: return batteryOnly
         // Missing only for the moment between saving a configuration without charger and applying it.
         val limits = chargerAmps ?: return batteryOnly
         return Readings.Full(
             WorldSnapshot(
-                gridPower = Watt(grid),
-                batteryPower = Watt(battery),
-                chargerPower = Watt(charger),
+                gridPower = grid,
+                batteryPower = battery,
+                chargerPower = charger,
                 chargerMinAmps = limits.min,
                 chargerMaxAmps = limits.max,
             )
@@ -262,8 +263,8 @@ class EnergyManager(
                 val snapshot = readings.snapshot
                 val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
                 logger.debug(
-                    "control: grid=${snapshot.gridPower.value}W battery=${snapshot.batteryPower.value}W " +
-                        "charger=$override -> target=${decisions.batteryPower.value}W (>0 = charge, <0 = discharge)"
+                    "control: grid=${snapshot.gridPower} battery=${snapshot.batteryPower} " +
+                        "charger=$override -> target=${decisions.batteryPower} (>0 = charge, <0 = discharge)"
                 )
                 applyChargerCommand(decisions.chargerCommand)
                 setBatteryPower(decisions.batteryPower)
@@ -273,8 +274,8 @@ class EnergyManager(
                 blind.reset()
                 val target = balanceGrid(readings.gridPower, readings.batteryPower)
                 logger.debug(
-                    "control(degraded): grid=${readings.gridPower.value}W battery=${readings.batteryPower.value}W " +
-                        "-> target=${target.value}W (>0 = charge, <0 = discharge)"
+                    "control(degraded): grid=${readings.gridPower} battery=${readings.batteryPower} " +
+                        "-> target=$target (>0 = charge, <0 = discharge)"
                 )
                 setBatteryPower(target)
                 commandChargerWithoutSurplus(override)
@@ -306,19 +307,19 @@ class EnergyManager(
 
     suspend fun buildEMSState(): EMSState {
         val gridState = fresh(world.grid.getState())
-        val solarStates = world.solar.values.mapNotNull { fresh(it.getState())?.power?.value }
+        val solarStates = world.solar.values.mapNotNull { fresh(it.getState())?.power }
         val solarPower = if (solarStates.isEmpty()) null else solarStates.sum()
         val batteryState = fresh(world.battery?.getState())
         val chargerState = fresh(world.charger?.getState())
         val heatpumpState = fresh(world.heatPump?.getState())
 
         return EMSState(
-            gridPower = gridState?.power?.value,
-            gridVoltage = gridState?.voltage?.value?.toInt(),
-            chargerPower = chargerState?.currentPower?.value,
-            heatpumpPower = heatpumpState?.power?.value,
+            gridPower = gridState?.power,
+            gridVoltage = gridState?.voltage,
+            chargerPower = chargerState?.currentPower,
+            heatpumpPower = heatpumpState?.power,
             solarPower = solarPower,
-            batteryPower = batteryState?.power?.value,
+            batteryPower = batteryState?.power,
             batteryCharge = batteryState?.charge?.toInt(),
             chargerConnection = chargerState?.connection,
             carCharge = carDataService?.batteryFlow?.value?.soc,
@@ -326,21 +327,21 @@ class EnergyManager(
     }
 
     /** Max charger amps from config, or null if no charger is configured. */
-    private fun configMaxAmps(): Int? =
+    private fun configMaxAmps(): Ampere? =
         if (world.charger != null) chargerAmps?.max else null
 
     /**
      * Effective forced charger command, or null to let the strategy compute the solar surplus.
      * No car or stopped -> Stop. Solar surplus only applies in AUTO; MANUAL auto-reverts to Fixed.
      */
-    private fun effectiveChargerCommand(maxAmps: Int, connected: Boolean): ChargerCommand? {
+    private fun effectiveChargerCommand(maxAmps: Ampere, connected: Boolean): ChargerCommand? {
         val c = chargerControl
         if (!connected || !c.charging) return ChargerCommand.Stop
         val chargerMode = if (modeFlow.value == ManagerMode.AUTO) c.mode else ChargerMode.FIXED
         return when (chargerMode) {
             ChargerMode.FIXED -> {
-                val amps = c.fixedAmps.coerceIn(0, maxAmps)
-                if (amps == 0) ChargerCommand.Stop else ChargerCommand.Charge(Ampere(amps))
+                val amps = c.fixedAmps.coerceIn(Ampere.ZERO, maxAmps)
+                if (amps == Ampere.ZERO) ChargerCommand.Stop else ChargerCommand.Charge(amps)
             }
             ChargerMode.SOLAR -> if (strategy.usesSolarSurplus) null else ChargerCommand.Stop
         }

@@ -95,7 +95,7 @@ class EnergyManagerTest {
                 World(grid(-sun), ch, emptyMap(), null, battery(0)), config(ChargingCurrent(6.5, 15.5)),
                 SurplusPriorityStrategy(time = time), FakeControlStore(), time = time,
             )
-            assertEquals(AmpRange(7, 15), m.chargerAmps)
+            assertEquals(AmpRange(Ampere(7), Ampere(15)), m.chargerAmps)
             m.cycles(13)
             assertEquals(expected, sent.last())
         }
@@ -153,7 +153,7 @@ class EnergyManagerTest {
         m.cycles(6)
         assertEquals(emptyList(), sent, "a short gap changes nothing")
         m.tick()
-        m.setCharging(ChargerControl(ChargerMode.FIXED, 10, charging = true))
+        m.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(10), charging = true))
         m.tick()
         assertEquals(listOf(ChargerCommand.Stop, ChargerCommand.Charge(Ampere(10))), sent)
     }
@@ -237,7 +237,7 @@ class EnergyManagerTest {
         // Strong export would normally give the charger surplus amps; Stop overrides to 0.
         val world = World(grid(-5000), ch, emptyMap(), heatpump(0), battery(0))
         val m = manager(world)
-        m.setCharging(ChargerControl(ChargerMode.SOLAR, 16, charging = false))
+        m.setCharging(ChargerControl(ChargerMode.SOLAR, Ampere(16), charging = false))
         m.tick()
         coVerify { ch.apply(ChargerCommand.Stop) }
     }
@@ -246,7 +246,7 @@ class EnergyManagerTest {
         val ch = charger(0)
         val world = World(grid(0), ch, emptyMap(), heatpump(0), battery(0))
         val m = manager(world)
-        m.setCharging(ChargerControl(ChargerMode.FIXED, 16, true))
+        m.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(16), true))
         m.tick()
         coVerify { ch.apply(ChargerCommand.Charge(Ampere(16))) }
     }
@@ -257,7 +257,7 @@ class EnergyManagerTest {
         val world = World(grid(-3000), ch, emptyMap(), heatpump(0), bat)
         val m = manager(world)
         m.setMode(ManagerMode.MANUAL)
-        m.setCharging(ChargerControl(ChargerMode.SOLAR, 16, true)) // solar is meaningless in MANUAL -> fixed 16A
+        m.setCharging(ChargerControl(ChargerMode.SOLAR, Ampere(16), true)) // solar is meaningless in MANUAL -> fixed 16A
         m.tick()
         coVerify { ch.apply(ChargerCommand.Charge(Ampere(16))) }
         coVerify(exactly = 0) { bat.setChargingPower(any()) }

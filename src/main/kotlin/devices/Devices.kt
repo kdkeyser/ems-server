@@ -1,10 +1,46 @@
 package io.konektis.devices
 
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
 import kotlin.time.ComparableTimeMark
 
-data class Watt(val value: Int)
-data class Volt(val value: UInt)
-data class Ampere(val value: Int)
+/**
+ * Power. Positive is consuming or importing, negative is producing or exporting; solar is the exception and
+ * is positive while it produces (see CLAUDE.md). In JSON it is a plain number.
+ */
+@Serializable
+@JvmInline
+value class Watt(val value: Int) : Comparable<Watt> {
+    operator fun plus(other: Watt) = Watt(value + other.value)
+    operator fun minus(other: Watt) = Watt(value - other.value)
+    operator fun unaryMinus() = Watt(-value)
+    operator fun div(divisor: Int) = Watt(value / divisor)
+    /** The whole amps this is at [voltage], rounded down. */
+    operator fun div(voltage: Volt) = Ampere(value / voltage.value.toInt())
+    override fun compareTo(other: Watt) = value.compareTo(other.value)
+    val absolute get() = Watt(abs(value))
+    override fun toString() = "$value W"
+
+    companion object { val ZERO = Watt(0) }
+}
+
+@Serializable
+@JvmInline
+value class Volt(val value: UInt) {
+    override fun toString() = "$value V"
+}
+
+@Serializable
+@JvmInline
+value class Ampere(val value: Int) : Comparable<Ampere> {
+    operator fun times(voltage: Volt) = Watt(value * voltage.value.toInt())
+    override fun compareTo(other: Ampere) = value.compareTo(other.value)
+    override fun toString() = "$value A"
+
+    companion object { val ZERO = Ampere(0) }
+}
+
+fun Iterable<Watt>.sum() = Watt(sumOf { it.value })
 
 data class DeviceUpdate<T>(val collectedAt: ComparableTimeMark, val update: T)
 

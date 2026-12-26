@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerConnection
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -20,7 +21,7 @@ sealed class DeviceHealth {
     @SerialName("online")
     data class Online(
         val lastSeenAt: Long,
-        val powerW: Int,
+        val powerW: Watt,
         /** Only for showing to people. */
         val extraInfo: String? = null,
         val batterySoc: Int? = null,
@@ -44,11 +45,11 @@ data class DeviceStatus(
 @Serializable
 data class StatusState(
     val devices: List<DeviceStatus>,
-    val totalSolarW: Int?,
-    val gridW: Int?,
-    val batteryW: Int?,
+    val totalSolarW: Watt?,
+    val gridW: Watt?,
+    val batteryW: Watt?,
     val batteryCharge: Int?,
-    val chargerW: Int?,
-    val heatpumpW: Int?,
+    val chargerW: Watt?,
+    val heatpumpW: Watt?,
     val chargerConnection: ChargerConnection? = null
 )

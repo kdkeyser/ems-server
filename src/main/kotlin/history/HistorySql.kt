@@ -60,8 +60,8 @@ fun buildInsertSql(database: String, rows: List<TimestampedEmsState>): String {
     val tuples = rows.joinToString(",") { row ->
         val s = row.state
         "(toDateTime(${row.ts.epochSecond})," +
-            "${intOrNull(s.gridPower)},${intOrNull(s.solarPower)},${intOrNull(s.chargerPower)}," +
-            "${intOrNull(s.heatpumpPower)},${intOrNull(s.batteryPower)},${intOrNull(s.batteryCharge)})"
+            "${intOrNull(s.gridPower?.value)},${intOrNull(s.solarPower?.value)},${intOrNull(s.chargerPower?.value)}," +
+            "${intOrNull(s.heatpumpPower?.value)},${intOrNull(s.batteryPower?.value)},${intOrNull(s.batteryCharge)})"
     }
     return "INSERT INTO $database.power_raw " +
         "(ts,grid_power,solar_power,charger_power,heatpump_power,battery_power,battery_charge) " +

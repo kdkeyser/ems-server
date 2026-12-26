@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Watt
 import io.ktor.server.application.*
 import io.ktor.server.testing.*
 import io.ktor.server.websocket.*
@@ -32,11 +33,11 @@ class StatusFeedTest {
     fun `WS slash status-ws sends StatusState JSON when flow emits`() = testApplication {
         val state = StatusState(
             devices = listOf(
-                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, -800), DeviceCategory.GRID),
+                DeviceStatus("Grid meter", DeviceHealth.Online(1748000000000L, Watt(-800)), DeviceCategory.GRID),
                 DeviceStatus("Webasto", DeviceHealth.Offline(null, "Connection refused"), DeviceCategory.CHARGER)
             ),
             totalSolarW = null,
-            gridW = -800,
+            gridW = Watt(-800),
             batteryW = null,
             batteryCharge = null,
             chargerW = null,

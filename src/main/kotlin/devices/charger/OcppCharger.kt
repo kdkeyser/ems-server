@@ -1,5 +1,6 @@
 package io.konektis.devices.charger
 
+import io.konektis.devices.Ampere
 import io.klogging.Klogging
 import io.konektis.GlobalTimeSource
 import io.konektis.devices.DeviceUpdate
@@ -52,7 +53,7 @@ class OcppCharger(
     // Last profile the charge point ACCEPTED, to avoid re-sending an identical limit every
     // 5 s tick (log noise, flash wear, and some chargers rate-limit). Refreshed periodically
     // anyway so a charger that lost its profile (e.g. rebooted) recovers within a minute.
-    private var lastProfileAmps: Int? = null
+    private var lastProfileAmps: Ampere? = null
     private var lastProfileAt: ComparableTimeMark? = null
     private var lastStartAttemptAt: TimeMark? = null
     /** The transaction that was last asked to stop, and when. */
@@ -98,16 +99,16 @@ class OcppCharger(
                     logger.debug { "OcppCharger $chargePointId: SmartCharging unsupported, skipping setChargingProfile" }
                     return
                 }
-                val amps = cmd.current.value
+                val amps = cmd.current
                 val refreshDue = lastProfileAt?.let { it.elapsedNow() >= profileRefresh } ?: true
                 if (amps == lastProfileAmps && !refreshDue) return
-                val result = service.setChargingProfile(chargePointId, connectorId, amps.toDouble(), ChargingRateUnitType.A)
+                val result = service.setChargingProfile(chargePointId, connectorId, amps.value.toDouble(), ChargingRateUnitType.A)
                 if (result == CommandResult.Accepted) {
                     lastProfileAmps = amps
                     lastProfileAt = GlobalTimeSource.source.markNow()
                 } else {
                     lastProfileAmps = null // retry on the next tick
-                    logger.warn { "OcppCharger $chargePointId: SetChargingProfile($amps A) not accepted ($result)" }
+                    logger.warn { "OcppCharger $chargePointId: SetChargingProfile($amps) not accepted ($result)" }
                 }
             }
         }

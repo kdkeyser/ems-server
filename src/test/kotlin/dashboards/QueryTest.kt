@@ -2,6 +2,7 @@ package io.konektis.dashboards
 
 import io.konektis.config.ClickHouseConfig
 import io.konektis.ems.EMSState
+import io.konektis.ems.emsStateOf
 import io.konektis.history.HOME_ZONE
 import io.konektis.history.HistoryPeriod
 import io.konektis.history.HistoryRepository
@@ -93,7 +94,7 @@ class QueryTest {
             // Thursday 15 January, from 0:00 at home: one hour of import, then half an hour of export. No charger.
             val midnight = Instant.parse("2026-01-14T23:00:00Z")
             writer.writeMinutes(midnight, 90) { m ->
-                EMSState(
+                emsStateOf(
                     gridPower = if (m < 60) 2000 else -1000, gridVoltage = 230, chargerPower = null, heatpumpPower = if (m < 30) 0 else 600,
                     solarPower = 1000, batteryPower = if (m < 60) 500 else -500, batteryCharge = 40,
                 )
@@ -140,7 +141,7 @@ class QueryTest {
             // The house is unknown while the solar panels or battery can't be read, but not before they were installed.
             suspend fun hours(date: LocalDate, solar: (Int) -> Int?, battery: (Int) -> Int?) {
                 writer.writeMinutes(date.atStartOfDay(HOME_ZONE).toInstant(), 4 * 60) { m ->
-                    EMSState(
+                    emsStateOf(
                         gridPower = 1000, gridVoltage = 230, chargerPower = null, heatpumpPower = null,
                         solarPower = solar(m / 60), batteryPower = battery(m / 60), batteryCharge = null,
                     )
@@ -183,7 +184,7 @@ class QueryTest {
             val date = LocalDate.parse(day)
             // 1 kW from an hour before the day starts at home until an hour after it ends.
             writer.writeMinutes(date.atStartOfDay(HOME_ZONE).toInstant().minusSeconds(3600), (hours + 2) * 60) {
-                EMSState(gridPower = 1000, gridVoltage = 230, chargerPower = null, heatpumpPower = null, solarPower = null, batteryPower = null, batteryCharge = null)
+                emsStateOf(gridPower = 1000, gridVoltage = 230, chargerPower = null, heatpumpPower = null, solarPower = null, batteryPower = null, batteryCharge = null)
             }
             suspend fun energy(step: Step, period: Period) =
                 (runner.run(lines(Measurement.GRID_IMPORT, calculation = Calculation.ENERGY, step = step), period, longAfter) as ChartData.OverTime).values[0]

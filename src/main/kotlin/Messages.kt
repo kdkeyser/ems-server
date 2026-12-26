@@ -1,5 +1,6 @@
 package io.konektis
 
+import io.konektis.devices.Ampere
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
@@ -15,23 +16,9 @@ enum class ChargerMode { SOLAR, FIXED }
 @Serializable
 data class ChargerControl(
     val mode: ChargerMode = ChargerMode.SOLAR,
-    val fixedAmps: Int = 16,
+    val fixedAmps: Ampere = Ampere(16),
     val charging: Boolean = true,
 )
-
-@Serializable
-enum class Devices {
-    SOLAR,
-    BATTERY,
-    CAR_CHARGER,
-    HEATPUMP,
-    GRID
-}
-
-@Serializable
-// power: negative = producing/exporting, positive = consuming/importing.
-// Exception: SOLAR is positive while producing (see CLAUDE.md "Power Sign Convention").
-data class Update(val device: Devices, val power: Int)
 
 @Serializable
 enum class ManagerMode { AUTO, MANUAL }
@@ -39,12 +26,9 @@ enum class ManagerMode { AUTO, MANUAL }
 @Serializable
 sealed class Message {
     // Messages from server
-    @Serializable @SerialName("PowerUsageUpdate")
-    data class PowerUsageUpdate(val updates: List<Update>) : Message()
     @Serializable @SerialName("Authenticated")
-    // canChangeMode is left out of the JSON when true (the default), so admins get the same message
-    // as before and an older app, which may reject unknown fields, still works for them.
-    data class Authenticated(val username: String, val canChangeMode: Boolean = true) : Message()
+    /** [canChangeMode]: whether this user may switch between automatic and manual. */
+    data class Authenticated(val username: String, val canChangeMode: Boolean) : Message()
     @Serializable @SerialName("Unauthorized")
     data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate")

@@ -18,7 +18,7 @@ import kotlin.time.TimeSource
  */
 class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
     /** The limit of the running storage, or null when not storing. */
-    private var limit: Int? = null
+    private var limit: Watt? = null
     /** Since when there is enough sun to start or, while storing, too little to go on. */
     private val changeDue = Lasting(time)
     private val unknown = Lasting(time)
@@ -35,15 +35,15 @@ class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
         }
         unknown.reset()
 
-        val lowest = startFrom.value / 2
+        val lowest = startFrom / 2
         val running = limit
         if (running == null) {
-            if (lasted(batteryCharge >= START_CHARGE && leftOver.value >= startFrom.value)) limit = rounded(leftOver, lowest)
-        } else if (batteryCharge < STOP_CHARGE || lasted(leftOver.value < lowest)) {
+            if (lasted(batteryCharge >= START_CHARGE && leftOver >= startFrom)) limit = rounded(leftOver, lowest)
+        } else if (batteryCharge < STOP_CHARGE || lasted(leftOver < lowest)) {
             reset()
         } else {
             val new = rounded(leftOver, lowest)
-            if (abs(new - running) >= LIMIT_STEP) limit = new
+            if ((new - running).absolute >= LIMIT_STEP) limit = new
         }
         return answer()
     }
@@ -54,7 +54,7 @@ class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
         changeDue.reset()
     }
 
-    private fun answer(): ConsumeMode = limit?.let { ConsumeMode.StoreHeat(Watt(it)) } ?: ConsumeMode.Normal
+    private fun answer(): ConsumeMode = limit?.let { ConsumeMode.StoreHeat(it) } ?: ConsumeMode.Normal
 
     /** Whether [condition] has now held for [SUSTAINED] without a break. */
     private fun lasted(condition: Boolean): Boolean {
@@ -63,7 +63,7 @@ class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
         return true
     }
 
-    private fun rounded(power: Watt, lowest: Int) = (power.value / 100 * 100).coerceIn(lowest, MAX_LIMIT)
+    private fun rounded(power: Watt, lowest: Watt) = Watt(power.value / 100 * 100).coerceIn(lowest, MAX_LIMIT)
 
     private companion object {
         val SUSTAINED: Duration = 5.minutes
@@ -71,7 +71,7 @@ class HeatStorage(time: TimeSource = GlobalTimeSource.source) {
         const val START_CHARGE = 90
         const val STOP_CHARGE = 80
         /** Smaller changes aren't worth a command. */
-        const val LIMIT_STEP = 200
-        const val MAX_LIMIT = 20_000
+        val LIMIT_STEP = Watt(200)
+        val MAX_LIMIT = Watt(20_000)
     }
 }

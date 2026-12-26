@@ -31,7 +31,7 @@ class WebAppTest {
     }
 
     @Test fun `every page address loads the app without signing in`() = server {
-        for (path in listOf("/", "/energy", "/login", "/users", "/account", "/charger", "/configuration")) {
+        for (path in listOf("/", "/energy", "/dashboards", "/login", "/users", "/account", "/charger", "/configuration")) {
             val response = client.get(path)
             assertEquals(HttpStatusCode.OK, response.status, path)
             assertTrue(response.contentType()!!.match(ContentType.Text.Html))

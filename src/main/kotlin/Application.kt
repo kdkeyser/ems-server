@@ -22,6 +22,7 @@ import io.konektis.users.UserService
 import io.konektis.users.configureUserApi
 import io.konektis.users.prepareAccounts
 import io.konektis.users.resetPasswordCommand
+import io.konektis.dashboards.configureDashboards
 import io.konektis.history.HistoryRepository
 import io.konektis.history.configureHistoryApi
 import io.konektis.history.configureHistoryAuthenticated
@@ -154,6 +155,7 @@ class Main : Klogging {
                         users, SessionService(database),
                         component.carDataService,
                     )
+                    configureDashboards(database, config.clickhouse)
                 }
                 server.start(wait = true)
             }

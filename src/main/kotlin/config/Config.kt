@@ -108,7 +108,16 @@ data class OcppConfig(
     val acceptUnknownChargePoints: Boolean = false,
     val acceptUnknownIdTags: Boolean = true,
     val autoProbeOnBoot: Boolean = true,
+    /**
+     * Not used. The version before this one can't start without these two in the stored configuration, so
+     * they are still written: going back to it after a save must work. Remove them one release later.
+     */
+    val enabled: Boolean = true,
+    val connectionTimeout: Int = 60,
 )
+
+/** Fields that are stored but that nothing uses: not shown in the forms. See [OcppConfig]. */
+val RETIRED_FIELDS = mapOf(OcppConfig.serializer().descriptor.serialName to setOf("enabled", "connectionTimeout"))
 
 @Serializable
 data class DatabaseConfig(val path: String = "ems.db")

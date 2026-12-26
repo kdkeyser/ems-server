@@ -53,7 +53,7 @@ object ConfigSchemaBuilder {
         ObjectSchema(d.serialName.substringAfterLast('.').removeSuffix("?"), fields(d))
 
     private fun fields(d: SerialDescriptor): List<FieldSchema> =
-        (0 until d.elementsCount).map { i ->
+        (0 until d.elementsCount).filter { i -> d.getElementName(i) !in RETIRED_FIELDS[d.serialName].orEmpty() }.map { i ->
             field(d.getElementName(i), d.getElementDescriptor(i), d.isElementOptional(i))
         }
 

@@ -18,6 +18,14 @@ class ConfigSchemaTest {
         assertEquals(actual, File("web/src/test/schema.json").readText().trimEnd())
     }
 
+    @Test fun `fields that are only stored for the previous version are not in the forms, but are stored`() {
+        val ocpp = field(schema.settings, "ocpp").fields.orEmpty().map { it.name }
+        assertTrue("heartbeatInterval" in ocpp)
+        assertTrue(ocpp.none { it in setOf("enabled", "connectionTimeout") })
+        val stored = ConfigService.DEFAULT_JSON.encodeToString(OcppConfig(300))
+        assertTrue("\"enabled\":true" in stored && "\"connectionTimeout\":60" in stored, stored)
+    }
+
     @Test fun `exposes every device kind`() {
         assertEquals(DeviceKind.entries.toSet(), schema.deviceKinds.keys)
     }

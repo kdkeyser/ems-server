@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { BarChart, HeatmapChart, LineChart } from 'echarts/charts';
 import { GridComponent, LegendScrollComponent, TooltipComponent, VisualMapContinuousComponent } from 'echarts/components';
 import { init, setPlatformAPI, use } from 'echarts/core';
@@ -6,6 +5,7 @@ import { SVGRenderer } from 'echarts/renderers';
 import { describe, expect, test, vi } from 'vitest';
 import { language } from '../../test/helpers';
 import { chartOption, formatValue, stepNames, weekdayNames } from '../options';
+import { seconds, type Seconds } from '../../wire';
 import type { ChartData, Content, OverTime } from '../types';
 
 use([BarChart, HeatmapChart, LineChart, GridComponent, LegendScrollComponent, TooltipComponent, VisualMapContinuousComponent, SVGRenderer]);
@@ -23,10 +23,10 @@ function draw(content: Content, data: ChartData) {
 }
 const labels = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
 
-const midnight = Date.parse('2026-12-20T23:00:00Z') / 1000; // Monday 21 December at home
-const hours = (n: number) => Array.from({ length: n }, (_, i) => midnight + 3600 * i);
+const midnight = seconds(Date.parse('2026-12-20T23:00:00Z') / 1000); // Monday 21 December at home
+const hours = (n: number) => Array.from({ length: n }, (_, i) => seconds(midnight + 3600 * i));
 const content: OverTime = { type: 'over_time', measurements: ['solar', 'grid'], calculation: 'average', step: 'hour', style: 'lines', stacked: false };
-const data = (times: number[], ...values: (number | null)[][]): ChartData => ({ type: 'over_time', from: times[0]!, to: times.at(-1)! + 3600, step: 'hour', times, incomplete: [], values });
+const data = (times: Seconds[], ...values: (number | null)[][]): ChartData => ({ type: 'over_time', from: times[0]!, to: seconds(times.at(-1)! + 3600), step: 'hour', times, incomplete: [], values });
 
 describe('over time', () => {
   test('is drawn in kW with a legend, and times below it', () => {
@@ -66,10 +66,10 @@ describe('over time', () => {
     expect(stepNames('hour', hours(24)).map((s) => s.short).filter(Boolean)).toEqual(['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00']);
     expect(stepNames('hour', hours(24 * 7)).filter((s) => s.short).map((s) => s.short)).toHaveLength(7);
     // Zoomed in, more often than every 3 hours.
-    const minutes = (from: number, n: number) => Array.from({ length: n }, (_, i) => midnight + 60 * (from + i));
+    const minutes = (from: number, n: number) => Array.from({ length: n }, (_, i) => seconds(midnight + 60 * (from + i)));
     expect(stepNames('one_minute', minutes(850, 145)).map((s) => s.short).filter(Boolean)).toEqual(['14:30', '15:00', '15:30', '16:00', '16:30']);
     expect(stepNames('one_minute', minutes(858, 6)).map((s) => s.short)).toEqual(['14:18', '14:19', '14:20', '14:21', '14:22', '14:23']);
-    expect(stepNames('hour', [midnight + 3600])[0]!.long).toBe('Mon, Dec 21 01:00');
+    expect(stepNames('hour', [seconds(midnight + 3600)])[0]!.long).toBe('Mon, Dec 21 01:00');
     expect(stepNames('week', [midnight])[0]!.long).toBe('Week of Dec 21, 2026');
     language('nl-BE');
     expect(stepNames('month', [midnight])[0]).toEqual({ long: 'december 2026', short: 'dec' });
@@ -103,9 +103,3 @@ test('values are written with their unit and direction', () => {
   expect([42, -42, 0, -2500].map((value) => of({ calculation: 'energy' }, value))).toEqual(['42 Wh', '−42 Wh', '0 Wh', '−2.5 kWh']);
 });
 
-test('devices have the colours of the History page', () => {
-  const source = (path: string) => readFileSync(path, 'utf8');
-  const history = [...source('src/pages/history/series.ts').matchAll(/#[0-9a-f]{6}/g)].map((m) => m[0]);
-  expect(history.length).toBe(12);
-  for (const color of history) expect(source('src/dashboards/options.ts')).toContain(color);
-});

@@ -97,6 +97,10 @@ export TESTCONTAINERS_RYUK_DISABLED=true
 Then `./gradlew test` picks it up. Without a socket these tests are **skipped**, and the build still succeeds. Set
 `REQUIRE_DOCKER=1` where that must not happen, such as the build of a release: then they fail instead.
 
+The web app's tests answer with what the server really sends: `web/src/test/historyWire.ts` is written by
+`HistoryApiTest`, and fails that test when it is out of date. `UPDATE_FIXTURES=1 ./gradlew test --tests '*HistoryApiTest*'`
+renews it; `tsc` then checks it against the web app's types.
+
 ## Migration note: backfilling `power_1m` from existing data
 
 The materialized view only aggregates new inserts. If you are migrating an instance that

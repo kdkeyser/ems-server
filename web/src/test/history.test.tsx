@@ -78,6 +78,24 @@ describe('history', () => {
     expect(rows[2]!.slice(1)).toEqual(Array(8).fill('—'));
   });
 
+  test('says so when the house is not known for all of a day, in the totals, the chart and the table', async () => {
+    const server = fakeServer('Anna');
+    server.history.bars[1] = { ...server.history.bars[0]!, date: '2026-12-22', houseWh: 9000, houseMissingMinutes: 180 };
+    open('/energy?period=week&date=2026-12-23');
+    expect((await totals()).getByRole('listitem', { name: 'House' }).textContent).toContain('at least 21.0 kWh');
+    expect((await totals()).getByRole('listitem', { name: 'Solar' }).textContent).toContain('10.0 kWh');
+    expect(screen.getByText(/A lighter bar is not complete/)).toBeTruthy();
+    const rows = within(screen.getByRole('table', { hidden: true })).getAllByRole('row', { hidden: true }).map((r) => [...r.children].map((c) => c.textContent));
+    expect([rows[1]![2], rows[2]![2], rows[2]![3]]).toEqual(['5.0 kWh', 'at least 2.0 kWh', '4.0 kWh']);
+  });
+
+  test('says nothing of the kind when the house is known all the time', async () => {
+    fakeServer('Anna');
+    open('/energy?period=week&date=2026-12-23');
+    expect((await totals()).getByRole('listitem', { name: 'House' }).textContent).not.toContain('at least');
+    expect(screen.queryByText(/lighter bar/)).toBeNull();
+  });
+
   test('leaves out devices without readings', async () => {
     const server = fakeServer('Anna');
     server.history.bars = server.history.bars.map((bar) => ({ ...bar, batteryChargedWh: null, batteryDischargedWh: null, chargerWh: null }));

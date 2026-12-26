@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 import { fakeServer } from '../../test/fakeServer';
+import type { Wire } from '../../wire';
 import type { ChartData, Content, Dashboard, DashboardBody, DashboardErrorCode, Period, QueryPeriod } from '../types';
+import { heatmap, overTime } from './wire';
 
 export const chart = (id: number, title: string, content: Partial<Content> = {}) => ({
   id, title, wide: false, period: null,
@@ -46,7 +48,8 @@ export function fakeDashboards(who: string) {
       fake.queries.push(body);
       const n = body.content.type === 'heatmap' ? 7 : body.content.measurements.length;
       const values = Array.from({ length: n }, () => Array(body.content.type === 'heatmap' ? 24 : 2).fill(fake.empty ? null : 1500));
-      return reply(200, (body.content.type === 'heatmap' ? { type: 'heatmap', values } : { type: 'over_time', from: 1798239600, to: 1798246800, step: 'hour', times: [1798239600, 1798243200], incomplete: [1798243200], values }) satisfies ChartData);
+      // What the server really sent (wire.ts), with a value for everything that was asked for.
+      return reply(200, { ...(body.content.type === 'heatmap' ? heatmap : overTime), values } satisfies Wire<ChartData>);
     }
     if (call === 'GET ') return reply(200, fake.stored.map(seen).filter((d) => d.mine || d.shared));
     if (call === 'POST ') return reply(201, seen(fake.add(who, body.name, body)));

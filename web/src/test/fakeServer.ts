@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
 import type { CarState, Charger, ChargingSession, ConfigResponse, EnergyBar, PowerHistory } from '../api';
-import type { DeviceKind, ErrorCode, ValidationCode } from '../wire';
+import type { DeviceKind, ErrorCode, ValidationCode, Wire } from '../wire';
 import { fakeLive } from './fakeLive';
+import { energy, power } from './historyWire';
 import schema from './schema.json';
 
 type Account = { id: number; username: string; role: 'admin' | 'user'; password: string; createdAt: number };
@@ -27,16 +28,8 @@ const fakeConfig = (): ConfigResponse => ({
   },
 });
 
-const fakeHistory = (): { bars: EnergyBar[]; power: PowerHistory } => ({
-  bars: [
-    { date: '2026-12-21', solarWh: 5000, gridImportWh: 9000, gridExportWh: 1000, chargerWh: 4000, heatpumpWh: 3000, batteryChargedWh: 2000, batteryDischargedWh: 1000, houseWh: 12000 },
-    { date: '2026-12-22', solarWh: null, gridImportWh: null, gridExportWh: null, chargerWh: null, heatpumpWh: null, batteryChargedWh: null, batteryDischargedWh: null, houseWh: null },
-  ],
-  power: {
-    from: 1798239600, to: 1798326000,
-    points: [{ ts: 1798239600, gridPower: 400, solarPower: 0, chargerPower: null, heatpumpPower: 300, batteryPower: -200, batteryCharge: 40 }],
-  },
-});
+/** What the server really sent for the week of 21 December 2026, with readings on the Monday only, and for 26 December. */
+const fakeHistory = (): { bars: EnergyBar[]; power: Wire<PowerHistory> } => structuredClone({ bars: energy.bars, power });
 
 /** Stands in for the EMS server's /api, with the same status codes and error codes. */
 export function fakeServer(signedInAs?: string) {

@@ -1,7 +1,9 @@
 package io.konektis.history
 
 import io.konektis.api
+import io.konektis.WebFixture
 import io.konektis.assertError
+import io.konektis.assertWebFixtures
 import io.konektis.config.ClickHouseConfig
 import io.konektis.users.TestAccounts
 import io.konektis.users.configureUserApi
@@ -18,6 +20,7 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
 import kotlin.test.*
 
 class HistoryApiTest {
@@ -44,6 +47,22 @@ class HistoryApiTest {
         assertEquals(
             """{"bars":[{"date":"2026-12-26","solarWh":1500,"gridImportWh":null,"gridExportWh":null,"chargerWh":null,"heatpumpWh":null,"batteryChargedWh":null,"batteryDischargedWh":null,"houseWh":null,"houseMissingMinutes":0}]}""",
             response.bodyAsText(),
+        )
+    }
+
+    @Test fun `the web app's tests answer with what is sent today`() {
+        var energy = ""
+        var power = ""
+        val day = """{"date":"2026-12-21","solar":5000,"grid_import":9000,"grid_export":1000,"charger":4000,"heatpump":3000,"battery_charged":2000,"battery_discharged":1000,"house":12000,"house_missing":0}"""
+        val moment = """{"time":1798239600,"grid_power":400,"solar_power":0,"charger_power":null,"heatpump_power":300,"battery_power":-200,"battery_charge":40}"""
+        server(body = day) { web -> energy = web.get("/api/history/energy?period=week&date=2026-12-26").bodyAsText() }
+        server(body = moment) { web -> power = web.get("/api/history/power?date=2026-12-26").bodyAsText() }
+        // Two of the day's 288 points are enough to know what a point looks like.
+        val start = Json.decodeFromString<PowerHistory>(power).let { it.copy(points = it.points.take(2)) }
+        assertWebFixtures(
+            "web/src/test/historyWire.ts", "HistoryApiTest",
+            listOf("import type { EnergyHistory, PowerHistory } from '../api';", "import type { Wire } from '../wire';"),
+            listOf(WebFixture("energy", "EnergyHistory", energy), WebFixture("power", "PowerHistory", Json.encodeToString(start))),
         )
     }
 

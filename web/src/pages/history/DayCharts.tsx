@@ -4,6 +4,7 @@ import type { PowerHistory, PowerPoint } from '../../api';
 import { clock } from '../../dates';
 import { formatWatts } from '../../format';
 import { language, texts } from '../../i18n';
+import { toDate } from '../../wire';
 import { color, type Source } from './series';
 
 type Line = { label: string; source: Source; value: (point: PowerPoint) => number | null; words?: [negative: string, positive: string] };
@@ -21,9 +22,9 @@ export function DayCharts({ power }: { power: PowerHistory }) {
   const lines = all.filter((line) => power.points.some((p) => line.value(p) !== null));
   const describe = (watts: number, words: Line['words']) => `${formatWatts(watts)}${words && watts !== 0 ? ` ${words[watts > 0 ? 1 : 0]}` : ''}`;
   const time = {
-    scaleType: 'time' as const, data: power.points.map((p) => new Date(p.ts * 1000)),
-    min: new Date(power.from * 1000), max: new Date(power.to * 1000),
-    tickInterval: power.points.map((p) => new Date(p.ts * 1000)).filter((d) => /^(00|06|12|18):00$/.test(clock(d))),
+    scaleType: 'time' as const, data: power.points.map((p) => toDate(p.ts)),
+    min: toDate(power.from), max: toDate(power.to),
+    tickInterval: power.points.map((p) => toDate(p.ts)).filter((d) => /^(00|06|12|18):00$/.test(clock(d))),
     valueFormatter: clock,
   };
   const common = { skipAnimation: true, grid: { horizontal: true }, margin: { left: 0, right: 16, top: 12, bottom: 0 }, xAxis: [time] };

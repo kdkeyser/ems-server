@@ -2,7 +2,7 @@ import { Alert, Button, Card, CircularProgress, List, ListItem, ListItemButton, 
 import { useContext, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { SessionContext } from '../session';
-import { dashboards, failureOf, type Failure } from './api';
+import { dashboards, failureOf, signedOut, type Failure } from './api';
 import { Confirm } from './Confirm';
 import { DashboardView } from './DashboardView';
 import { texts } from './texts';
@@ -12,8 +12,9 @@ import type { Summary } from './types';
 export default function DashboardsPage() {
   const [params] = useSearchParams();
   const location = useLocation();
-  const id = Number(params.get('id') ?? undefined);
-  const open = Number.isInteger(id);
+  // Only a whole number is a dashboard: Number('') is 0, which would be one that doesn't exist.
+  const id = /^\d+$/.test(params.get('id') ?? '') ? Number(params.get('id')) : undefined;
+  const open = id !== undefined;
   return (
     // Charts next to each other need more room than the narrow column of the other pages.
     <Stack spacing={2} sx={open ? { width: 'min(1200px, calc(100vw - 32px))', ml: '50%', transform: 'translateX(-50%)' } : undefined}>
@@ -32,7 +33,7 @@ function Overview() {
   const [name, setName] = useState<string>();
   useEffect(() => {
     dashboards.list().then(setList, (e: unknown) => {
-      if (failureOf(e) === 'signed_out') session?.signedOut();
+      if (signedOut(e)) session?.signedOut();
       else setFailure(failureOf(e));
     });
   }, []);

@@ -2,7 +2,7 @@ import { language } from './i18n';
 import type { HistoryPeriod } from './wire';
 
 /** Days start at midnight at home, wherever the browser is; as HOME_ZONE on the server. */
-const HOME_ZONE = 'Europe/Brussels';
+export const HOME_ZONE = 'Europe/Brussels';
 
 /** A calendar day, "2026-12-26". Calculated with as UTC midnight, so that no time zone can shift it. */
 export type Day = string;

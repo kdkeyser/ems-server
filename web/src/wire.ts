@@ -2,6 +2,19 @@
  * The fixed values the server sends. A new one must be added here before the server's tests pass
  * (WireNamesTest), and then the compiler points out every text and page that must handle it.
  */
+/** The `value` as one of the `known` ones, or undefined: for text from the server, an address or a form. */
+export const oneOf = <T extends string>(known: readonly T[], value: unknown): T | undefined => known.find((one) => one === value);
+
+/**
+ * A moment in seconds since 1970, as the history has them. Everything else (`createdAt`, `startedAt`, `expiresAt`,
+ * `updatedAt`) is in milliseconds, as JavaScript's own clock: a plain number. The two can't be mixed up unnoticed.
+ */
+export type Seconds = number & { readonly unit: 'seconds' };
+export const seconds = (value: number) => value as Seconds;
+export const toDate = (moment: Seconds) => new Date(moment * 1000);
+/** T as it is in JSON, where seconds are plain numbers: for answers that tests make up or load. */
+export type Wire<T> = T extends Seconds ? number : T extends object ? { [K in keyof T]: Wire<T[K]> } : T;
+
 export const errorCodes = [
   'invalid_input',
   'not_signed_in', 'invalid_credentials', 'forbidden', 'wrong_origin',
@@ -14,7 +27,7 @@ export const errorCodes = [
 ] as const;
 /** `unreachable` and `unknown` are the web app's own. */
 export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';
-export const toErrorCode = (code: unknown): ErrorCode => errorCodes.find((known) => known === code) ?? 'unknown';
+export const toErrorCode = (code: unknown): ErrorCode => oneOf(errorCodes, code) ?? 'unknown';
 
 export const configSources = ['file', 'database'] as const;
 export type ConfigSource = (typeof configSources)[number];

@@ -1,35 +1,16 @@
+import { ApiError, requester } from '../api';
+import { oneOf } from '../wire';
 import { errorCodes, type ChartData, type Content, type Dashboard, type DashboardBody, type DashboardErrorCode, type QueryPeriod, type Summary } from './types';
 
-export type Failure = DashboardErrorCode | 'signed_out' | 'unreachable' | 'unknown';
+/** This feature has error codes of its own, so that it can be removed as a whole. */
+export type Failure = DashboardErrorCode | 'unreachable' | 'unknown';
+const failures = [...errorCodes, 'unreachable'] as const;
 
-export class DashboardFailure extends Error {
-  constructor(readonly code: Failure) {
-    super(code);
-  }
-}
+export const failureOf = (e: unknown): Failure => (e instanceof ApiError && oneOf(failures, e.code)) || 'unknown';
+/** The session ended: a reason to show the login page, not a failure. */
+export const signedOut = (e: unknown): boolean => e instanceof ApiError && e.status === 401;
 
-export const failureOf = (e: unknown): Failure => (e instanceof DashboardFailure ? e.code : 'unknown');
-
-/** Not the shared `api`: this feature has its own error codes, so that it can be removed as a whole. */
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/dashboards${path}`, {
-      method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-  } catch {
-    throw new DashboardFailure('unreachable');
-  }
-  if (response.status === 401) throw new DashboardFailure('signed_out');
-  if (!response.ok) {
-    const code: unknown = (await response.json().catch(() => undefined))?.error;
-    throw new DashboardFailure(errorCodes.find((known) => known === code) ?? 'unknown');
-  }
-  return (response.status === 204 ? undefined : await response.json()) as T;
-}
+const request = requester<DashboardErrorCode>('/api/dashboards', (code) => oneOf(errorCodes, code) ?? 'unknown');
 
 /** Only what the server stores, whatever else the object carries. */
 const bodyOf = ({ name, shared, period, charts }: DashboardBody): DashboardBody => ({ name, shared, period, charts });

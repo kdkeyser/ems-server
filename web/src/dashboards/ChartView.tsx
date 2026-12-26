@@ -2,7 +2,8 @@ import { Alert, Box, Button, CircularProgress, Table, TableBody, TableCell, Tabl
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { today } from '../dates';
 import { SessionContext } from '../session';
-import { dashboards, failureOf, type Failure } from './api';
+import { toDate } from '../wire';
+import { dashboards, failureOf, signedOut, type Failure } from './api';
 import { EChart } from './EChart';
 import { chartOption, formatValue, hasLighterBars, stepNamesOf, weekdayNames } from './options';
 import { fit, isValid, measurementsOf, selected, titleOf, unitOf } from './rules';
@@ -15,7 +16,7 @@ function showsNow(period: QueryPeriod): boolean {
   switch (period.type) {
     case 'relative': return period.range !== 'yesterday';
     case 'fixed': return period.to >= today();
-    case 'exact': return period.to * 1000 > Date.now();
+    case 'exact': return toDate(period.to).getTime() > Date.now();
   }
 }
 
@@ -41,9 +42,8 @@ function useChartData(content: Content, period: QueryPeriod) {
         setFailure(undefined);
       } catch (e) {
         if (outdated.signal.aborted) return;
-        const code = failureOf(e);
-        if (code === 'signed_out') session?.signedOut();
-        else if (!quietly) setFailure(code);
+        if (signedOut(e)) session?.signedOut();
+        else if (!quietly) setFailure(failureOf(e));
       }
       setBusy(false);
     };

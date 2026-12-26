@@ -2,7 +2,7 @@ import { Alert, Box, Button, Card, CardActions, CardContent, Checkbox, CircularP
 import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { SessionContext } from '../session';
-import { dashboards, failureOf, type Failure } from './api';
+import { dashboards, failureOf, signedOut, type Failure } from './api';
 import { ChartForm } from './ChartForm';
 import { ChartView } from './ChartView';
 import { Confirm, useRequest } from './Confirm';
@@ -30,7 +30,7 @@ export function DashboardView({ id, startEditing }: { id: number; startEditing: 
     let outdated = false;
     dashboards.get(id).then((loaded) => { if (!outdated) setDashboard(loaded); }, (e: unknown) => {
       if (outdated) return;
-      if (failureOf(e) === 'signed_out') session?.signedOut();
+      if (signedOut(e)) session?.signedOut();
       else setFailure(failureOf(e));
     });
     return () => { outdated = true; };
@@ -53,7 +53,7 @@ function Viewer({ dashboard, onEdit }: { dashboard: Dashboard; onEdit: () => voi
   const [zooms, setZooms] = useState<Exact[]>([]);
   const zoom = zooms.at(-1);
   const [removing, setRemoving] = useState(false);
-  const { busy, failure, run } = useRequest();
+  const { busy, error: failure, run } = useRequest();
   return (
     <>
       <Typography variant="h5" component="h1" sx={{ overflowWrap: 'anywhere' }}>{dashboard.name}</Typography>
@@ -112,7 +112,7 @@ function Editor({ dashboard, onSaved, onCancel }: { dashboard: Dashboard; onSave
   /** The chart in the form, before and after; it is a new one when the dashboard doesn't have it yet. */
   const [form, setForm] = useState<{ before: Chart; chart: Chart }>();
   const setOpen = (chart?: Chart) => setForm(chart && { before: chart, chart });
-  const { busy, failure, run } = useRequest();
+  const { busy, error: failure, run } = useRequest();
   const unsaved = (Object.keys(draft) as (keyof DashboardBody)[]).some((key) => JSON.stringify(draft[key]) !== JSON.stringify(dashboard[key]));
   const formChanged = !!form && JSON.stringify(form.chart) !== JSON.stringify(form.before);
   const { question, guarded, go } = useLeaveGuard(unsaved || formChanged);

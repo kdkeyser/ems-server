@@ -42,9 +42,9 @@ describe('energy', () => {
 
   test('says when the heat pump was asked to store solar heat', async () => {
     const { live } = await home();
-    expect(node('Heat pump').textContent).not.toContain('store solar heat');
+    expect(node('Heat pump').textContent).not.toContain('storing heat');
     live.send({ storingHeat: true });
-    expect(node('Heat pump').textContent).toContain('350 Wusingasked to store solar heat');
+    expect(node('Heat pump').textContent).toContain('350 Wusingstoring heat');
   });
 
   test('shows only the devices there are', async () => {

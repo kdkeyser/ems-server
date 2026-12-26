@@ -23,7 +23,7 @@ that moment. It is off until an admin turns it on. The EMS never switches the he
 After each start of the compressor Daikin allows up to 4.5 kW for 15 minutes, whatever the limit. The battery
 or the grid covers the difference.
 
-Home shows "asked to store solar heat" under the heat pump. That is what the EMS asked. If the heat pump's
+Home shows "storing heat" under the heat pump. That is what the EMS asked for, not what the heat pump confirmed. If the heat pump's
 power doesn't rise, the water may already be at its highest temperature, or the HomeHub ignores the request.
 
 Decisions: `ems/HeatStorage.kt`. Registers: `devices/smartConsumer/DaikinHomeHub.kt`, from Daikin's installer

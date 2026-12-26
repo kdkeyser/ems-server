@@ -62,6 +62,25 @@ class OcppStoresTest {
         assertEquals(1500, store.recent(10).single().meterStop)
     }
 
+    /** Otherwise a session whose stop never reached us would be listed as running for ever. */
+    @Test
+    fun aNewSessionOnAConnectorEndsTheOneThatNeverStopped() = runTest {
+        val store = TransactionStore(freshTestDb()).also { it.init() }
+        store.start(1, "CP01", connectorId = 1, idTag = "TAG1", meterStart = 1000, startTime = 10)
+        store.start(2, "CP01", connectorId = 2, idTag = "TAG1", meterStart = 50, startTime = 20)
+        store.start(3, "CP02", connectorId = 1, idTag = "TAG1", meterStart = 50, startTime = 30)
+
+        store.start(4, "CP01", connectorId = 1, idTag = "TAG1", meterStart = 4000, startTime = 40)
+        val byId = store.recent(10).associateBy { it.transactionId }
+        // The connector's meter counted nothing else in between.
+        assertEquals(4000 to 40L, byId.getValue(1).let { it.meterStop to it.stopTime })
+        assertEquals(listOf(null, null, null), listOf(2, 3, 4).map { byId.getValue(it).stopTime })
+
+        // A charger whose meter starts from zero for every session: when it ended is known, how much it took is not.
+        store.start(5, "CP01", connectorId = 1, idTag = "TAG1", meterStart = 0, startTime = 50)
+        assertEquals(null to 50L, store.recent(10).single { it.transactionId == 4 }.let { it.meterStop to it.stopTime })
+    }
+
     @Test
     fun recordBootUpdateBranch() = runTest {
         val db = freshTestDb()

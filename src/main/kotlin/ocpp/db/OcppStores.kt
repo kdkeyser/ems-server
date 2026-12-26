@@ -172,8 +172,20 @@ data class TransactionRecord(
 class TransactionStore(private val db: Database) {
     fun init() = transaction(db) { SchemaUtils.create(OcppTransactions) }
 
+    /** Also ends what was still running on that connector. */
     suspend fun start(transactionId: Int, chargePointId: String, connectorId: Int, idTag: String?, meterStart: Int, startTime: Long) =
         dbQuery(db) {
+            // A session on this connector whose stop never reached us is over by now. The connector's meter
+            // counted nothing else since, unless the charger starts every session from zero.
+            val unstopped = (OcppTransactions.chargePointId eq chargePointId) and (OcppTransactions.connectorId eq connectorId) and
+                OcppTransactions.stopTime.isNull()
+            OcppTransactions.selectAll().where { unstopped }.map { it[OcppTransactions.id] to it[OcppTransactions.meterStart] }
+                .forEach { (row, startedAt) ->
+                    OcppTransactions.update({ OcppTransactions.id eq row }) {
+                        it[meterStop] = meterStart.takeIf { now -> now >= startedAt }
+                        it[stopTime] = startTime
+                    }
+                }
             OcppTransactions.insert {
                 it[OcppTransactions.transactionId] = transactionId
                 it[OcppTransactions.chargePointId] = chargePointId

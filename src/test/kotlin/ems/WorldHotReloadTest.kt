@@ -3,6 +3,8 @@ package io.konektis.ems
 import io.konektis.GlobalTimeSource
 import io.konektis.config.Config
 import io.konektis.config.Devices as DevicesConfig
+import io.konektis.config.StrategyType
+import io.konektis.devices.charger.ChargerCommand
 import io.konektis.devices.DeviceUpdate
 import io.konektis.devices.Volt
 import io.konektis.devices.Watt
@@ -19,6 +21,9 @@ import io.mockk.mockk
 import io.mockk.runs
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 private fun grid(power: Int): Grid = mockk<Grid>(relaxed = true).also {
@@ -70,5 +75,23 @@ class WorldHotReloadTest {
         coVerify { batB.setChargingPower(Watt(2000)) }
         // The new battery is only ever commanded with the post-swap value.
         coVerify(exactly = 0) { batB.setChargingPower(Watt(1000)) }
+    }
+
+    private fun snapshot() = WorldSnapshot(
+        gridPower = Watt(-3000), solarPower = Watt(3000), batteryCharge = 50u, batteryPower = Watt(0),
+        chargerPower = Watt(0), heatpumpPower = Watt(0), chargerMinAmps = 6, chargerMaxAmps = 16,
+    )
+
+    @Test fun `a new strategy is used in the next cycle, and the same one keeps its memory`() {
+        var type = StrategyType.SurplusPriority
+        val strategy = ConfiguredStrategy { type }
+        // Solar charging starts after 12 cycles of surplus, so the 12th only charges if the first 11 are remembered.
+        repeat(11) { assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand) }
+        assertIs<ChargerCommand.Charge>(strategy.decide(snapshot()).chargerCommand)
+
+        type = StrategyType.SimpleGridCompensation
+        assertNull(strategy.decide(snapshot()).chargerCommand, "this one leaves the charger alone")
+        type = StrategyType.SurplusPriority
+        assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand, "starts without memory")
     }
 }

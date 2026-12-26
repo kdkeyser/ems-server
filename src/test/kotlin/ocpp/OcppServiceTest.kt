@@ -243,4 +243,21 @@ class OcppServiceTest {
         assertEquals(RegistrationStatus.Accepted,
             svcB.handleBootNotification("CPX", BootNotificationRequest("Acme", "X1")).status)
     }
+
+    @Test
+    fun `OCPP options apply to the next message`() = runTest {
+        val db = freshTestDb()
+        var options = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+            acceptUnknownChargePoints = true, acceptUnknownIdTags = true, autoProbeOnBoot = false)
+        val svc = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db)) { options }.also { it.initStores() }
+        svc.registerSession("CP", mockk(relaxed = true))
+        assertEquals(300, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
+        assertEquals(AuthorizationStatus.Accepted, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+
+        options = options.copy(heartbeatInterval = 60, acceptUnknownIdTags = false)
+
+        assertEquals(60, svc.handleBootNotification("CP", BootNotificationRequest("Acme", "X1")).interval)
+        assertEquals(AuthorizationStatus.Invalid, svc.handleAuthorize("CP", AuthorizeRequest("STRANGER")).idTagInfo.status)
+        assertFalse(svc.acceptsUnknownIdTags)
+    }
 }

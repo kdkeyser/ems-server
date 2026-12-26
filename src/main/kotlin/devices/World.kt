@@ -1,5 +1,6 @@
 package io.konektis.devices
 
+import io.klogging.Klogging
 import io.konektis.config.BatteryType
 import io.konektis.config.ChargerType
 import io.konektis.config.Config
@@ -17,9 +18,13 @@ import io.konektis.devices.charger.OcppCharger
 import io.konektis.devices.charger.Webasto
 import io.konektis.devices.grid.Grid
 import io.konektis.devices.grid.P1Meter
+import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.solar.Solar
 import io.konektis.ocpp.OcppService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class World(
     val grid: Grid,
@@ -27,18 +32,36 @@ data class World(
     val solar: Map<String, Solar>,
     val heatPump: SmartConsumer?,
     val battery: Battery?,
-) {
+) : Klogging {
     /**
-     * Gracefully release this (now-superseded) device graph. The safety-critical step is handing the
-     * battery back to the inverter (write 803) before its connection is dropped — the SMA watchdog is
-     * too slow (≥15 min) to recover a stale setpoint. Same intent as the process shutdown hook.
-     *
-     * Orphaned Modbus sockets on replaced devices are left to the driver's lazy reconnect/GC rather
-     * than plumbing an explicit close through every device interface — reconfiguration is rare and the
-     * digitalpetri client drops broken/idle transports on its own. (Follow-up if it proves to leak.)
+     * Releases this device graph after a new one replaced it. The safety-critical step comes first:
+     * handing the battery back to the inverter (write 803) before its connection is dropped — the SMA
+     * watchdog is too slow (≥15 min) to recover a stale setpoint. A heat pump that is no longer
+     * steered would otherwise stay throttled. Every step runs, also when one before it fails.
      */
     suspend fun shutdown() {
-        battery?.let { runCatching { it.releaseToInverter() } }
+        battery?.let { attempt("release the battery") { it.releaseToInverter(); logger.info("Battery released to the inverter") } }
+        releaseHeatPump()
+        withContext(Dispatchers.IO) {
+            attempt("close the grid meter") { grid.close() }
+            solar.forEach { (name, it) -> attempt("close $name") { it.close() } }
+            charger?.let { attempt("close the charger") { it.close() } }
+            battery?.let { attempt("close the battery") { it.close() } }
+            heatPump?.let { attempt("close the heat pump") { it.close() } }
+        }
+    }
+
+    /** Lifts any throttling; failures are only logged. */
+    suspend fun releaseHeatPump() {
+        heatPump?.let { attempt("return the heat pump to normal") { it.setConsumeMode(ConsumeMode.Unrestricted) } }
+    }
+
+    private suspend fun attempt(what: String, block: suspend () -> Unit) = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.error(e, "Could not $what: ${e.message}")
     }
 
     companion object {

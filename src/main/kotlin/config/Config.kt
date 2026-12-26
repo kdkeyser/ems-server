@@ -110,7 +110,7 @@ data class WebSocketConfig(val username: String, val password: String)
 @Serializable
 enum class ConfigSource { file, database }
 
-/** Selectable control strategy (see ems/Strategy.kt). Editable tuning, applied at boot. */
+/** Selectable control strategy (see ems/Strategy.kt). Editable tuning, applied live. */
 @Serializable
 enum class StrategyType { SurplusPriority, SimpleGridCompensation }
 

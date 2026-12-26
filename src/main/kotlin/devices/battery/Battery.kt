@@ -13,5 +13,7 @@ interface Battery {
     suspend fun getState(): DeviceUpdate<BatteryState>?
     suspend fun setChargingPower(power: Watt)
     suspend fun releaseToInverter()
-}
 
+    /** Ends the connection for good; called when the configuration replaces this driver. */
+    fun close() {}
+}

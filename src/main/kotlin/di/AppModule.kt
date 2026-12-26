@@ -12,13 +12,11 @@ import io.konektis.cardata.SqlCarBatteryStore
 import io.konektis.cardata.SqlCarDataTokenStore
 import io.konektis.config.Config
 import io.konektis.config.ConfigService
-import io.konektis.config.StrategyType
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
+import io.konektis.ems.ConfiguredStrategy
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.Strategy
-import io.konektis.ems.SurplusPriorityStrategy
-import io.konektis.ems.SimpleGridCompensationStrategy
 import io.konektis.history.HistoryRepository
 import io.konektis.history.HistoryWriter
 import io.konektis.ocpp.OcppService
@@ -64,10 +62,7 @@ interface AppModule {
         DataCollector(config.refreshThreads, worldHolder)
 
     @Provides
-    fun provideStrategy(config: Config): Strategy = when (config.strategy) {
-        StrategyType.SurplusPriority -> SurplusPriorityStrategy()
-        StrategyType.SimpleGridCompensation -> SimpleGridCompensationStrategy()
-    }
+    fun provideStrategy(configService: ConfigService): Strategy = ConfiguredStrategy { configService.current().strategy }
 
     @ApplicationScope
     @Provides
@@ -86,11 +81,11 @@ interface AppModule {
 
     @ApplicationScope
     @Provides
-    fun provideOcppService(config: Config, database: Database): OcppService =
+    fun provideOcppService(configService: ConfigService, database: Database): OcppService =
         OcppService(
             ChargePointStore(database), IdTagStore(database),
-            TransactionStore(database), config.ocpp,
-        ).also { it.initStores() }
+            TransactionStore(database),
+        ) { configService.current().ocpp }.also { it.initStores() }
 
     @ApplicationScope
     @Provides

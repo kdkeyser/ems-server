@@ -5,7 +5,9 @@ import io.klogging.Level
 import io.klogging.config.loggingConfiguration
 import io.klogging.rendering.RENDER_SIMPLE
 import io.klogging.sending.STDOUT
+import io.konektis.devices.World
 import io.konektis.config.ClickHouseConfig
+import io.konektis.config.ConfigReloader
 import io.konektis.config.ConfigService
 import io.konektis.config.ConfigSource
 import io.konektis.config.ConfigStore
@@ -34,7 +36,6 @@ import io.ktor.server.netty.Netty
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -134,20 +135,9 @@ class Main : Klogging {
                     delay(configService.current().pollIntervalMs)
                 }
             }
-            // Hot-reload: rebuild the live device graph whenever the (validated) config changes. Only
-            // fires in `database` mode; `file` mode never emits past the initial value. drop(1) skips
-            // that initial value (already applied at boot).
-            launch {
-                configService.configFlow.drop(1).collect { newConfig ->
-                    reloadMutex.withLock {
-                        runCatching {
-                            val newWorld = io.konektis.devices.World.fromConfig(newConfig, component.ocppService)
-                            worldHolder.swap(newWorld).shutdown()
-                        }.onFailure { logger.error("Config reload failed; keeping the previous device graph", it) }
-                            .onSuccess { logger.info("Reloaded device graph from config revision ${configService.version}") }
-                    }
-                }
-            }
+            // Apply every saved change to the running devices. In `file` mode the config never changes.
+            val reloader = ConfigReloader(config, worldHolder, { World.fromConfig(it, component.ocppService) }, reloadMutex)
+            launch { configService.configFlow.collect(reloader::apply) }
             launch { component.carDataService.start() }
             launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
             launch {

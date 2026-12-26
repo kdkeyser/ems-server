@@ -78,8 +78,14 @@ class OcppService(
     private val chargePoints: ChargePointStore,
     private val idTags: IdTagStore,
     private val transactions: TransactionStore,
-    private val config: OcppConfig,
+    /** Read at every use, so a saved change applies from the next message on. */
+    private val options: () -> OcppConfig,
 ) : Klogging {
+    /** Fixed options, for callers without a changing configuration. */
+    constructor(chargePoints: ChargePointStore, idTags: IdTagStore, transactions: TransactionStore, options: OcppConfig) :
+        this(chargePoints, idTags, transactions, { options })
+
+    private val config: OcppConfig get() = options()
 
     private val sessions = ConcurrentHashMap<String, ChargePointSession>()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonObject>>()

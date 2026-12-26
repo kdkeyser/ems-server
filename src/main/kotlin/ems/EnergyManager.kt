@@ -48,8 +48,7 @@ class EnergyManager(
         chargerControlStore: ChargerControlStore, carDataService: CarDataService? = null,
     ) : this(WorldHolder(world), { config }, strategy, chargerControlStore, carDataService)
 
-    // The live device graph and config, re-read on every access so a hot-reload is picked up. Strategy
-    // and the per-device thread pool stay boot-fixed (a strategy/refreshThreads change needs a restart).
+    // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
     private val config: Config get() = configProvider()
 
@@ -305,8 +304,8 @@ class EnergyManager(
     }
 
     companion object {
-        // ~30 s at nominal 5 s cadence. In the merged loop a poll timeout (10 s) stretches a tick to
-        // ~15 s, so worst-case blind release takes up to 90 s — acceptable; the SMA watchdog is ≥15 min.
+        // ~30 s at the default 5 s poll interval, longer while devices time out — acceptable; the SMA
+        // watchdog is ≥15 min.
         const val BLIND_RELEASE_TICKS = 6
         /** Device readings older than this are treated as missing (a device's getState() retains the
          *  last value forever after its update() starts throwing — without this cap the blind-release

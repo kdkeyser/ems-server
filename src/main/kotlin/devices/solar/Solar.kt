@@ -9,4 +9,7 @@ data class SolarState(
 interface Solar {
     suspend fun update()
     suspend fun getState(): DeviceUpdate<SolarState>?
+
+    /** Ends the connection for good; called when the configuration replaces this driver. */
+    fun close() {}
 }

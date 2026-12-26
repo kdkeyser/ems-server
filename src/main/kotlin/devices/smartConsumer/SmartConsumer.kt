@@ -17,4 +17,7 @@ interface SmartConsumer {
     suspend fun update()
     suspend fun getState() : DeviceUpdate<SmartConsumerState>?
     suspend fun setConsumeMode(consumeMode: ConsumeMode)
+
+    /** Ends the connection for good; called when the configuration replaces this driver. */
+    fun close() {}
 }

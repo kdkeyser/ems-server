@@ -26,6 +26,7 @@ private const val MODBUS_HOLDING_REGISTER_SMART_GRID_MAX_POWER: Int = 56
 interface HeatpumpModbus {
     suspend fun readInput(register: Int, count: Int): ReadInputRegistersResponse
     suspend fun writeHolding(register: Int, value: Int)
+    fun close() {}
 }
 
 private class RealHeatpumpModbus(host: String) : HeatpumpModbus {
@@ -37,6 +38,8 @@ private class RealHeatpumpModbus(host: String) : HeatpumpModbus {
     override suspend fun writeHolding(register: Int, value: Int) {
         client.withClient { it.writeSingleRegister(1, WriteSingleRegisterRequest(register, value)) }
     }
+
+    override fun close() = client.close()
 }
 
 class DaikinHeatpump(private val modbus: HeatpumpModbus) : Klogging, SmartConsumer {
@@ -46,6 +49,8 @@ class DaikinHeatpump(private val modbus: HeatpumpModbus) : Klogging, SmartConsum
     private val mutex = Mutex()
     /** Last (mode, maxPower) written, to skip rewriting the same command every 5s tick. */
     private var lastWritten: Pair<Int, Int>? = null
+
+    override fun close() = modbus.close()
 
     override suspend fun update() {
         mutex.withLock {

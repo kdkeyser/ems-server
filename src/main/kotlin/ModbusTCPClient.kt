@@ -12,6 +12,7 @@ class ModbusTCPClient(private val host: String, private val port: Int = 502) : N
 
     private var client = makeClient()
     private val lock = Any()
+    private var closed = false
 
     private fun makeClient(): ModbusTcpClient {
         // Netty transport — Ktor network sockets don't have a compatible interface with the modbus library
@@ -30,8 +31,16 @@ class ModbusTCPClient(private val host: String, private val port: Int = 502) : N
         return ModbusTcpClient.create(transport)
     }
 
+    /** Disconnects for good. Waits for a call that is still running. */
+    fun close() = synchronized(lock) {
+        closed = true
+        runCatching { client.disconnect() }
+        Unit
+    }
+
     suspend fun <T> withClient(f: (client: ModbusTcpClient) -> T): T = withContext(Dispatchers.IO) {
         synchronized(lock) {
+            check(!closed) { "The connection to $host was closed" }
             if (!client.isConnected) client.connect()
             try {
                 f(client)

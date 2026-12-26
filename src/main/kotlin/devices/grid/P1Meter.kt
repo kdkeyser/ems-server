@@ -46,6 +46,8 @@ private class P1MeterClient(private val host: String) {
         }
     }
 
+    fun close() = client.close()
+
     suspend fun update(): DeviceUpdate<GridState>? {
         val response: HttpResponse = client.get("http://${host}/api/v1/data")
         if (response.status.isSuccess()) {
@@ -69,6 +71,8 @@ class P1Meter(host: String) : Klogging, Grid {
     private val p1MeterClient = P1MeterClient(host)
     private var internalState: DeviceUpdate<GridState>? = null
     val mutex = Mutex()
+
+    override fun close() = p1MeterClient.close()
 
     override suspend fun update() {
         mutex.withLock {

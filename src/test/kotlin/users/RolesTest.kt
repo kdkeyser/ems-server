@@ -83,7 +83,6 @@ class RolesTest {
         Endpoint(HttpMethod.Put, "/api/idtags/NEW"),
         Endpoint(HttpMethod.Delete, "/api/idtags/KEEP"),
         Endpoint(HttpMethod.Get, "/api/sessions"),
-        Endpoint(HttpMethod.Get, "/config-ui"),
         Endpoint(HttpMethod.Get, "/api/config"),
         Endpoint(HttpMethod.Get, "/api/config/schema"),
         Endpoint(HttpMethod.Get, "/api/config/grid"),

@@ -1,4 +1,4 @@
-import { FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Box, FormControlLabel, FormHelperText, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
 import { useId } from 'react';
 import type { FieldSchema, Values } from '../../api';
 import { texts } from '../../i18n';
@@ -102,7 +102,9 @@ function Field({ path, field, value, problem, problems, onChange }: FieldProps) 
         <Stack spacing={1.5} role="group" aria-label={label}>
           <Typography variant="subtitle2" component="p">{label}</Typography>
           {hint && <FormHelperText error={!!problem}>{hint}</FormHelperText>}
-          <SchemaForm path={path} fields={field.fields ?? []} value={value as Draft} problems={within(problems, field.name)} onChange={onChange} />
+          <Box sx={{ pl: 2 }}>
+            <SchemaForm path={path} fields={field.fields ?? []} value={value as Draft} problems={within(problems, field.name)} onChange={onChange} />
+          </Box>
         </Stack>
       );
     case 'string': case 'int': case 'long': case 'double':
@@ -135,7 +137,9 @@ export function SchemaValues({ path, fields, value }: { path: string; fields: Fi
         ? (
           <div key={field.name}>
             <Typography variant="subtitle2" component="p" sx={{ mt: 1 }}>{fieldLabel(`${path}.${field.name}`)}</Typography>
-            <SchemaValues path={`${path}.${field.name}`} fields={field.fields ?? []} value={(value[field.name] ?? {}) as Values} />
+            <Box sx={{ pl: 2 }}>
+              <SchemaValues path={`${path}.${field.name}`} fields={field.fields ?? []} value={(value[field.name] ?? {}) as Values} />
+            </Box>
           </div>
         ) : (
           <Stack key={field.name} direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>

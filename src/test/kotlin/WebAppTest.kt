@@ -31,7 +31,7 @@ class WebAppTest {
     }
 
     @Test fun `every page address loads the app without signing in`() = server {
-        for (path in listOf("/", "/login", "/users", "/account", "/charger")) {
+        for (path in listOf("/", "/login", "/users", "/account", "/charger", "/configuration")) {
             val response = client.get(path)
             assertEquals(HttpStatusCode.OK, response.status, path)
             assertTrue(response.contentType()!!.match(ContentType.Text.Html))
@@ -52,13 +52,14 @@ class WebAppTest {
             assertEquals(HttpStatusCode.NotFound, client.get(path).status, path)
     }
 
-    @Test fun `the addresses of the old pages lead to Home`() = server {
+    @Test fun `the addresses of the old pages lead to the new ones`() = server {
         val browser = createClient { followRedirects = false }
         for (path in listOf("/status", "/ocpp-ui")) {
             val response = browser.get(path)
             assertEquals(HttpStatusCode.Found, response.status, path)
             assertEquals("/", response.headers[HttpHeaders.Location])
         }
+        assertEquals("/configuration", browser.get("/config-ui").headers[HttpHeaders.Location])
         for (path in listOf("/ocpp-ui/api/state", "/ocpp-ui/ws", "/ocpp-ui/api/chargepoints/CP1/start"))
             assertEquals(HttpStatusCode.NotFound, browser.get(path).status, path)
     }

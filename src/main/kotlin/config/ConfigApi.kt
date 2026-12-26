@@ -35,13 +35,13 @@ data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIn
 private data class ErrorBody(val error: ApiError, val message: String)
 
 /**
- * REST config API + a small editor page, for admins.
+ * REST config API, for admins: the web app's Configuration page, and scripts.
  *
- * Designed as a standalone API (automation-friendly), not just for the page: the whole document is
+ * The whole document is
  * editable via `PUT /api/config`, with convenience sub-resources for grid, individual devices and
  * settings. Every mutation is validated and, in `database` mode, persisted; in `file` mode mutations
- * are rejected (409). A successful mutation in `database` mode hot-reloads the live device graph
- * (Phase 3): `ConfigService.update` publishes on `configFlow`, which rebuilds and swaps the `World`.
+ * are rejected (409). A successful mutation applies at once: `ConfigService.update` publishes on
+ * `configFlow`, which [ConfigReloader] and the car connection follow.
  */
 fun Application.configureConfigApi(configService: ConfigService, car: CarDataService? = null) {
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
@@ -70,11 +70,6 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
 
     routing {
         signedIn { withPermission(Permission.MANAGE_SETUP) {
-            get("/config-ui") {
-                val bytes = object {}::class.java.getResourceAsStream("/config.html")!!.readBytes()
-                call.respondBytes(bytes, ContentType.Text.Html)
-            }
-
             route("/api/config") {
                 // How config objects are shaped, so clients can render forms without hard-coding fields.
                 get("/schema") { call.respondText(schemaJson, ContentType.Application.Json) }

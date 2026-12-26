@@ -13,7 +13,7 @@ import io.ktor.server.routing.routing
 import kotlin.time.Duration.Companion.days
 
 /** The app's own page addresses; keep in step with the routes in web/src/App.tsx. */
-private val PAGES = listOf("/", "/login", "/users", "/account", "/charger")
+private val PAGES = listOf("/", "/login", "/users", "/account", "/charger", "/configuration")
 
 /**
  * Serves the web app (built from `web/` by Gradle). Public, because it includes the login page; all
@@ -25,6 +25,7 @@ fun Application.configureWebApp() {
     routing {
         // Pages from before the web app, which people may have bookmarked.
         for (old in listOf("/status", "/ocpp-ui")) get(old) { call.respondRedirect("/") }
+        get("/config-ui") { call.respondRedirect("/configuration") }
 
         for (page in PAGES) get(page) {
             // The page names the current asset files, so it must be fresh after every deploy...

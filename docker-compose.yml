@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     # Bridge network: outbound to LAN Modbus/HTTP devices (192.168.129.x) works via
     # the host. Publish 8080 so the charger's inbound OCPP and the LAN admin pages
-    # (the web app, /config-ui) are reachable on the NAS's port 8080.
+    # (the web app) are reachable on the NAS's port 8080.
     ports:
       - "8080:8080"
     environment:

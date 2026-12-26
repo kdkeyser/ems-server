@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
@@ -15,7 +14,8 @@ val signing = Properties().apply { if (signingFile.exists()) signingFile.inputSt
 
 android {
     namespace = "io.konektis.ems"
-    compileSdk = 35
+    // What the libraries need to compile; how the app behaves on a phone depends on targetSdk.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "io.konektis.ems"
@@ -39,7 +39,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     // Robolectric (screen tests) draws the real strings and theme.
     testOptions { unitTests.isIncludeAndroidResources = true }

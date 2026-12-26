@@ -24,7 +24,9 @@ import kotlinx.coroutines.isActive
 
 class StatusWsClient(
     private val settings: SettingsRepository,
-    private val client: HttpClient
+    private val client: HttpClient,
+    /** How long to wait before each further attempt; the last one goes on being used. */
+    private val backoff: LongArray = WS_BACKOFF,
 ) {
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Connecting)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -52,11 +54,12 @@ class StatusWsClient(
                                 edgeAuthHeaders(s).forEach { (name, value) -> header(name, value) }
                             }
                         ) {
-                            attempt = 0
                             _connectionState.value = ConnectionState.Connected
                             for (frame in incoming) {
                                 if (frame is Frame.Text) {
-                                    emit(WS_JSON.decodeFromString<StatusState>(frame.readText()))
+                                    val state = decodeOrNull<StatusState>(frame.readText()) ?: continue
+                                    attempt = 0 // only now: a server that sends nothing we can read is asked less often
+                                    emit(state)
                                 }
                             }
                             _connectionState.value = ConnectionState.Disconnected()
@@ -66,7 +69,7 @@ class StatusWsClient(
                     } catch (e: Exception) {
                         _connectionState.value = ConnectionState.Disconnected(e.message)
                     }
-                    delay(WS_BACKOFF[minOf(attempt++, WS_BACKOFF.size - 1)])
+                    delay(backoff[minOf(attempt++, backoff.size - 1)])
                 }
             }
 }

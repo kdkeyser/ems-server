@@ -45,7 +45,7 @@ class DataCollectorHealthTest {
     @Test
     fun `refresh records Offline when device update throws`() = runTest {
         val solar = mockk<Solar>()
-        coEvery { solar.update() } throws Exception("Connection refused")
+        coEvery { solar.update() } throws Exception("Connection refused: /192.168.1.20:502")
         coEvery { solar.getState() } returns null
 
         val collector = DataCollector(1, makeWorld(solar = mapOf("Sunny Boy 4" to solar)))
@@ -55,7 +55,8 @@ class DataCollectorHealthTest {
         assertNotNull(status)
         val solarStatus = status.devices.first { it.name == "Sunny Boy 4" }
         assertTrue(solarStatus.health is DeviceHealth.Offline)
-        assertEquals("Connection refused", (solarStatus.health as DeviceHealth.Offline).lastError)
+        // Everyone can read this feed: the message itself, which usually has an address in it, is only logged.
+        assertEquals("error", (solarStatus.health as DeviceHealth.Offline).lastError)
         assertNull((solarStatus.health as DeviceHealth.Offline).lastSeenAt)
     }
 
@@ -102,7 +103,7 @@ class DataCollectorHealthTest {
         val offlineHealth = collector.statusStateFlow.value!!
             .devices.first { it.name == "Sunny Boy 4" }.health as DeviceHealth.Offline
         assertEquals(lastSeen, offlineHealth.lastSeenAt)
-        assertEquals("timeout", offlineHealth.lastError)
+        assertEquals("error", offlineHealth.lastError)
     }
 
     @Test

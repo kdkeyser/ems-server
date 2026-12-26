@@ -109,25 +109,14 @@ class Main : Klogging {
         val dataCollector = component.dataCollector
         val energyManager = component.energyManager
 
-        // Graceful hand-back: on normal stop/restart, release every battery to the inverter (803).
-        // Bounded so a hung Modbus write can't wedge shutdown. Hard kill / power loss is out of
-        // scope — no software can write 803 when the process is gone (the SMA watchdog is too slow).
-        Runtime.getRuntime().addShutdownHook(Thread {
-            runBlocking {
-                withTimeoutOrNull(3_000) {
-                    component.worldHolder.current.battery?.let {
-                        runCatching { it.releaseToInverter() }
-                    }
-                }
-                // After the battery: a heat pump that goes on storing heat does no harm.
-                withTimeoutOrNull(3_000) { component.worldHolder.current.releaseHeatPump() }
-            }
-        })
-
         val worldHolder = component.worldHolder
         // The poll/control tick and config-driven graph rebuilds must never overlap: a swap that lands
         // mid-tick could steer the wrong (half-torn-down) battery. One mutex serialises both.
         val reloadMutex = Mutex()
+
+        // On a normal stop or restart. A hard kill or power loss is out of scope: no software can write
+        // 803 when the process is gone, and the SMA watchdog is too slow.
+        Runtime.getRuntime().addShutdownHook(Thread { runBlocking { handBack(reloadMutex) { worldHolder.current } } })
 
         coroutineScope {
             energyManager.loadControl()

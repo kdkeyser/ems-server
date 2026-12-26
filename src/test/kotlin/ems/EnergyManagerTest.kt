@@ -196,7 +196,7 @@ class EnergyManagerTest {
         assertEquals(listOf<ChargerCommand>(ChargerCommand.Stop), sent)
     }
 
-    @Test fun `switching to MANUAL releases battery once`() = runTest {
+    @Test fun `MANUAL asks for the release every cycle, as a write that failed is otherwise never repeated`() = runTest {
         val bat = battery(0)
         val world = World(grid(-1000), charger(0), emptyMap(), null, bat)
         val m = manager(world)
@@ -205,8 +205,8 @@ class EnergyManagerTest {
         m.setMode(ManagerMode.MANUAL)
         m.tick()                       // transition → release
         coVerify(exactly = 1) { bat.releaseToInverter() }
-        m.tick()                       // stays manual, no further release
-        coVerify(exactly = 1) { bat.releaseToInverter() }
+        m.tick()                       // the driver writes nothing once it is released
+        coVerify(exactly = 2) { bat.releaseToInverter() }
     }
 
     @Test fun `setCharging updates chargerControlFlow`() = runTest {
@@ -322,6 +322,7 @@ class EnergyManagerTest {
             assertEquals(ManagerMode.MANUAL, restarted.modeFlow.value)
             repeat(2) { restarted.tick() }
             coVerify(exactly = 0) { bat.setChargingPower(any()) }
+            coVerify(atLeast = 1) { bat.releaseToInverter() } // the server before it may have been steering
 
             restarted.setMode(ManagerMode.AUTO)
             assertEquals(ManagerMode.AUTO, start(battery(0)).apply { loadControl() }.modeFlow.value)
@@ -400,13 +401,27 @@ class EnergyManagerTest {
         assertEquals(ConsumeMode.Normal, house.asked.last())
     }
 
-    @Test fun `an unreachable heat pump is left alone, so that it can't delay the charger, and starts again on normal`() = runTest {
+    @Test fun `a heat pump without a reading is asked for normal once if it was storing heat, and is then left alone`() = runTest {
         val house = HeatHouse().apply { sun(); hpWatts = null; asked.clear(); repeat(3) { ems.tick() } }
-        assertEquals(emptyList(), house.asked)
+        assertEquals(listOf<ConsumeMode>(ConsumeMode.Normal), house.asked)
         assertEquals(false, house.ems.storingHeatFlow.value)
         house.hpWatts = 500
         house.ems.tick()
         assertEquals(ConsumeMode.Normal, house.asked.last())
+    }
+
+    @Test fun `a heat pump without a reading that can't be reached is asked again, until it stops storing heat`() = runTest {
+        val house = HeatHouse().apply { sun(); hpWatts = null }
+        var attempts = 0
+        coEvery { house.pump.setConsumeMode(any()) } answers { if (++attempts < 3) throw java.io.IOException("no answer") }
+        repeat(5) { house.ems.tick() }
+        assertEquals(3, attempts)
+        assertEquals(false, house.ems.storingHeatFlow.value)
+    }
+
+    @Test fun `a heat pump that was not storing heat and can't be read is left alone, so that it can't delay the next cycle`() = runTest {
+        val house = HeatHouse(on = false).apply { sun(); hpWatts = null; asked.clear(); repeat(3) { ems.tick() } }
+        assertEquals(emptyList(), house.asked)
     }
 
     @Test fun `a heat pump that refuses is not shown as storing heat`() = runTest {

@@ -46,7 +46,7 @@ class WireFormatTest {
                 """{"name":"Roof","health":{"type":"online","lastSeenAt":1,"powerW":900},"category":"solar"},""" +
                 """{"name":"charger","health":{"type":"online","lastSeenAt":1,"powerW":0,"extraInfo":"NotConnected"},"category":"charger"},""" +
                 """{"name":"battery","health":{"type":"online","lastSeenAt":1,"powerW":300,"extraInfo":"50% SoC","batterySoc":50},"category":"battery"},""" +
-                """{"name":"heatpump","health":{"type":"offline","lastError":"no route"},"category":"heatpump"}],""" +
+                """{"name":"heatpump","health":{"type":"offline","lastError":"error"},"category":"heatpump"}],""" +
                 """"totalSolarW":900,"gridW":-120,"batteryW":300,"batteryCharge":50,"chargerW":0,"heatpumpW":null,"chargerConnection":"NotConnected"}""",
             json,
         )

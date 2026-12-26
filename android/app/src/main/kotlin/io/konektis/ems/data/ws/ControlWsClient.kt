@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,7 +33,9 @@ import kotlinx.serialization.encodeToString
 
 class ControlWsClient(
     private val settings: SettingsRepository,
-    private val client: HttpClient
+    private val client: HttpClient,
+    /** How long to wait before each further attempt; the last one goes on being used. */
+    private val backoff: LongArray = WS_BACKOFF,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _connectionState = MutableStateFlow<ControlState>(ControlState.Connecting)
@@ -53,7 +56,8 @@ class ControlWsClient(
     private val _carBattery = MutableStateFlow<CarBattery?>(null)
     val carBattery: StateFlow<CarBattery?> = _carBattery.asStateFlow()
 
-    private val commandChannel = Channel<ClientMessage>(Channel.BUFFERED)
+    /** Where commands go: the connection that is signed in now, if there is one. */
+    @Volatile private var commands: SendChannel<ClientMessage>? = null
 
     private val reconnectSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -85,7 +89,8 @@ class ControlWsClient(
                                 edgeAuthHeaders(s).forEach { (name, value) -> header(name, value) }
                             }
                         ) {
-                            attempt = 0
+                            // A channel of this connection only: what was asked on an earlier one is not sent now.
+                            val commandChannel = Channel<ClientMessage>(Channel.BUFFERED)
                             outgoing.send(Frame.Text(
                                 WS_JSON.encodeToString<ClientMessage>(
                                     ClientMessage.Authenticate(s.username, s.password)
@@ -98,9 +103,12 @@ class ControlWsClient(
                             }
                             for (frame in incoming) {
                                 if (frame is Frame.Text) {
-                                    when (val msg = WS_JSON.decodeFromString<Message>(frame.readText())) {
+                                    val msg = decodeOrNull<Message>(frame.readText()) ?: continue
+                                    attempt = 0 // only now: a server that answers nothing we can read is asked less often
+                                    when (msg) {
                                         is Message.Authenticated -> {
                                             _canChangeMode.value = msg.canChangeMode
+                                            commands = commandChannel
                                             _connectionState.value = ControlState.Authenticated
                                         }
                                         is Message.Unauthorized -> {
@@ -129,18 +137,16 @@ class ControlWsClient(
                         throw e
                     } catch (e: Exception) {
                         _connectionState.value = ControlState.Disconnected(e.message)
+                    } finally {
+                        commands = null
                     }
                     if (_connectionState.value is ControlState.Unauthenticated) break
-                    delay(WS_BACKOFF[minOf(attempt++, WS_BACKOFF.size - 1)])
+                    delay(backoff[minOf(attempt++, backoff.size - 1)])
                 }
             }
         }
     }
 
-    suspend fun send(command: ClientMessage) {
-        check(_connectionState.value is ControlState.Authenticated) { "Not authenticated" }
-        commandChannel.send(command)
-    }
-
-    suspend fun setMode(mode: ManagerMode) = send(ClientMessage.SetMode(mode))
+    /** False when there is no signed-in connection to send it on. It is dropped then, not kept for later. */
+    fun send(command: ClientMessage): Boolean = commands?.trySend(command)?.isSuccess == true
 }

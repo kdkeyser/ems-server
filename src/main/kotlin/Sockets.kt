@@ -31,7 +31,8 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
     install(WebSockets) {
         pingPeriod = 30.seconds
         timeout = 30.seconds
-        maxFrameSize = Long.MAX_VALUE
+        // Also for callers that have not signed in yet. Real messages are a few kilobytes at most.
+        maxFrameSize = 64 * 1024
         masking = false
     }
     val logger = logger("io.konektis.sockets")

@@ -125,7 +125,13 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   was charging the battery before the flip). Write 803 to release control back to the inverter. The EMS
   holds control only while steering and releases (803) on MANUAL mode, on grid/battery data
   going blind for ~30s, and on graceful shutdown. The inverter's own watchdog is too slow
-  (≥15 min) to rely on for crash recovery.
+  (≥15 min) to rely on for crash recovery, so after a start the driver doesn't know who steers and
+  its first release always writes 803. MANUAL asks for the release every cycle; the driver skips it
+  once it succeeded. Stopping goes through `handBack()`, which first stops the control cycles for good.
+- **`/status-ws` is readable by anyone**: put nothing in it that names the network. Why a device is
+  offline goes to the log; the feed says only `no answer` or `error`.
+- **The phone app must survive a newer server**: it skips messages it can't read (`decodeOrNull`).
+  Installed apps are older than the server, so `ServerConnectionTest` runs against a real server.
 - **DataCollector**: runs on a fixed-size thread pool (`config.refreshThreads`, default 50). Modbus calls are blocking; they run on `Dispatchers.IO`.
 - **Delays in the control code are times, not cycles** (`Lasting`): a cycle takes longer when a device doesn't answer.
 - **SQLite**: open the database with `openDatabase()` only. Its transactions wait for each other from the start; with

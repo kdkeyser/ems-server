@@ -92,6 +92,11 @@ class SocketsAuthTest {
         energyManager.awaitCharging(false)
     }
 
+    @Test fun `a message far larger than any real one ends the connection, also before login`() = phone {
+        sendJson("x".repeat(200_000))
+        assertEquals(CloseReason.Codes.TOO_BIG.code, closeReason.await()?.code)
+    }
+
     @Test fun `commands before login are refused`() = phone {
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertClosed()

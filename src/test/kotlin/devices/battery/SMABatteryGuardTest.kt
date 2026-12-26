@@ -55,11 +55,30 @@ class SMABatteryGuardTest {
         assertEquals(listOf(POWER to -1100), m.writes)
     }
 
-    @Test fun `release writes 803 only when engaged`() = runTest {
+    @Test fun `after a start nobody knows who steers, so the first release writes 803`() = runTest {
+        val m = FakeBatteryModbus()
+        val b = SMABattery(m) // the server before this one may have crashed while steering
+        assertTrue(b.releaseToInverter())
+        assertEquals(listOf(CONTROL to 803), m.writes)
+        m.writes.clear()
+        assertFalse(b.releaseToInverter())
+        assertEquals(emptyList(), m.writes)
+    }
+
+    @Test fun `a release that fails is written again the next time`() = runTest {
         val m = FakeBatteryModbus()
         val b = SMABattery(m)
-        assertFalse(b.releaseToInverter())    // not engaged → no-op
-        assertEquals(emptyList(), m.writes)
+        b.setChargingPower(Watt(500))
+        m.writes.clear()
+        m.failNextWrite = true
+        try { b.releaseToInverter() } catch (_: RuntimeException) {}
+        assertTrue(b.releaseToInverter())
+        assertEquals(listOf(CONTROL to 803), m.writes)
+    }
+
+    @Test fun `release writes 803 only while the inverter may not be steering`() = runTest {
+        val m = FakeBatteryModbus()
+        val b = SMABattery(m)
         b.setChargingPower(Watt(500))
         m.writes.clear()
         assertTrue(b.releaseToInverter())     // engaged → 803

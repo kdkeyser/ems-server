@@ -36,7 +36,10 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
 
     private var internalState: DeviceUpdate<BatteryState>? = null
     private val mutex = Mutex()
-    private var engaged = false
+    /** Who steers the battery, as far as this driver knows. */
+    private enum class Steering { Ours, Inverters, Unknown }
+    /** Unknown after a start: the server before this one may have stopped while it was steering. */
+    private var steering = Steering.Unknown
     private var lastTarget: Int? = null
     private val POWER_EPSILON_W = 25
 
@@ -77,10 +80,10 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
 
     override suspend fun setChargingPower(power: Watt) {
         mutex.withLock {
-            if (!engaged) {
+            if (steering != Steering.Ours) {
                 val enable = ByteArray(4).also { Endian.Big.pack(802, it, 0) }
                 modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_CONTROL, 2, enable)
-                engaged = true
+                steering = Steering.Ours
             } else {
                 val last = lastTarget
                 if (last != null && kotlin.math.abs(power.value - last) <= POWER_EPSILON_W) return@withLock
@@ -95,10 +98,10 @@ class SMABattery(private val modbus: BatteryModbus) : Klogging, Battery {
 
     override suspend fun releaseToInverter(): Boolean {
         return mutex.withLock {
-            if (!engaged) return@withLock false
+            if (steering == Steering.Inverters) return@withLock false
             val disable = ByteArray(4).also { Endian.Big.pack(803, it, 0) }
             modbus.writeRegisters(MODBUS_OUTPUT_REGISTER_CHARGING_CONTROL, 2, disable)
-            engaged = false
+            steering = Steering.Inverters
             lastTarget = null
             true
         }

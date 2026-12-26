@@ -27,6 +27,8 @@ class DataCollector(
     private val dispatcher = workerPool.asCoroutineDispatcher()
     /** By category as well, because an inverter can have any name. */
     private val healthMap = ConcurrentHashMap<Pair<DeviceCategory, String>, DeviceHealth>()
+    /** Why each offline device is offline, as last written to the log. */
+    private val loggedDetail = ConcurrentHashMap<Pair<DeviceCategory, String>, String>()
 
     val statusStateFlow = MutableStateFlow<StatusState?>(null)
 
@@ -114,17 +116,25 @@ class DataCollector(
     private suspend fun poll(name: String, category: DeviceCategory, block: suspend () -> DeviceHealth.Online): DeviceStatus {
         return try {
             val health = withTimeout(pollTimeoutMs) { block() }
+            if (loggedDetail.remove(category to name) != null) logger.info("$name is online again")
             healthMap[category to name] = health
             DeviceStatus(name, health, category)
         } catch (e: TimeoutCancellationException) {
             // A hung device must not stall the whole refresh cycle (awaitAll waits for every poll).
-            val health = DeviceHealth.Offline(previousLastSeen(category, name), "poll timed out after ${pollTimeoutMs}ms")
-            healthMap[category to name] = health
-            DeviceStatus(name, health, category)
+            offline(category, name, "no answer", "no answer within $pollTimeoutMs ms")
         } catch (e: Exception) {
-            val health = DeviceHealth.Offline(previousLastSeen(category, name), e.message)
-            healthMap[category to name] = health
-            DeviceStatus(name, health, category)
+            offline(category, name, "error", e.message ?: e.toString())
         }
+    }
+
+    /**
+     * [shown] goes to `/status-ws`, which anyone can read; [detail] usually holds an address, so it is only
+     * logged, and only when it changes.
+     */
+    private suspend fun offline(category: DeviceCategory, name: String, shown: String, detail: String): DeviceStatus {
+        if (loggedDetail.put(category to name, detail) != detail) logger.warn("$name is offline: $detail")
+        val health = DeviceHealth.Offline(previousLastSeen(category, name), shown)
+        healthMap[category to name] = health
+        return DeviceStatus(name, health, category)
     }
 }

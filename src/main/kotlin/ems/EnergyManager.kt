@@ -57,7 +57,6 @@ class EnergyManager(
     private val world: World get() = worldHolder.current
     private val config: Config get() = configProvider()
 
-    private var previousMode = ManagerMode.AUTO
     /** The grid or battery reading is missing. */
     private val blind = Lasting(time)
     /** The solar surplus for the charger is unknown. */
@@ -147,11 +146,6 @@ class EnergyManager(
         keepChoiceForChangedCharger()
 
         val mode = modeFlow.value
-        // AUTO -> MANUAL transition: hand everything back to its own logic, once.
-        if (mode == ManagerMode.MANUAL && previousMode == ManagerMode.AUTO) {
-            releaseAll()
-        }
-        previousMode = mode
 
         // No car connected -> force the charger off regardless of intent (don't push surplus to an
         // empty charger; keeps the battery's deadbeat projection exact). Connected/Charging/Unknown
@@ -160,8 +154,10 @@ class EnergyManager(
         val override = configMaxAmps()?.let { effectiveChargerCommand(it, connected) }
 
         when (mode) {
-            // Independent charger control (battery already released on transition).
             ManagerMode.MANUAL -> {
+                // Every cycle: the driver writes only while the inverter may not be steering yet, so a
+                // write that failed is repeated, and what a crashed server left behind is undone.
+                releaseAll()
                 blind.reset()
                 surplusUnknown.reset()
                 applyChargerCommand(override ?: ChargerCommand.Stop)
@@ -178,10 +174,20 @@ class EnergyManager(
     private suspend fun steerHeatPump(state: EMSState, mode: ManagerMode) {
         val heatPump = world.heatPump
         val using = state.heatpumpPower
-        if (heatPump == null || using == null) {
-            // Unreachable: every attempt would delay the next cycle. It starts again on normal.
+        if (heatPump == null) {
             heatStorage.reset()
             _storingHeatFlow.value = false
+            return
+        }
+        if (using == null) {
+            heatStorage.reset()
+            // It may have no reading and still follow orders, so while it stores heat it is asked to stop.
+            // Otherwise it is left alone: every attempt at a device that doesn't answer delays the next cycle.
+            if (_storingHeatFlow.value) runCatchingLog("return the heat pump to normal") {
+                heatPump.setConsumeMode(ConsumeMode.Normal)
+                _storingHeatFlow.value = false
+                logger.info("Heat pump: normal again, as its power can't be read")
+            }
             return
         }
         val settings = config.devices.heatPump.firstOrNull()

@@ -13,6 +13,8 @@ src/main/kotlin/
 ├── ModbusTCPClient.kt      # Shared Modbus TCP wrapper with reconnect logic
 ├── Messages.kt             # WebSocket message protocol (sealed classes)
 ├── Security.kt             # Sign-in (session cookie / Basic), withPermission, cross-site check
+├── LiveFeed.kt             # WebSocket /api/live — everything the web Home page shows
+├── ControlApi.kt           # /api/charging (everyone), /api/mode (admins)
 ├── WebApp.kt               # Serves the compiled web app (from web/) at /
 ├── Sockets.kt              # WebSocket /ws — pushes EMSState to authenticated clients
 ├── config/
@@ -40,7 +42,7 @@ src/main/kotlin/
     ├── OcppServer.kt       # WebSocket /ocpp/{chargePointId} endpoint (subprotocol ocpp1.6)
     ├── OcppService.kt      # DI singleton: live session state (StateFlow), inbound handlers,
     │                       #   request/response correlation, outbound commands, capability detection
-    ├── OcppWebUi.kt        # /ocpp-ui config + status web page, live WS, REST API
+    ├── ChargerSetupApi.kt  # /api/chargers, /api/idtags, /api/sessions (admins)
     └── db/                 # SQLite (Exposed): charge-point allow-list, idTags, settings, transactions
 ```
 
@@ -82,7 +84,8 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
 - **Access checks**: wrap routes in `signedIn { }` (session or Basic) or `signedInOnWeb { }` (session
   only, no browser popup), and setup in `withPermission(...)`. Check a `Permission`, never a `Role`:
   `Role.permissions()` is the only mapping. **Every user must be able to start and stop charging.**
-  `/status-ws` and `/ocpp-ui/ws` are deliberately open, read-only feeds; `RolesTest` pins the rest.
+  `/status-ws` is a deliberately open, read-only feed for the phone app; the web app uses `/api/live`,
+  which needs a session and a page of our own (Origin check). A new WebSocket for the web needs both too. `RolesTest` pins the rest.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

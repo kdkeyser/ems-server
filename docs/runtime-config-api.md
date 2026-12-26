@@ -73,7 +73,7 @@ config/
 └── ConfigApi.kt         # configureConfigApi(): REST + /config-ui page, admins only
 devices/World.kt         # (changed) add suspend shutdown() that releases battery + disconnects
 WorldHolder.kt           # @Volatile var world, exposed as StateFlow; the swap point
-resources/config.html    # editor web page (mirrors ocpp.html)
+resources/config.html    # editor web page
 ```
 
 ### 1. `ConfigService` — source of truth
@@ -161,7 +161,7 @@ Semantics:
   `version`, so a client always knows what is actually in effect.
 
 A `GET /config-ui` route serves `config.html`, an editor page mirroring the existing
-`/ocpp-ui` + `ocpp.html` precedent. The Android app uses the same `/api/config` endpoints.
+pattern of a plain HTML page over the API. The Android app uses the same `/api/config` endpoints.
 
 ## Secrets
 

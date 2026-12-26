@@ -92,10 +92,12 @@ devices:
 | `WS /ws` | message-based | Live power data stream. Send `{"type":"Authenticate","username":"…","password":"…"}` first, then receive `PowerUsageUpdate`, mode, charger, and `CarStateUpdate` messages. |
 | `GET /` · `/users` · `/account` | login page | Web app: links to the pages below, user management, own password. |
 | `/api/login` · `/api/me` · `/api/users` | web session | API of the web app. |
-| `GET /status` · `WS /status-ws` | Sign-in · none | Human-readable server/device status page and its live feed. |
+| `WS /status-ws` | none | Read-only live device status, for the phone app. |
+| `WS /api/live` | Web session | Everything the web app's Home page shows, live. |
+| `PUT /api/charging` · `PUT /api/mode` | Web session; mode needs admin | Start/stop charging, solar or fixed current; automatic/manual. |
 | `GET /history` | Sign-in | Power history (ClickHouse). Params `range` (`1h`…`365d`) and `resolution` (`5s`/`1m`). Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
 | `GET /config-ui` · `/api/config/*` | Sign-in, admin | Device and settings configuration. |
-| `GET /ocpp-ui` · `/ocpp-ui/api/*` | Sign-in; setup needs admin | OCPP management web page: charge-point allow-list, idTags, transactions, charger control, start/stop/reset. |
+| `/api/chargers` · `/api/idtags` · `/api/sessions` | Web session, admin | Charger setup: allow-list, reset, charge cards, last sessions. |
 | `WS /ocpp/{id}` · `WS /ocpp/1.6/{id}` | OCPP subprotocol | OCPP 1.6J endpoints that charge points dial into (subprotocol `ocpp1.6`). |
 
 "Sign-in" means a web session (from the login page) or HTTP Basic, for scripts. Both use the accounts
@@ -113,7 +115,7 @@ The default `SurplusPriorityStrategy` allocates surplus solar power in this orde
 
 The server is itself an OCPP 1.6J central system: a charge point dials in over WebSocket
 to `/ocpp/{chargePointId}`, the EMS reads its power from `MeterValues` and throttles it via
-`SetChargingProfile` (Smart Charging profile required). A web page at `/ocpp-ui` manages the
+`SetChargingProfile` (Smart Charging profile required). The web app's `/charger` page manages the
 charge-point allow-list, RFID idTags, transactions, and manual control. State (allow-list,
 idTags, settings, transactions) is persisted in SQLite at `database.path`.
 

@@ -3,7 +3,7 @@
 The EMS server can manage and control a car charger that speaks **OCPP 1.6J**. The charger
 connects *to* the server (the server is the Central System), the server reads the charger's power
 and — when the charger supports it — throttles its charging current to follow solar surplus, exactly
-like the built-in Webasto Modbus charger. A local web page at `/ocpp-ui` lets you configure and
+like the built-in Webasto Modbus charger. The web app's **Charger setup** page (`/charger`) lets you configure and
 monitor everything.
 
 ## 1. Add the charger to `config.yaml`
@@ -78,26 +78,21 @@ database:
 
 - **`acceptUnknownChargePoints: true`** (default) — a charger that connects for the first time is
   automatically accepted and starts working immediately. Set to `false` to require manual approval:
-  an unknown charger is recorded as *Pending* and rejected until you **Accept** it on the web page.
+  an unknown charger is recorded and rejected until you **Accept** it on the web page. A charger you
+  **Revoke** stays revoked with either setting.
 - **`acceptUnknownIdTags: true`** (default) — any RFID card / idTag can start a charging session. Set
   to `false` to only allow idTags you've added on the web page.
 
-## 4. Use the web page: `http://<server-ip>:8080/ocpp-ui`
+## 4. Use the web page: `http://<server-ip>:8080/charger`
 
-Everyone with an account can use the charging controls. Reset, clear profile, the allow-list and
-idTags need an admin.
+For admins. Everyday charging (start, stop, solar or fixed current) is on the Home page, for everyone.
 
-The page updates live over a WebSocket and provides:
-
-- **Connected charge points** — per connector: status, current power, active transaction. Two
-  capability pills per charger:
-  - **SmartCharging** — green if the charger supports `SetChargingProfile` (required for the EMS to
-    throttle it). See §5.
-  - **Power read** — green once the charger has reported a `Power.Active.Import` meter value.
-  - Per-charger **Max A** and **EMS auto** controls (see §6), plus **Start** and **Reset** buttons.
-- **Allow-list** — every charger the server has seen; **Accept** / **Revoke** each one.
-- **Authorized idTags** — add/remove idTags allowed to charge.
-- **Recent sessions** — completed charging transactions (energy delivered).
+- **Chargers** — every charger the server has seen: online or not, its status and power, and what it
+  can't do (see §5). **Accept** or **Revoke** each one, **Reset** it, or **Clear limits** when it is
+  stuck at a low current.
+- **Charge cards** — the idTags allowed to start charging at the charger itself. The EMS's own tag
+  (`EMS`) is not listed, because charging from the app depends on it.
+- **Charging sessions** — the last 50, with their energy.
 
 ## 5. Capability detection and the Webasto fallback
 
@@ -128,49 +123,39 @@ devices:
 
 The EMS reads power from `chargers.values.firstOrNull()`, so **list the power-capable charger first**.
 
-## 6. Per-charger settings (on the web page)
-
-Each connected charger has two settings on `/ocpp-ui` (persisted in SQLite):
-
-- **Max A** — caps the current the EMS will request for *this* charger, in addition to the
-  config's `chargingCurrent.max`.
-- **EMS auto** — when unchecked, the EMS leaves this charger alone (no automatic throttling); use
-  this to charge manually/at full power regardless of solar surplus.
-
-## 7. How control works (brief)
+## 6. How control works (brief)
 
 1. The charger connects to `/ocpp/<id>` (subprotocol `ocpp1.6`); the server registers the session
    and probes its capabilities.
 2. The charger pushes `MeterValues`; the server records the live power.
 3. The EMS control loop runs `SurplusPriorityStrategy` every 5 s and, if the charger is
-   SmartCharging-capable and EMS-auto is on, sends a `SetChargingProfile` to cap the current to the
-   available solar surplus (clamped to `[min, max]` amps and the per-charger Max A). Identical
+   SmartCharging-capable, sends a `SetChargingProfile` to cap the current to the
+   available solar surplus (clamped to `[min, max]` amps). Identical
    limits are not re-sent every tick — only on change, plus a refresh every ~60 s.
 4. In solar mode, sessions are hysteresis-gated: charging starts only after the surplus has covered
    the charger minimum (`min` amps × 230 V) for ~60 s, and stops after ~5 min of sustained deficit
    (below half the minimum). While a session runs, the current never drops below `min` — the
    shortfall is imported briefly rather than chattering the car's contactor.
-5. The **Start / Stop** buttons and the manual current field on `/ocpp-ui` set the same persisted
-   charging intent the app uses (the control loop enacts them on its next tick); **Reset** and
-   **Clear profile** talk to the charger directly.
+5. **Start / Stop charging** and the mode and current on the web app's Home page set the same
+   persisted charging intent the app uses (the control loop enacts them on its next tick); **Reset**
+   and **Clear limits** talk to the charger directly.
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
-- **Charger doesn't appear in `/ocpp-ui`** — check the WebSocket URL and that it includes the
+- **Charger doesn't appear on the page** — check the WebSocket URL and that it includes the
   `chargePointId` matching `config.yaml`; confirm the charger negotiates the `ocpp1.6` subprotocol;
   check the server logs for `New OCPP connection from <id>`.
-- **Charger shows as Pending / can't charge** — `acceptUnknownChargePoints` is `false`; click
-  **Accept** on the web page (or set it back to `true`).
-- **SmartCharging pill is grey** — the charger didn't advertise the SmartCharging profile; the EMS
+- **Charger shows as Not accepted / can't charge** — click **Accept** on the web page.
+- **"The current cannot be limited"** — the charger didn't advertise the SmartCharging profile; the EMS
   can't throttle it. Use the Webasto hybrid setup (§5) if you need surplus control.
-- **Power read pill is grey** — the charger isn't sending `Power.Active.Import` meter values; some
+- **"The power cannot be read"** — the charger isn't sending `Power.Active.Import` meter values; some
   chargers only report cumulative energy. Power-based EMS control needs the active-power reading.
 - **A charging session won't start** — if `acceptUnknownIdTags` is `false`, add the card's idTag on
   the web page.
 
 ## Out of scope (today)
 
-- Authentication on the OCPP endpoint or web page (LAN-only, trusted network).
+- Authentication on the OCPP endpoint (LAN-only, trusted network).
 - OCPP 2.0.1.
 - Long-term time-series meter history / charts (planned separately, ClickHouse-backed).
 - Deriving power from cumulative `Energy.Active.Import.Register` when `Power.Active.Import` is absent.

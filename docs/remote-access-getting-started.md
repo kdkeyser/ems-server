@@ -21,7 +21,7 @@ it over an outbound-only connection to the NAS — nothing is exposed on your ro
                                              (outbound)│                  │ (EMS server) │
                                                        └──────────────────┼─────────────┘
    LAN clients ──────────────────────────────────────────────────────────┤ :8080 published
-   (charger OCPP, http://NAS:8080/status, /ocpp-ui)                       │ to the NAS
+   (charger OCPP, web app on http://NAS:8080)                             │ to the NAS
    solar / battery / heat pump / P1 meter  ◀── Modbus/HTTP (outbound) ─────┘
 ```
 
@@ -71,8 +71,8 @@ checks it. The username/password go in the app-layer `Authenticate` frame on `/w
   `X-EMS-Edge-Key` secret before it reaches the NAS; `/ws` additionally requires the app-layer
   username/password.
 - **Least exposure:** only `/ws` + `/status-ws` are routed; every other path returns 404.
-  `/ocpp/{id}`, `/ocpp-ui`, `/status`, `/users` stay LAN-only.
-- **`/status-ws`** is app-unauthenticated so the local `status.html` works without creds; remotely
+  `/ocpp/{id}` and the web app stay LAN-only.
+- **`/status-ws`** is app-unauthenticated because it only carries read-only telemetry; remotely
   it's gated by the WAF edge-key rule.
 - Replace the template's `CHANGE_ME_*` websocket creds before the first start: they become the first admin.
 

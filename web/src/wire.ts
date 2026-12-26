@@ -10,6 +10,7 @@ export const errorCodes = [
   'no_charger', 'current_out_of_range', 'charger_not_found', 'charger_offline', 'charger_timed_out', 'charger_refused',
   'invalid_id_tag', 'reserved_id_tag',
   'device_not_found', 'config_read_only', 'config_changed',
+  'history_off', 'history_unavailable',
 ] as const;
 /** `unreachable` and `unknown` are the web app's own. */
 export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';
@@ -56,3 +57,6 @@ export const connectorStatuses = [
   'Available', 'Preparing', 'Charging', 'SuspendedEVSE', 'SuspendedEV', 'Finishing', 'Reserved', 'Unavailable', 'Faulted',
 ] as const;
 export type ConnectorStatus = (typeof connectorStatuses)[number];
+
+export const historyPeriods = ['day', 'week', 'month', 'year'] as const;
+export type HistoryPeriod = (typeof historyPeriods)[number];

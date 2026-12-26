@@ -1,5 +1,5 @@
 SELECT
-    toDate(ts) AS time,
+    toDate(ts, 'Europe/Brussels') AS time,
     ifNull(sumIf(b, b > 0), 0) / 60.0 / 1000.0 AS battery_charged_kwh,
     ifNull(sumIf(-b, b < 0), 0) / 60.0 / 1000.0 AS battery_discharged_kwh
 FROM (

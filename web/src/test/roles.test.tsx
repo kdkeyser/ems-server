@@ -8,14 +8,14 @@ describe('what each role sees', () => {
     fakeServer('Anna');
     open('/');
     await screen.findByRole('list', { name: 'Energy' });
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/account']);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/energy', '/account']);
   });
 
   test('an admin also sees charger setup, users and configuration', async () => {
     fakeServer('Koen');
     open('/');
     await screen.findByRole('list', { name: 'Energy' });
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/charger', '/users', '/configuration', '/account']);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/energy', '/charger', '/users', '/configuration', '/account']);
   });
 
   test('a normal user opening the configuration by hand is sent home', async () => {

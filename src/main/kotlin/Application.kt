@@ -23,6 +23,7 @@ import io.konektis.users.configureUserApi
 import io.konektis.users.prepareAccounts
 import io.konektis.users.resetPasswordCommand
 import io.konektis.history.HistoryRepository
+import io.konektis.history.configureHistoryApi
 import io.konektis.history.configureHistoryAuthenticated
 import io.konektis.di.AppComponent
 import io.konektis.di.create
@@ -179,6 +180,7 @@ fun Application.module(
     configureOcppServer(ocppService)
     configureChargerSetupApi(ocppService)
     configureHistoryAuthenticated(clickhouse, historyRepository)
+    configureHistoryApi(clickhouse, historyRepository)
     configureConfigApi(configService, car)
     configureWebApp()
     configureMonitoring()

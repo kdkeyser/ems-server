@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { CarState, Charger, ChargingSession, ConfigResponse } from '../api';
+import type { CarState, Charger, ChargingSession, ConfigResponse, EnergyBar, PowerHistory } from '../api';
 import type { DeviceKind, ErrorCode, ValidationCode } from '../wire';
 import { fakeLive } from './fakeLive';
 import schema from './schema.json';
@@ -24,6 +24,17 @@ const fakeConfig = (): ConfigResponse => ({
       enabled: true, heartbeatInterval: 60, connectionTimeout: 77, callTimeoutSeconds: 30,
       acceptUnknownChargePoints: false, acceptUnknownIdTags: true, autoProbeOnBoot: true,
     },
+  },
+});
+
+const fakeHistory = (): { bars: EnergyBar[]; power: PowerHistory } => ({
+  bars: [
+    { date: '2026-12-21', solarWh: 5000, gridImportWh: 9000, gridExportWh: 1000, chargerWh: 4000, heatpumpWh: 3000, batteryChargedWh: 2000, batteryDischargedWh: 1000 },
+    { date: '2026-12-22', solarWh: null, gridImportWh: null, gridExportWh: null, chargerWh: null, heatpumpWh: null, batteryChargedWh: null, batteryDischargedWh: null },
+  ],
+  power: {
+    from: 1798239600, to: 1798326000,
+    points: [{ ts: 1798239600, gridPower: 400, solarPower: 0, chargerPower: null, heatpumpPower: 300, batteryPower: -200, batteryCharge: 40 }],
   },
 });
 
@@ -53,6 +64,7 @@ export function fakeServer(signedInAs?: string) {
     invalid: undefined as { field: string; code: ValidationCode }[] | undefined,
     config: fakeConfig(),
     carState: { type: 'connected' } as CarState,
+    history: fakeHistory(),
     offline: false,
     /** Answers this call once, then nothing: the connection dropped. */
     offlineAfter: (call: string) => { lastCall = call; },
@@ -95,6 +107,8 @@ export function fakeServer(signedInAs?: string) {
       if (server.confirms) server.live.send({ charging: body });
       return reply(204);
     }
+    if (path.startsWith('/api/history/energy')) return reply(200, { bars: server.history.bars });
+    if (path.startsWith('/api/history/power')) return reply(200, server.history.power);
     if (me.role !== 'admin') return error(403, 'forbidden');
     if (call === 'PUT /api/mode') {
       if (server.confirms) server.live.send(body);

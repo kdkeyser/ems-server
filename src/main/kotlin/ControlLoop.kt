@@ -21,7 +21,7 @@ suspend fun controlLoop(cycles: Mutex, pauseMs: () -> Long, cycle: suspend () ->
         } catch (e: Exception) {
             // Something inside the cycle can be cancelled too; only stop when this loop is.
             if (e is CancellationException) currentCoroutineContext().ensureActive()
-            log.error("A control cycle failed", e)
+            log.error(e, "A control cycle failed")
         }
         delay(pauseMs())
     }

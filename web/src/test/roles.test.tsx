@@ -15,7 +15,7 @@ describe('what each role sees', () => {
     fakeServer('Koen');
     open('/');
     await screen.findByRole('list', { name: 'Energy' });
-    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/energy', '/dashboards', '/charger', '/users', '/configuration', '/account']);
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/', '/energy', '/dashboards', '/charger', '/users', '/configuration', '/logs', '/account']);
   });
 
   test('a normal user opening the configuration by hand is sent home', async () => {
@@ -23,6 +23,13 @@ describe('what each role sees', () => {
     open('/configuration');
     expect(await screen.findByRole('list', { name: 'Energy' })).toBeTruthy();
     expect(server.calls.filter((call) => call.includes('/api/config'))).toEqual([]);
+  });
+
+  test('a normal user opening the log by hand is sent home', async () => {
+    const server = fakeServer('Anna');
+    open('/logs');
+    expect(await screen.findByRole('list', { name: 'Energy' })).toBeTruthy();
+    expect(server.calls.filter((call) => call.includes('/api/logs'))).toEqual([]);
   });
 
   test('a normal user opening the users page by hand is sent home', async () => {

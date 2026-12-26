@@ -1,10 +1,6 @@
 package io.konektis
 
 import io.klogging.Klogging
-import io.klogging.Level
-import io.klogging.config.loggingConfiguration
-import io.klogging.rendering.RENDER_SIMPLE
-import io.klogging.sending.STDOUT
 import io.konektis.cardata.CarDataService
 import io.konektis.devices.World
 import io.konektis.config.ClickHouseConfig
@@ -23,7 +19,13 @@ import io.konektis.users.prepareAccounts
 import io.konektis.users.resetPasswordCommand
 import io.konektis.dashboards.configureDashboards
 import io.konektis.history.HistoryRepository
+import io.konektis.history.clickHouseClient
 import io.konektis.history.configureHistoryApi
+import io.konektis.logs.LogBuffer
+import io.konektis.logs.LogReader
+import io.konektis.logs.LogWriter
+import io.konektis.logs.configureLogApi
+import io.konektis.logs.configureLogging
 import io.konektis.di.AppComponent
 import io.konektis.di.create
 import io.konektis.ems.EnergyManager
@@ -47,15 +49,8 @@ suspend fun main(args: Array<String>) {
 
 class Main : Klogging {
     suspend fun main(args: Array<String>) {
-        loggingConfiguration {
-            sink("stdout", RENDER_SIMPLE, STDOUT)
-            logging {
-                fromLoggerBase("io.konektis")
-                fromMinLevel(Level.TRACE) {
-                    toSink("stdout")
-                }
-            }
-        }
+        val logBuffer = LogBuffer()
+        configureLogging(logBuffer)
 
         val fileConfig = loadConfig("/config.yaml")
         val database = openDatabase(fileConfig.database.path)
@@ -104,6 +99,8 @@ class Main : Klogging {
         val dataCollector = component.dataCollector
         val energyManager = component.energyManager
 
+        val logWriter = LogWriter(config.clickhouse, clickHouseClient(), logBuffer)
+
         val worldHolder = component.worldHolder
         // The poll/control tick and config-driven graph rebuilds must never overlap: a swap that lands
         // mid-tick could steer the wrong (half-torn-down) battery. One mutex serialises both.
@@ -116,6 +113,7 @@ class Main : Klogging {
                 // Next to it, not after it: the readings of the last seconds must not wait for a device that hangs.
                 launch { component.historyWriter.close() }
                 handBack(reloadMutex) { worldHolder.current }
+                logWriter.close()
             }
         })
 
@@ -133,6 +131,7 @@ class Main : Klogging {
                 launch { configService.configFlow.collect(reloader::apply) }
                 launch { component.carDataService.start() }
                 launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
+                launch { logWriter.run() }
                 launch {
                     val server = embeddedServer(Netty, port = 8080) {
                         module(
@@ -142,6 +141,7 @@ class Main : Klogging {
                             configService,
                             users, SessionService(database),
                             component.carDataService,
+                            LogReader(config.clickhouse, clickHouseClient()),
                         )
                         configureDashboards(database, config.clickhouse)
                     }
@@ -150,7 +150,7 @@ class Main : Klogging {
             }
         } catch (e: Throwable) {
             // One part that fails ends all of them. Exiting hands the battery back, and Docker starts the server again.
-            logger.error("FATAL: the server stops", e)
+            logger.error(e, "FATAL: the server stops")
             exitProcess(1)
         }
     }
@@ -163,6 +163,7 @@ fun Application.module(
     configService: io.konektis.config.ConfigService,
     users: UserService, sessions: SessionService,
     car: CarDataService,
+    logs: LogReader,
 ) {
     install(ContentNegotiation) { json() }
     configureSecurity(users, sessions)
@@ -175,6 +176,7 @@ fun Application.module(
     configureChargerSetupApi(ocppService)
     configureHistoryApi(clickhouse, historyRepository)
     configureConfigApi(configService, car)
+    configureLogApi(clickhouse, logs)
     configureWebApp()
     configureMonitoring()
 }

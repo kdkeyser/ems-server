@@ -70,3 +70,17 @@ export function barName(period: HistoryPeriod, day: Day, long: boolean): string 
 /** A moment as the clock at home shows it, "14:05". */
 export const clock = (date: Date): string =>
   new Intl.DateTimeFormat(language(), { timeZone: HOME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+
+/** The moment at which clocks at home show `text`, "2026-12-26T22:31", or undefined if it isn't one. */
+export function homeMoment(text: string | null): number | undefined {
+  if (!text || !/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(text)) return undefined;
+  const asUtc = Date.parse(`${text}Z`);
+  if (Number.isNaN(asUtc)) return undefined;
+  const ahead = (at: number) => Date.parse(`${homeClock(at)}Z`) - at;
+  const minute = asUtc - ahead(asUtc);
+  return asUtc - ahead(minute);
+}
+
+/** What clocks at home show at `at`, to the minute, as a date and time field has it. */
+export const homeClock = (at: number): string =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: HOME_ZONE, dateStyle: 'short', timeStyle: 'short' }).format(at).replace(' ', 'T');

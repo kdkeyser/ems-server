@@ -45,6 +45,8 @@ enum class ApiError(val status: HttpStatusCode) {
 
     history_off(HttpStatusCode.ServiceUnavailable),
     history_unavailable(HttpStatusCode.BadGateway),
+    logs_off(HttpStatusCode.ServiceUnavailable),
+    logs_unavailable(HttpStatusCode.BadGateway),
 }
 
 /** A request that can't be carried out. */

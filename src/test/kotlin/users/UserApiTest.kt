@@ -64,7 +64,7 @@ class UserApiTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val cookie = response.headers[HttpHeaders.SetCookie]!!
         for (part in listOf("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=2592000")) assertContains(cookie, part)
-        assertContains(response.bodyAsText(), """"username":"admin","role":"admin","permissions":["MANAGE_USERS","MANAGE_SETUP","CHANGE_MODE"]""")
+        assertContains(response.bodyAsText(), """"username":"admin","role":"admin","permissions":["MANAGE_USERS","MANAGE_SETUP","CHANGE_MODE","VIEW_LOGS"]""")
     }
 
     @Test fun `a normal user has no permissions`() = api {

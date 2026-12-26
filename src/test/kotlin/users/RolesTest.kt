@@ -8,6 +8,8 @@ import io.konektis.ems.EnergyManager
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.history.HistoryRepository
 import io.konektis.history.configureHistoryApi
+import io.konektis.logs.LogReader
+import io.konektis.logs.configureLogApi
 import io.konektis.ocpp.*
 import io.konektis.ocpp.db.*
 import io.konektis.webSignIn
@@ -51,6 +53,7 @@ class RolesTest {
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
             configureHistoryApi(ClickHouseConfig(enabled = false), HistoryRepository(ClickHouseConfig(), mockk()))
+            configureLogApi(ClickHouseConfig(enabled = false), LogReader(ClickHouseConfig(), mockk()))
             configureControlApi(energyManager)
             configureChargerSetupApi(ocpp)
             configureConfigApi(config)
@@ -74,6 +77,9 @@ class RolesTest {
         Endpoint(HttpMethod.Put, "/api/charging", """{"mode":"FIXED","fixedAmps":10,"charging":false}"""),
     )
     private val adminsOnly = listOf(
+        Endpoint(HttpMethod.Get, "/api/logs?level=INFO"),
+        Endpoint(HttpMethod.Get, "/api/logs/parts"),
+        Endpoint(HttpMethod.Get, "/api/logs/download?level=INFO"),
         Endpoint(HttpMethod.Put, "/api/mode", """{"mode":"MANUAL"}"""),
         Endpoint(HttpMethod.Get, "/api/chargers"),
         Endpoint(HttpMethod.Put, "/api/chargers/CP1/accepted", """{"accepted":true}"""),
@@ -122,8 +128,9 @@ class RolesTest {
         ChargePointStore(db).recordBoot("CP1", "Acme", "X1")
         for (e in adminsOnly) {
             val status = call(e.method, e.path, e.body, admin).status
-            // 502: no charger is connected to act on the command.
-            assertTrue(status.isSuccess() || status == HttpStatusCode.BadGateway, "${e.method} ${e.path} -> $status")
+            // 502: no charger is connected to act on the command. 503: the log answers, but ClickHouse is off.
+            val answered = status == HttpStatusCode.BadGateway || e.path.startsWith("/api/logs") && status == HttpStatusCode.ServiceUnavailable
+            assertTrue(status.isSuccess() || answered, "${e.method} ${e.path} -> $status")
         }
     }
 

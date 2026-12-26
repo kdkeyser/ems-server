@@ -10,6 +10,7 @@ import { ConfigurationPage } from './pages/ConfigurationPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { LogsPage } from './pages/LogsPage';
 import { UsersPage } from './pages/UsersPage';
 import { SessionContext } from './session';
 import type { ErrorCode } from './wire';
@@ -86,13 +87,15 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const t = texts();
   const managesUsers = me.permissions.includes('MANAGE_USERS');
   const managesSetup = me.permissions.includes('MANAGE_SETUP');
-  const narrow = useMediaQuery('(max-width: 900px)');
+  const viewsLogs = me.permissions.includes('VIEW_LOGS');
+  const narrow = useMediaQuery('(max-width: 960px)');
   const pages: Page[] = [
     { to: '/energy', label: t.history },
     { to: '/dashboards', label: 'Dashboards' },
     ...(managesSetup ? [{ to: '/charger', label: t.chargerSetup }] : []),
     ...(managesUsers ? [{ to: '/users', label: t.users }] : []),
     ...(managesSetup ? [{ to: '/configuration', label: t.configuration }] : []),
+    ...(viewsLogs ? [{ to: '/logs', label: t.logs }] : []),
   ];
   const inMenu = narrow && pages.length > 1;
   return (
@@ -114,6 +117,7 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
             {managesSetup && <Route path="/charger" element={<ChargerPage />} />}
             {managesSetup && <Route path="/configuration" element={<ConfigurationPage />} />}
             {managesUsers && <Route path="/users" element={<UsersPage />} />}
+            {viewsLogs && <Route path="/logs" element={<LogsPage />} />}
             <Route path="/account" element={<AccountPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

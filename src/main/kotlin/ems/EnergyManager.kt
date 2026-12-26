@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.time.Duration.Companion.seconds
@@ -373,11 +374,16 @@ class EnergyManager(
         }
     }
 
+    /** Why each command that keeps failing does, as last logged. The web app gives commands next to the control cycle. */
+    private val loggedFailures = ConcurrentHashMap<String, String>()
+
+    /** Most commands are repeated every cycle, so a failure is only logged when it starts or its reason changes. */
     private suspend fun runCatchingLog(what: String, block: suspend () -> Unit) {
         try {
             block()
+            loggedFailures.remove(what)
         } catch (e: Exception) {
-            logger.error("Failed to $what", e)
+            if (loggedFailures.put(what, e.toString()) != e.toString()) logger.error(e, "Failed to $what")
         }
     }
 

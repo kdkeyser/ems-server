@@ -13,7 +13,7 @@ import io.ktor.server.routing.routing
 import kotlin.time.Duration.Companion.days
 
 /** The app's own page addresses; keep in step with the routes in web/src/App.tsx. */
-private val PAGES = listOf("/", "/energy", "/dashboards", "/login", "/users", "/account", "/charger", "/configuration")
+private val PAGES = listOf("/", "/energy", "/dashboards", "/login", "/users", "/account", "/charger", "/configuration", "/logs")
 
 /**
  * Serves the web app (built from `web/` by Gradle). Public, because it includes the login page; all

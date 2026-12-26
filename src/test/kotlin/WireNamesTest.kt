@@ -8,6 +8,7 @@ import io.konektis.config.FieldType
 import io.konektis.config.ValidationCode
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.history.HistoryPeriod
+import io.konektis.logs.LogLevel
 import io.konektis.ocpp.ChargePointStatus
 import io.konektis.users.Permission
 import io.konektis.users.Role
@@ -53,6 +54,7 @@ class WireNamesTest {
         assertEquals(names(FieldType.serializer()), web("fieldTypes"))
         assertEquals(names(Role.serializer()), web("roles"))
         assertEquals(names(Permission.serializer()), web("permissions"))
+        assertEquals(LogLevel.entries.map { it.name }, web("logLevels").toList(), "in this order")
         assertEquals(names(ManagerMode.serializer()), web("managerModes"))
         assertEquals(HistoryPeriod.entries.map { it.param }.toSet(), web("historyPeriods"))
         assertEquals(names(ChargerMode.serializer()), web("chargerModes"))

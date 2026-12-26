@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { language } from '../../test/helpers';
 import { allowedSteps, allowsStacking, fit, isValid, selected, settle, titleOf, toggle, withKind } from '../rules';
-import type { OverTime } from '../types';
+import { seconds } from '../../wire';
+import type { OverTime, OverTimeData } from '../types';
 
 const chart: OverTime = { type: 'over_time', measurements: ['solar', 'charger'], calculation: 'average', step: 'hour', style: 'bars', stacked: true };
 
@@ -34,14 +35,14 @@ describe('what goes together', () => {
   });
 
   test('selecting steps gives the exact range they cover', () => {
-    const data = { type: 'over_time' as const, from: 1000, to: 4600, step: 'five_minutes' as const, times: [900, 1200, 1500, 1800, 2100, 4300], incomplete: [], values: [] };
+    const data: OverTimeData = { type: 'over_time', from: seconds(1000), to: seconds(4600), step: 'five_minutes', times: [900, 1200, 1500, 1800, 2100, 4300].map(seconds), incomplete: [], values: [] };
     expect(selected(data, 1, 3)).toEqual({ type: 'exact', from: 1200, to: 2100 });
     expect(selected(data, 0, 5)).toEqual({ type: 'exact', from: 1000, to: 4600 }); // never beyond what is shown
-    expect(selected({ ...data, step: 'one_minute', times: [1200, 1260, 1320] }, 1, 1)).toEqual({ type: 'exact', from: 1260, to: 1560 }); // at least 5 minutes
+    expect(selected({ ...data, step: 'one_minute', times: [1200, 1260, 1320].map(seconds) }, 1, 1)).toEqual({ type: 'exact', from: 1260, to: 1560 }); // at least 5 minutes
   });
 
   test('zoomed in, a chart gets the steps that suit the range', () => {
-    expect(fit({ ...chart, step: 'month' }, { type: 'exact', from: 0, to: 3600 })).toEqual({ ...chart, step: 'auto' });
+    expect(fit({ ...chart, step: 'month' }, { type: 'exact', from: seconds(0), to: seconds(3600) })).toEqual({ ...chart, step: 'auto' });
   });
 
   test('periods while typing a date', () => {

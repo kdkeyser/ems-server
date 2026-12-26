@@ -1,7 +1,7 @@
 import type { ChargerControl } from './live';
 import {
   toErrorCode, type CarFailure, type ConfigSource, type ConnectorStatus, type DeviceKind, type ErrorCode, type FieldType,
-  type HistoryPeriod, type ManagerMode, type Permission, type Role, type ValidationCode,
+  type HistoryPeriod, type ManagerMode, type Permission, type Role, type Seconds, type ValidationCode,
 } from './wire';
 
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
@@ -46,39 +46,50 @@ export type EnergyBar = {
   chargerWh: number | null; heatpumpWh: number | null; batteryChargedWh: number | null; batteryDischargedWh: number | null;
   /** Everything the house used, charger and heat pump included, as on Home. */
   houseWh: number | null;
+  /** Minutes with readings during which the house's use isn't known. Above 0, `houseWh` is too little; the rest is of the whole time. */
+  houseMissingMinutes: number;
 };
-/** Averages over the 5 minutes from `ts` (seconds), with the signs of the EMS: the grid and battery are negative while exporting and discharging. */
+export type EnergyHistory = { bars: EnergyBar[] };
+/** Averages over the 5 minutes from `ts`, with the signs of the EMS: the grid and battery are negative while exporting and discharging. */
 export type PowerPoint = {
-  ts: number; gridPower: number | null; solarPower: number | null; chargerPower: number | null;
+  ts: Seconds; gridPower: number | null; solarPower: number | null; chargerPower: number | null;
   heatpumpPower: number | null; batteryPower: number | null; batteryCharge: number | null;
 };
-export type PowerHistory = { from: number; to: number; points: PowerPoint[] };
+export type PowerHistory = { from: Seconds; to: Seconds; points: PowerPoint[] };
 
-/** A refusal by the server; the web app has a text for each `code`. `fields` says what is wrong with a configuration. */
-export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: ErrorCode, readonly fields: FieldProblem[] = []) {
+/**
+ * A refusal by the server; the web app has a text for each `code`. `fields` says what is wrong with a configuration.
+ * `unreachable` and `unknown` are the web app's own codes; status 401 means that the session ended.
+ */
+export class ApiError<Code extends string = ErrorCode> extends Error {
+  constructor(readonly status: number, readonly code: Code | 'unreachable' | 'unknown', readonly fields: FieldProblem[] = []) {
     super(code);
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`/api${path}`, {
-      method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0, 'unreachable');
-  }
-  if (!response.ok) {
-    const body = await response.json().catch(() => undefined);
-    if (Array.isArray(body)) throw new ApiError(response.status, 'invalid_input', body);
-    throw new ApiError(response.status, toErrorCode(body?.error));
-  }
-  return (response.status === 204 ? undefined : await response.json()) as T;
-}
+/** Sends requests to the addresses under `root`, of which `toCode` knows the error codes. Aborting the `signal` gives up. */
+export const requester = <Code extends string>(root: string, toCode: (code: unknown) => Code | 'unknown') =>
+  async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${root}${path}`, {
+        method,
+        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      });
+    } catch {
+      throw new ApiError<Code>(0, 'unreachable');
+    }
+    if (!response.ok) {
+      const refusal = await response.json().catch(() => undefined);
+      if (Array.isArray(refusal)) throw new ApiError<Code>(response.status, toCode('invalid_input'), refusal);
+      throw new ApiError<Code>(response.status, toCode(refusal?.error));
+    }
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  };
+
+const request = requester('/api', toErrorCode);
 
 export const api = {
   me: () => request<Me>('GET', '/me'),
@@ -95,7 +106,7 @@ export const api = {
   addIdTag: (idTag: string) => request<void>('PUT', `/idtags/${encodeURIComponent(idTag)}`),
   removeIdTag: (idTag: string) => request<void>('DELETE', `/idtags/${encodeURIComponent(idTag)}`),
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
-  energy: (period: HistoryPeriod, date: string) => request<{ bars: EnergyBar[] }>('GET', `/history/energy?period=${period}&date=${date}`),
+  energy: (period: HistoryPeriod, date: string) => request<EnergyHistory>('GET', `/history/energy?period=${period}&date=${date}`),
   power: (date: string) => request<PowerHistory>('GET', `/history/power?date=${date}`),
   config: () => request<ConfigResponse>('GET', '/config'),
   configSchema: () => request<ConfigSchema>('GET', '/config/schema'),

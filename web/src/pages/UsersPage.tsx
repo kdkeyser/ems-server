@@ -4,7 +4,7 @@ import { api, ApiError, type User } from '../api';
 import { ErrorAlert, FormDialog, PasswordField } from '../components';
 import { texts } from '../i18n';
 import { useAction, useSession } from '../session';
-import type { Role } from '../wire';
+import { oneOf, roles, type Role } from '../wire';
 
 type OpenDialog = { kind: 'add' } | { kind: 'password' | 'remove'; user: User };
 
@@ -61,7 +61,7 @@ function AddDialog({ onClose, onDone }: DialogProps) {
     <FormDialog title={t.addUser} submitLabel={t.add} onSubmit={submit} onClose={onClose}>
       <TextField label={t.username} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" autoFocus required fullWidth />
       <PasswordField label={t.password} value={password} onChange={setPassword} isNew />
-      <TextField label={t.role} value={role} onChange={(e) => setRole(e.target.value as Role)} select fullWidth>
+      <TextField label={t.role} value={role} onChange={(e) => setRole(oneOf(roles, e.target.value) ?? role)} select fullWidth>
         <MenuItem value="user">{t.user}</MenuItem>
         <MenuItem value="admin">{t.admin}</MenuItem>
       </TextField>

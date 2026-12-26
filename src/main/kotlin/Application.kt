@@ -24,7 +24,6 @@ import io.konektis.users.resetPasswordCommand
 import io.konektis.dashboards.configureDashboards
 import io.konektis.history.HistoryRepository
 import io.konektis.history.configureHistoryApi
-import io.konektis.history.configureHistoryAuthenticated
 import io.konektis.di.AppComponent
 import io.konektis.di.create
 import io.konektis.ems.EnergyManager
@@ -168,7 +167,6 @@ fun Application.module(
     configureControlApi(energyManager)
     configureOcppServer(ocppService)
     configureChargerSetupApi(ocppService)
-    configureHistoryAuthenticated(clickhouse, historyRepository)
     configureHistoryApi(clickhouse, historyRepository)
     configureConfigApi(configService, car)
     configureWebApp()

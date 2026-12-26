@@ -1,64 +1,37 @@
 package io.konektis.grafana
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.konektis.history.clickHouseClient
+import io.konektis.history.withClickHouse
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
-import kotlinx.coroutines.runBlocking
-import org.junit.Assume.assumeTrue
-import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.MountableFile
 import kotlin.test.*
 
+/** The user Grafana signs in as, from the file that is deployed. */
 class ClickHouseGrafanaUserTest {
-    private fun dockerAvailable(): Boolean = runCatching {
-        org.testcontainers.DockerClientFactory.instance().isDockerAvailable
-    }.getOrDefault(false)
+    @Test fun grafanaUserCanReadButNotWrite() = withClickHouse({
+        withEnv("GRAFANA_CH_PASSWORD", "testpass")
+        withCopyFileToContainer(MountableFile.forHostPath("deploy/clickhouse/users.d/grafana.xml"), "/etc/clickhouse-server/users.d/grafana.xml")
+    }) { clickhouse ->
+        val client = clickHouseClient()
+        suspend fun query(sql: String, vararg settings: Pair<String, Int>): String =
+            client.post("http://${clickhouse.host}:${clickhouse.port}/") {
+                parameter("user", "grafana")
+                parameter("password", "testpass")
+                for ((name, value) in settings) parameter(name, value)
+                setBody(sql)
+            }.bodyAsText()
 
-    private suspend fun query(client: HttpClient, base: String, sql: String): String =
-        client.post(base) {
-            parameter("user", "grafana")
-            parameter("password", "testpass")
-            setBody(sql)
-        }.bodyAsText()
+        assertEquals("0", query("SELECT count() FROM ems.power_raw FORMAT TabSeparated").trim(), "grafana user must be able to SELECT")
+        // Grafana's datasource sets this on every query; a plain read-only profile refuses it.
+        assertEquals("0", query("SELECT count() FROM ems.power_1m FORMAT TabSeparated", "max_execution_time" to 30).trim())
 
-    @Test
-    fun grafanaUserCanReadButNotWrite() = runBlocking {
-        assumeTrue("Docker/podman socket not available; skipping", dockerAvailable())
-
-        val ch = GenericContainer("clickhouse/clickhouse-server:24.8").apply {
-            withExposedPorts(8123)
-            withEnv("GRAFANA_CH_PASSWORD", "testpass")
-            withCopyFileToContainer(
-                MountableFile.forClasspathResource("/clickhouse-init.sql"),
-                "/docker-entrypoint-initdb.d/init.sql",
-            )
-            withCopyFileToContainer(
-                MountableFile.forClasspathResource("/grafana-user.xml"),
-                "/etc/clickhouse-server/users.d/grafana.xml",
-            )
-            waitingFor(Wait.forHttp("/ping").forPort(8123).forStatusCode(200))
-        }
-
-        ch.use { c ->
-            c.start()
-            val client = HttpClient(CIO)
-            val base = "http://${c.host}:${c.getMappedPort(8123)}/"
-
-            val read = query(client, base, "SELECT count() FROM ems.power_raw FORMAT TabSeparated")
-            assertEquals("0", read.trim(), "grafana user must be able to SELECT")
-
-            val write = query(
-                client, base,
-                "INSERT INTO ems.power_raw (ts, grid_power) VALUES (now(), 1)",
-            )
-            assertTrue(
-                write.contains("readonly", ignoreCase = true) || write.contains("Cannot", ignoreCase = true),
-                "INSERT should be rejected for the read-only user, got: $write",
-            )
-        }
+        val write = query("INSERT INTO ems.power_raw (ts, grid_power) VALUES (now(), 1)")
+        assertTrue(
+            write.contains("readonly", ignoreCase = true) || write.contains("Cannot", ignoreCase = true),
+            "INSERT should be rejected for the read-only user, got: $write",
+        )
     }
 }

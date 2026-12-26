@@ -1,16 +1,19 @@
 import type { EChartsOption } from 'echarts';
-import { clock } from '../dates';
+import { clock, HOME_ZONE } from '../dates';
 import { formatEnergy, formatWatts } from '../format';
 import { language } from '../i18n';
+import { colors as deviceColors, type Source } from '../pages/history/series';
+import { toDate, type Seconds } from '../wire';
 import { unitOf } from './rules';
 import { texts } from './texts';
 import type { ChartData, Content, Exact, Measurement, OverTime, OverTimeData, Step } from './types';
 
-/** As on the History page: one hue per device. Net, in and out of one device differ in lightness. */
+/** The colours of the History page: one hue per device. Net, in and out of one device differ in lightness. */
+const asThere = (source: Source): [light: string, dark: string] => [deviceColors[source].light, deviceColors[source].dark];
 const colors: Record<Measurement, [light: string, dark: string]> = {
-  solar: ['#f2a600', '#d28e05'], house: ['#6a4ce2', '#9887ef'], charger: ['#ee7fac', '#e24d8b'], heatpump: ['#f47230', '#e76624'],
-  grid: ['#1757ac', '#84b9f3'], grid_import: ['#257de0', '#338ced'], grid_export: ['#84b9f3', '#1b64be'],
-  battery: ['#007a62', '#5fd9c2'], battery_charged: ['#00b894', '#00a888'], battery_discharged: ['#7ed9c7', '#00705a'], battery_level: ['#00b894', '#00a888'],
+  solar: asThere('solar'), house: asThere('house'), charger: asThere('charger'), heatpump: asThere('heatpump'),
+  grid: ['#1757ac', '#84b9f3'], grid_import: asThere('grid'), grid_export: ['#84b9f3', '#1b64be'],
+  battery: ['#007a62', '#5fd9c2'], battery_charged: asThere('battery'), battery_discharged: ['#7ed9c7', '#00705a'], battery_level: asThere('battery'),
 };
 const inks = {
   light: { text: '#666666', strong: '#191919', grid: '#e7e7e7', axis: '#c2c2c2', surface: '#ffffff', few: '#cce3fd', much: '#0e3d7e', middle: '#efefef', negative: '#ec4647', positive: '#257de0' },
@@ -31,14 +34,13 @@ export function formatValue(content: Content, value: number | null | undefined):
 
 const scale = (content: Content) => (unitOf(content) === '%' ? 1 : 1000);
 
-const HOME_ZONE = 'Europe/Brussels'; // as in ../dates.ts
-const day = (seconds: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(language(), { timeZone: HOME_ZONE, ...options }).format(seconds * 1000);
+const day = (moment: Seconds, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(language(), { timeZone: HOME_ZONE, ...options }).format(toDate(moment));
 
 type StepName = { long: string; short: string };
 
 /** What a step is called: long in the tooltip and table, short under the chart, where only some have room. */
-export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepName[] {
+export function stepNames(step: Exclude<Step, 'auto'>, times: Seconds[]): StepName[] {
   const short = { day: 'numeric', month: 'short' } as const;
   switch (step) {
     case 'one_minute':
@@ -49,7 +51,7 @@ export function stepNames(step: Exclude<Step, 'auto'>, times: number[]): StepNam
       const severalDays = span > 2 * 24 * 60;
       const every = [1, 5, 10, 15, 30, 60].find((minutes) => span / minutes <= 9) ?? 180;
       return times.map((time) => {
-        const at = clock(new Date(time * 1000));
+        const at = clock(toDate(time));
         const long = `${day(time, { weekday: 'short', ...short })} ${at}`;
         if (severalDays) return { long, short: at === '00:00' ? day(time, short) : '' };
         const [hours, minutes] = at.split(':').map(Number);
@@ -78,7 +80,7 @@ export const hasLighterBars = (content: Content, data: ChartData): boolean =>
 export const zoomName = ({ from, to }: Exact): string =>
   new Intl.DateTimeFormat(language(), {
     timeZone: HOME_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatRange(from * 1000, to * 1000);
+  }).formatRange(toDate(from), toDate(to));
 
 /** Monday to Sunday. */
 export const weekdayNames = (): string[] =>

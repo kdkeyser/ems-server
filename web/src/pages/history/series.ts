@@ -5,7 +5,7 @@ import type { EnergyBar } from '../../api';
  * One colour per device, the same in every chart. Chosen to stay apart for colour-blind people, in the
  * order the charts put them next to each other; check them again when changing one.
  */
-const colors = {
+export const colors = {
   grid: { light: '#257de0', dark: '#338ced' },
   heatpump: { light: '#f47230', dark: '#e76624' },
   battery: { light: '#00b894', dark: '#00a888' },
@@ -22,6 +22,12 @@ export const colorVariables = (theme: Theme) => {
   const variables = (mode: 'light' | 'dark') => Object.fromEntries(Object.entries(colors).map(([name, value]) => [`--ems-${name}`, value[mode]]));
   return { ...variables('light'), ...theme.applyStyles('dark', variables('dark')) };
 };
+
+/**
+ * Whether the house used more than `houseWh` says: it isn't known for all the time there are readings of, while the
+ * charger's and heat pump's amounts are of the whole time. What is shown of the house is then the least it can be.
+ */
+export const houseIsPartial = (bar: EnergyBar): boolean => bar.houseWh !== null && bar.houseMissingMinutes > 0;
 
 /** What the house used besides the charger and the heat pump. */
 export const restWh = (bar: EnergyBar): number | null =>

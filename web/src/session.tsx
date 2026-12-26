@@ -12,15 +12,20 @@ export function useSession(): Session {
   return session;
 }
 
+export const errorCodeOf = (e: unknown): ErrorCode => (e instanceof ApiError ? e.code : 'unknown');
+
 /**
  * Runs one request at a time and tracks its progress, so a double click sends it once. A 401 means
- * the session ended, which returns to the login page instead of showing an error.
+ * the session ended, which returns to the login page instead of showing an error. A part of the app with
+ * error codes of its own says with `codeOf` which one a failure is.
  */
-export function useAction() {
+export const useAction = () => useActionOf(errorCodeOf);
+
+export function useActionOf<Code>(codeOf: (e: unknown) => Code) {
   const session = useContext(SessionContext);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ErrorCode>();
+  const [error, setError] = useState<Code>();
 
   async function run(action: () => Promise<void>) {
     if (running.current) return;
@@ -30,9 +35,8 @@ export function useAction() {
     try {
       await action();
     } catch (e) {
-      const { status, code } = e instanceof ApiError ? e : { status: 0, code: 'unknown' as const };
-      if (status === 401 && session) session.signedOut();
-      else setError(code);
+      if (e instanceof ApiError && e.status === 401 && session) session.signedOut();
+      else setError(codeOf(e));
     } finally {
       running.current = false;
       setBusy(false);

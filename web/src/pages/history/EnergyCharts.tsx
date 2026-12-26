@@ -6,10 +6,16 @@ import { barName } from '../../dates';
 import { formatEnergy } from '../../format';
 import { language, texts } from '../../i18n';
 import type { HistoryPeriod } from '../../wire';
-import { color, restWh, total, type Source } from './series';
+import { color, houseIsPartial, restWh, total, type Source } from './series';
 
-type Part = { label: string; source: Source; value: (bar: EnergyBar) => number | null; down?: boolean };
+type Part = {
+  label: string; source: Source; value: (bar: EnergyBar) => number | null; down?: boolean;
+  /** Whether the value of this bar is only the least it can be. */
+  partial?: (bar: EnergyBar) => boolean;
+};
 type Chart = { title: string; parts: Part[] };
+
+const lighter = (source: Source) => `color-mix(in srgb, ${color(source)} 45%, transparent)`;
 
 /** Whether bars go up as well as down; the title then says what each means. */
 const twoWay = (chart: Chart) => chart.parts.some((part) => part.down);
@@ -19,7 +25,7 @@ const charts = (): Chart[] => {
   return [
     { title: t.solarProduced, parts: [{ label: t.solar, source: 'solar', value: (b) => b.solarWh }] },
     { title: t.usage, parts: [
-      { label: t.restOfHouse, source: 'house', value: restWh },
+      { label: t.restOfHouse, source: 'house', value: restWh, partial: houseIsPartial },
       { label: t.charger, source: 'charger', value: (b) => b.chargerWh },
       { label: t.heatPump, source: 'heatpump', value: (b) => b.heatpumpWh },
     ] },
@@ -41,6 +47,8 @@ export function EnergyCharts({ period, bars }: { period: HistoryPeriod; bars: En
     .map((chart) => ({ ...chart, parts: chart.parts.filter((part) => total(bars, part.value) !== null) }))
     .filter((chart) => chart.parts.length > 0);
   const parts = shown.flatMap((chart) => chart.parts);
+  const isPartial = (part: Part, bar: EnergyBar | undefined) => !!bar && !!part.partial?.(bar);
+  const amount = (part: Part, bar: EnergyBar | undefined, wh: number) => (isPartial(part, bar) ? t.atLeast(formatEnergy(wh)) : formatEnergy(wh));
   return (
     <>
       {shown.map((chart) => (
@@ -57,13 +65,17 @@ export function EnergyCharts({ period, bars }: { period: HistoryPeriod; bars: En
               yAxis={[{ width: 44, min: 0, ...(twoWay(chart) && { min: undefined }), valueFormatter: (kwh: number) => Math.abs(kwh).toLocaleString(language()) }]}
               series={chart.parts.map((part) => ({
                 label: part.label, color: color(part.source), stack: 'all', stackOffset: 'diverging' as const,
+                colorGetter: ({ dataIndex }: { dataIndex: number }) => (isPartial(part, bars[dataIndex]) ? lighter(part.source) : color(part.source)),
                 data: bars.map((bar) => { const wh = part.value(bar); return wh === null ? null : (part.down ? -wh : wh) / 1000; }),
-                valueFormatter: (kwh: number | null) => (kwh === null ? '—' : formatEnergy(Math.abs(kwh * 1000))),
+                valueFormatter: (kwh: number | null, { dataIndex }: { dataIndex: number }) => (kwh === null ? '—' : amount(part, bars[dataIndex], Math.abs(kwh * 1000))),
               }))}
               hideLegend={chart.parts.length < 2 || twoWay(chart)}
             >
               {twoWay(chart) && <ChartsReferenceLine y={0} />}
             </BarChart>
+            {chart.parts.some((part) => bars.some((bar) => isPartial(part, bar))) && (
+              <Typography variant="caption" component="p" color="textSecondary">{t.lighterBars}</Typography>
+            )}
           </CardContent>
         </Card>
       ))}
@@ -78,7 +90,7 @@ export function EnergyCharts({ period, bars }: { period: HistoryPeriod; bars: En
                   <TableCell component="th" scope="row">{barName(period, bar.date, true)}</TableCell>
                   {parts.map((part) => {
                     const wh = part.value(bar);
-                    return <TableCell key={part.label} align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{wh === null ? '—' : formatEnergy(wh)}</TableCell>;
+                    return <TableCell key={part.label} align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{wh === null ? '—' : amount(part, bar, wh)}</TableCell>;
                   })}
                 </TableRow>
               ))}

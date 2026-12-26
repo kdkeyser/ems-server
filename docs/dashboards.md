@@ -22,7 +22,14 @@ A new measurement, calculation or step starts in `Definition.kt` or `Periods.kt`
 for the web app's copy in `types.ts`, then show what else needs it. Saved dashboards contain these names, so never
 rename one.
 
-A bar that the period cuts off, or that isn't over yet, is lighter, and the tooltip and table call it incomplete.
+A bar that the period cuts off, or that isn't over yet, is lighter, and the tooltip and table call it incomplete. So is
+a bar of the house's energy for a time in which it isn't always known (`HOUSE_MISSING` in `QuerySql.kt`).
+
+It uses the rest of the app where that has what it needs: sending requests (`requester`), running one (`useActionOf`),
+asking a question (`FormDialogOf`), the colours of the History page, and reading ClickHouse (`select`, `parseRows`).
+Its error codes and texts are its own. The web app's tests answer with what the server really sends:
+`web/src/dashboards/test/wire.ts` is written by `DashboardApiTest`, which fails when it is out of date
+(`UPDATE_FIXTURES=1 ./gradlew test --tests '*DashboardApiTest*'` renews it).
 
 It needs the ClickHouse history to be on; see [adding-clickhouse-history.md](adding-clickhouse-history.md).
 
@@ -36,6 +43,9 @@ It needs the ClickHouse history to be on; see [adding-clickhouse-history.md](add
 5. The lists in `web/src/test/roles.test.tsx` and `src/test/kotlin/WebAppTest.kt`: remove `/dashboards`.
 6. In `web/`: `npm uninstall echarts`.
 7. `CLAUDE.md`: remove the three mentions.
+
+What the feature uses of the rest stays, and still has other users, except `signal` in `requester`
+(`web/src/api.ts`), which only the dashboards pass.
 
 The table `ems_dashboards` can stay: nothing reads it. To remove the saved dashboards as well, stop the server and run
 `DROP TABLE ems_dashboards` on `ems.db` with any SQLite tool.

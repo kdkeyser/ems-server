@@ -7,10 +7,10 @@ import { move, periodTitle, startOf, toDay, today, type Day } from '../dates';
 import { formatEnergy } from '../format';
 import { texts } from '../i18n';
 import { SessionContext } from '../session';
-import { historyPeriods, type ErrorCode, type HistoryPeriod } from '../wire';
+import { historyPeriods, oneOf, type ErrorCode, type HistoryPeriod } from '../wire';
 import { DayCharts } from './history/DayCharts';
 import { EnergyCharts } from './history/EnergyCharts';
-import { color, colorVariables, total, type Source } from './history/series';
+import { color, colorVariables, houseIsPartial, total, type Source } from './history/series';
 
 type Shown = { period: HistoryPeriod; bars: EnergyBar[]; power?: PowerHistory };
 
@@ -22,7 +22,7 @@ export function HistoryPage() {
   const t = texts();
   const [params, setParams] = useSearchParams();
   const now = today();
-  const period = historyPeriods.find((p) => p === params.get('period')) ?? 'day';
+  const period = oneOf(historyPeriods, params.get('period')) ?? 'day';
   const chosen = toDay(params.get('date')) ?? now;
   const day = chosen > now ? now : chosen;
   const current = startOf(period, day) === startOf(period, now);
@@ -88,9 +88,9 @@ function useHistory(period: HistoryPeriod, from: Day, current: boolean) {
 /** What the whole period adds up to. */
 function Totals({ bars }: { bars: EnergyBar[] }) {
   const t = texts();
-  const all: { label: string; source: Source; value: (bar: EnergyBar) => number | null }[] = [
+  const all: { label: string; source: Source; value: (bar: EnergyBar) => number | null; partial?: boolean }[] = [
     { label: t.solar, source: 'solar', value: (b) => b.solarWh },
-    { label: t.house, source: 'house', value: (b) => b.houseWh },
+    { label: t.house, source: 'house', value: (b) => b.houseWh, partial: bars.some(houseIsPartial) },
     { label: t.imported, source: 'grid', value: (b) => b.gridImportWh },
     { label: t.exported, source: 'grid', value: (b) => b.gridExportWh },
     { label: t.charger, source: 'charger', value: (b) => b.chargerWh },
@@ -102,10 +102,10 @@ function Totals({ bars }: { bars: EnergyBar[] }) {
   if (!known.length) return <Alert severity="info">{t.noHistory}</Alert>;
   return (
     <Box component="ul" aria-label={t.totals} sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 1, m: 0, p: 0, listStyle: 'none' }}>
-      {known.map(({ label, source, wh }) => (
+      {known.map(({ label, source, wh, partial }) => (
         <Box component="li" key={label} aria-label={label} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, borderLeft: `4px solid ${color(source)}`, px: 1.5, py: 1 }}>
           <Typography variant="caption" component="div" color="textSecondary">{label}</Typography>
-          <Typography sx={{ fontWeight: 600 }}>{formatEnergy(wh!)}</Typography>
+          <Typography sx={{ fontWeight: 600 }}>{partial ? t.atLeast(formatEnergy(wh!)) : formatEnergy(wh!)}</Typography>
         </Box>
       ))}
     </Box>

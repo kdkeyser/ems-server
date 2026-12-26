@@ -3,55 +3,10 @@ package io.konektis.history
 import kotlin.test.*
 
 class HistorySqlTest {
-    @Test fun rangeParsesKnownValues() {
-        assertEquals(HistoryRange.H1, HistoryRange.fromParam("1h"))
-        assertEquals(HistoryRange.D365, HistoryRange.fromParam("365d"))
-    }
-
-    @Test fun rangeReturnsNullForUnknown() {
-        assertNull(HistoryRange.fromParam("99h"))
-        assertNull(HistoryRange.fromParam(""))
-        assertNull(HistoryRange.fromParam(null))
-    }
-
-    @Test fun resolutionParsesKnownValues() {
-        assertEquals(HistoryResolution.RAW, HistoryResolution.fromParam("5s"))
-        assertEquals(HistoryResolution.MINUTE, HistoryResolution.fromParam("1m"))
-    }
-
-    @Test fun resolutionNullForUnknown() {
-        assertNull(HistoryResolution.fromParam("2m"))
-    }
-
-    @Test fun autoResolutionIsRawUpTo24hMinuteBeyond() {
-        assertEquals(HistoryResolution.RAW, autoResolution(HistoryRange.H1))
-        assertEquals(HistoryResolution.RAW, autoResolution(HistoryRange.H24))
-        assertEquals(HistoryResolution.MINUTE, autoResolution(HistoryRange.D7))
-        assertEquals(HistoryResolution.MINUTE, autoResolution(HistoryRange.D365))
-    }
-
-    @Test fun rawSelectReadsPowerRawWithWindow() {
-        val sql = buildSelectSql("ems", HistoryRange.H1, HistoryResolution.RAW)
-        assertTrue(sql.contains("FROM ems.power_raw"), sql)
-        assertTrue(sql.contains("ts >= now() - INTERVAL 3600 SECOND"), sql)
-        assertTrue(sql.contains("toUnixTimestamp(ts) AS ts"), sql)
-        assertTrue(sql.contains("ORDER BY ts"), sql)
-        assertFalse(sql.contains("avgMerge"), sql)
-        assertTrue(sql.endsWith("FORMAT JSONEachRow"), sql)
-    }
-
-    @Test fun minuteSelectUsesAvgMergeAndGroupBy() {
-        val sql = buildSelectSql("ems", HistoryRange.D365, HistoryResolution.MINUTE)
-        assertTrue(sql.contains("FROM ems.power_1m"), sql)
-        assertTrue(sql.contains("avgMerge(grid_power)"), sql)
-        assertTrue(sql.contains("GROUP BY ts"), sql)
-        assertTrue(sql.contains("ts >= now() - INTERVAL 31536000 SECOND"), sql)
-    }
-
     @Test fun parsesNewlineDelimitedRows() {
         val body = """
-            {"ts":1749456000,"grid_power":-1200,"solar_power":-3400,"charger_power":1100,"heatpump_power":800,"battery_power":-1300,"battery_charge":72}
-            {"ts":1749456005,"grid_power":-1100,"solar_power":-3300,"charger_power":1100,"heatpump_power":810,"battery_power":-1200,"battery_charge":72}
+            {"time":1749456000,"grid_power":-1200,"solar_power":-3400,"charger_power":1100,"heatpump_power":800,"battery_power":-1300,"battery_charge":72}
+            {"time":1749456005,"grid_power":-1100,"solar_power":-3300,"charger_power":1100,"heatpump_power":810,"battery_power":-1200,"battery_charge":72}
         """.trimIndent()
         val points = parsePowerPoints(body)
         assertEquals(2, points.size)
@@ -61,11 +16,21 @@ class HistorySqlTest {
     }
 
     @Test fun parseHandlesNullsAndBlankLines() {
-        val body = "{\"ts\":1749456000,\"grid_power\":null,\"solar_power\":0,\"charger_power\":0,\"heatpump_power\":0,\"battery_power\":0,\"battery_charge\":50}\n\n"
+        val body = "{\"time\":1749456000,\"grid_power\":null,\"solar_power\":0,\"charger_power\":0,\"heatpump_power\":0,\"battery_power\":0,\"battery_charge\":50}\n\n"
         val points = parsePowerPoints(body)
         assertEquals(1, points.size)
         assertNull(points[0].gridPower)
         assertEquals(0, points[0].solarPower)
+    }
+
+    @Test fun `the time is read whole, also as text and beyond 2038`() {
+        assertEquals(listOf(1798239600L, 4102444800L), parsePowerPoints("{\"time\":\"1798239600\"}\n{\"time\":4102444800}").map { it.ts })
+    }
+
+    @Test fun `a row that can't be read is a failing database, not a crash`() {
+        for (body in listOf("""{"grid_power":5}""", """{"time":null}""", """{"time":"soon"}""", """{"time":1798239600,"grid_power":"much"}""", """{"time":1798239600,"grid_power":[1]}""", "Code: 241. DB::Exception", "[1]"))
+            assertFailsWith<HistoryQueryException>(body) { parsePowerPoints(body) }
+        assertFailsWith<HistoryQueryException> { parseEnergy("""{"solar":5}""", HistoryPeriod.DAY, HistoryPeriod.DAY.spanAround(java.time.LocalDate.parse("2026-12-26"))) }
     }
 
     @Test fun parseEmptyBodyReturnsEmpty() {

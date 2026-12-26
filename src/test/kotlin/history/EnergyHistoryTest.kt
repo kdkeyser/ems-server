@@ -24,10 +24,10 @@ class EnergyHistoryTest {
     }
 
     @Test fun `every bar of the period is there, with nothing for days without readings`() {
-        val body = """{"date":"2026-12-22","solar":1234.4,"grid_import":500,"grid_export":0,"charger":null,"heatpump":10,"battery_charged":3,"battery_discharged":4,"house":1735}"""
+        val body = """{"date":"2026-12-22","solar":1234.4,"grid_import":500,"grid_export":0,"charger":null,"heatpump":10,"battery_charged":3,"battery_discharged":4,"house":1735,"house_missing":"180"}"""
         val bars = parseEnergy(body, HistoryPeriod.WEEK, HistoryPeriod.WEEK.spanAround(LocalDate.parse("2026-12-26")))
         assertEquals((21..27).map { "2026-12-$it" }, bars.map { it.date })
-        assertEquals(EnergyBar("2026-12-22", 1234, 500, 0, null, 10, 3, 4, 1735), bars[1])
+        assertEquals(EnergyBar("2026-12-22", 1234, 500, 0, null, 10, 3, 4, 1735, houseMissingMinutes = 180), bars[1])
         assertEquals(EnergyBar("2026-12-23"), bars[2])
     }
 

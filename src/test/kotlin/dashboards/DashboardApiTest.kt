@@ -1,7 +1,9 @@
 package io.konektis.dashboards
 
 import io.konektis.api
+import io.konektis.WebFixture
 import io.konektis.assertError
+import io.konektis.assertWebFixtures
 import io.konektis.config.ClickHouseConfig
 import io.konektis.ocpp.freshTestDb
 import io.konektis.users.Role
@@ -32,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.net.Socket
@@ -41,12 +44,12 @@ class DashboardApiTest {
     private val db = freshTestDb()
     private val accounts = TestAccounts(db)
 
-    private fun server(test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+    private fun server(clickhouse: (sql: String) -> String = { "" }, test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
         application {
             install(ContentNegotiation) { json() }
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
-            configureDashboards(db, ClickHouseConfig(enabled = true), HttpClient(MockEngine { respond("") }))
+            configureDashboards(db, ClickHouseConfig(enabled = true), HttpClient(MockEngine { respond(clickhouse(it.url.parameters["query"]!!)) }))
         }
         test()
     }
@@ -92,6 +95,33 @@ class DashboardApiTest {
         } finally {
             server.stop(0, 0)
         }
+    }
+
+    private val someReadings = { sql: String ->
+        if ("AS time" in sql) """{"time":"%d","v0":1500,"v1":2750.4,"house_missing":"0"}""".format(1768431600) else """{"day":4,"hour":0,"v0":1500}"""
+    }
+
+    @Test fun `the web app's tests answer with what is sent today`() = server(someReadings) {
+        val me = family()
+        val charts = """{"id":2,"title":"Sun and house","wide":true,"period":{"type":"fixed","from":"2026-12-01","to":"2026-12-31"},""" +
+            """"content":{"type":"over_time","measurements":["solar","house"],"calculation":"energy","step":"auto","style":"bars","stacked":false}},$chart"""
+        val id = me.create(body(shared = true, charts = charts))
+        suspend fun query(content: String, period: String) =
+            me.api(HttpMethod.Post, "/api/dashboards/query", """{"content":$content,"period":$period}""").also { assertEquals(HttpStatusCode.OK, it.status) }.bodyAsText()
+        assertWebFixtures(
+            "web/src/dashboards/test/wire.ts", "DashboardApiTest in the package dashboards",
+            listOf("import type { Wire } from '../../wire';", "import type { ChartData, Dashboard, Summary } from '../types';"),
+            listOf(
+                WebFixture("list", "Summary[]", me.api(HttpMethod.Get, "/api/dashboards").bodyAsText()),
+                WebFixture("dashboard", "Dashboard", me.api(HttpMethod.Get, "/api/dashboards/$id").bodyAsText()),
+                // From midnight on 15 January 2026, a Thursday, for an hour and a half: the second hour is cut off.
+                WebFixture("overTime", "ChartData", query(
+                    """{"type":"over_time","measurements":["solar","house"],"calculation":"energy","step":"hour","style":"bars","stacked":false}""",
+                    """{"type":"exact","from":1768431600,"to":1768437000}""",
+                )),
+                WebFixture("heatmap", "ChartData", query("""{"type":"heatmap","measurement":"solar","calculation":"average"}""", """{"type":"fixed","from":"2026-01-12","to":"2026-01-18"}""")),
+            ),
+        )
     }
 
     @Test fun `a dashboard is kept, whole`() = server {
@@ -164,7 +194,7 @@ class DashboardApiTest {
             accounts.users.remove(accounts.admin.id, accounts.family.id)
             assertEquals(emptyList(), admin().names())
         }
-        fun stored() = runBlocking { DashboardStore(db).count() }
+        fun stored() = transaction(db) { Dashboards.selectAll().count() }
         assertEquals(1, stored())
         DashboardStore(db).init()
         assertEquals(0, stored())

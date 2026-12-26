@@ -1,3 +1,4 @@
+import { seconds } from '../wire';
 import { texts } from './texts';
 import {
   steps, type Calculation, type Chart, type Content, type Exact, type Measurement, type OverTimeData, type Period, type QueryPeriod, type Range, type Step,
@@ -72,9 +73,9 @@ const SHORTEST_ZOOM = 5 * 60;
 
 /** The range that these steps cover, first and last included. */
 export function selected(data: OverTimeData, first: number, last: number): Exact {
-  const from = Math.max(data.times[first]!, data.from); // a week or month can have begun before the period
+  const from = seconds(Math.max(data.times[first]!, data.from)); // a week or month can have begun before the period
   const to = data.times[last + 1] ?? data.to;
-  return { type: 'exact', from, to: Math.max(to, from + SHORTEST_ZOOM) };
+  return { type: 'exact', from, to: seconds(Math.max(to, from + SHORTEST_ZOOM)) };
 }
 
 export const newChart = (charts: Chart[]): Chart => ({

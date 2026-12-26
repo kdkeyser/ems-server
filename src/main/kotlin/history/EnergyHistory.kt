@@ -1,7 +1,7 @@
 package io.konektis.history
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -42,8 +42,13 @@ data class EnergyBar(
     val batteryChargedWh: Int?, val batteryDischargedWh: Int?,
     /** Everything the house used, charger and heat pump included. */
     val houseWh: Int?,
+    /**
+     * The minutes with readings during which what the house used is not known (see [houseSql]). [houseWh] leaves
+     * those out, so above 0 the house used more than it says, while the other amounts are of the whole time.
+     */
+    val houseMissingMinutes: Int,
 ) {
-    constructor(date: String) : this(date, null, null, null, null, null, null, null, null)
+    constructor(date: String) : this(date, null, null, null, null, null, null, null, null, 0)
 }
 
 /** Keep in step with web/src/api.ts, as [PowerHistory]. */
@@ -83,7 +88,8 @@ fun buildEnergySql(database: String, period: HistoryPeriod, span: DateSpan): Str
             ${energy("grid_w")} AS grid_import, ${energy("grid_w", "-")} AS grid_export,
             ${energy("charger_w")} AS charger, ${energy("heatpump_w")} AS heatpump,
             ${energy("battery_w")} AS battery_charged, ${energy("battery_w", "-")} AS battery_discharged,
-            greatest(sum(${houseSql(database, "grid_w", "solar_w", "battery_w")}) / 60, 0) AS house
+            greatest(sum(${houseSql(database, "grid_w", "solar_w", "battery_w")} AS house_w) / 60, 0) AS house,
+            countIf(isNull(house_w)) AS house_missing
         FROM (
             SELECT ts, avgMerge(solar_power) AS solar_w, avgMerge(grid_power) AS grid_w, avgMerge(charger_power) AS charger_w,
                 avgMerge(heatpump_power) AS heatpump_w, avgMerge(battery_power) AS battery_w
@@ -100,14 +106,15 @@ fun buildDayPowerSql(database: String, day: DateSpan): String =
 
 /** One bar for every day or month of the [span], also for those without readings. */
 fun parseEnergy(body: String, period: HistoryPeriod, span: DateSpan): List<EnergyBar> {
-    val measured = jsonRows(body).map { o ->
+    val measured = parseRows(body) { o ->
         EnergyBar(
-            date = o.getValue("date").jsonPrimitive.content,
+            date = (o["date"] as? JsonPrimitive)?.content ?: throw HistoryQueryException("ClickHouse sent a row without 'date'"),
             solarWh = intField(o, "solar"),
             gridImportWh = intField(o, "grid_import"), gridExportWh = intField(o, "grid_export"),
             chargerWh = intField(o, "charger"), heatpumpWh = intField(o, "heatpump"),
             batteryChargedWh = intField(o, "battery_charged"), batteryDischargedWh = intField(o, "battery_discharged"),
             houseWh = intField(o, "house"),
+            houseMissingMinutes = intField(o, "house_missing") ?: 0,
         )
     }.associateBy { it.date }
     val next: (LocalDate) -> LocalDate = when (period) {

@@ -2,11 +2,18 @@ import {
   Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, MenuItem, Stack, TextField, ToggleButton,
   ToggleButtonGroup, Typography, useMediaQuery,
 } from '@mui/material';
+import { oneOf } from '../wire';
 import { ChartView } from './ChartView';
 import { PeriodPicker } from './PeriodPicker';
 import { allowedSteps, allowsCalculation, allowsStacking, fit, isValid, MAX_MEASUREMENTS, measurementsOf, settle, titleOf, toggle, withKind } from './rules';
 import { texts } from './texts';
-import { calculations, measurements, styles, type Calculation, type Chart, type Content, type Measurement, type Period, type Step, type Style } from './types';
+import { calculations, measurements, steps, styles, type Chart, type Content, type Period, type Style } from './types';
+
+/** Passes on what was picked in a list, when it is one of the `known` values. */
+const picked = <T extends string>(known: readonly T[], change: (value: T) => void) => (e: { target: { value: string } }) => {
+  const value = oneOf(known, e.target.value);
+  if (value) change(value);
+};
 
 type Props = { heading: string; chart: Chart; dashboardPeriod: Period; onChange: (chart: Chart) => void; onDone: (chart: Chart) => void; onClose: () => void };
 
@@ -47,19 +54,19 @@ export function ChartForm({ heading, chart: draft, dashboardPeriod, onChange, on
               </Box>
             </Box>
           ) : (
-            <TextField select size="small" label={t.measurements} value={content.measurement} onChange={(e) => changeContent({ ...content, measurement: e.target.value as Measurement })}>
+            <TextField select size="small" label={t.measurements} value={content.measurement} onChange={picked(measurements, (measurement) => changeContent({ ...content, measurement }))}>
               {measurements.map((m) => <MenuItem key={m} value={m}>{t.measurement[m]}</MenuItem>)}
             </TextField>
           )}
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 2 }}>
             <TextField
-              select size="small" label={t.calculation} value={content.calculation} onChange={(e) => changeContent({ ...content, calculation: e.target.value as Calculation })}
+              select size="small" label={t.calculation} value={content.calculation} onChange={picked(calculations, (calculation) => changeContent({ ...content, calculation }))}
               helperText={content.calculation === 'lowest' || content.calculation === 'highest' ? t.extremesHint : undefined}
             >
               {calculations.filter((c) => allowsCalculation(content, c)).map((c) => <MenuItem key={c} value={c}>{t.calculations[c]}</MenuItem>)}
             </TextField>
             {content.type === 'over_time' && (
-              <TextField select size="small" label={t.step} value={content.step} onChange={(e) => changeContent({ ...content, step: e.target.value as Step })}>
+              <TextField select size="small" label={t.step} value={content.step} onChange={picked(steps, (step) => changeContent({ ...content, step }))}>
                 {allowedSteps(period).map((step) => <MenuItem key={step} value={step}>{t.steps[step]}</MenuItem>)}
               </TextField>
             )}

@@ -2,15 +2,12 @@ package io.konektis.dashboards
 
 import io.klogging.Klogging
 import io.konektis.config.ClickHouseConfig
+import io.konektis.history.HistoryQueryException
 import io.konektis.history.intField
-import io.konektis.history.jsonRows
+import io.konektis.history.longField
+import io.konektis.history.parseRows
+import io.konektis.history.select
 import io.ktor.client.HttpClient
-import io.ktor.client.request.basicAuth
-import io.ktor.client.request.get
-import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.isSuccess
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
@@ -22,7 +19,8 @@ import java.time.Instant
 sealed interface ChartData {
     /**
      * `values[m][t]` is measurement m in the step that starts at `times[t]`. The steps that start at
-     * [incomplete] are cut off by the period or aren't over yet, so they can't be compared with the others.
+     * [incomplete] are cut off by the period, aren't over yet, or have minutes in which the house's energy isn't
+     * known, so they can't be compared with the others.
      */
     @Serializable @SerialName("over_time")
     data class OverTime(
@@ -43,9 +41,14 @@ class QueryRunner(private val config: ClickHouseConfig, private val http: HttpCl
         period.check()
         if (!config.enabled) throw DashboardException(DashboardError.history_off)
         val window = period.window(now)
-        return when (content) {
-            is ChartContent.OverTime -> overTime(content, window, now)
-            is ChartContent.Heatmap -> heatmap(content, window)
+        return try {
+            when (content) {
+                is ChartContent.OverTime -> overTime(content, window, now)
+                is ChartContent.Heatmap -> heatmap(content, window)
+            }
+        } catch (e: HistoryQueryException) {
+            logger.warn("Dashboard query failed: ${e.message}")
+            throw DashboardException(DashboardError.history_unavailable)
         }
     }
 
@@ -53,34 +56,21 @@ class QueryRunner(private val config: ClickHouseConfig, private val http: HttpCl
         val step = chart.step.resolve(window, few = chart.style == Style.BARS || chart.calculation == Calculation.ENERGY)
         val times = step.starts(window).take(MAX_STEPS + 1).toList()
         if (times.size > MAX_STEPS) throw DashboardException(DashboardError.too_many_steps)
-        val rows = jsonRows(select(overTimeSql(config.database, chart, step, window))).associateBy { intField(it, "time")!!.toLong() }
+        val rows = parseRows(select(overTimeSql(config.database, chart, step, window))) { longField(it, "time") to it }.toMap()
+        val partlyUnknown = rows.filterValues { (intField(it, HOUSE_MISSING) ?: 0) > 0 }.keys
         // Every step, so that a chart shows a gap instead of drawing across it.
-        return ChartData.OverTime(window.from, window.to, step, times, step.incomplete(window, now),
+        return ChartData.OverTime(window.from, window.to, step, times, times.filter { it in step.incomplete(window, now) || it in partlyUnknown },
             chart.measurements.indices.map { m -> times.map { t -> rows[t]?.let { intField(it, "v$m") } } })
     }
 
     private suspend fun heatmap(chart: ChartContent.Heatmap, window: Window): ChartData {
-        val rows = jsonRows(select(heatmapSql(config.database, chart, window)))
-            .associate { (intField(it, "day")!! to intField(it, "hour")!!) to intField(it, "v0") }
+        val rows = parseRows(select(heatmapSql(config.database, chart, window))) {
+            (longField(it, "day").toInt() to longField(it, "hour").toInt()) to intField(it, "v0")
+        }.toMap()
         return ChartData.Heatmap((1..7).map { day -> (0..23).map { hour -> rows[day to hour] } })
     }
 
     private suspend fun select(sql: String): String = atOnce.withPermit {
-        try {
-            val response = http.get("http://${config.host}:${config.port}/") {
-                basicAuth(config.user, config.password)
-                parameter("query", sql)
-                parameter("max_execution_time", 10)
-                parameter("cancel_http_readonly_queries_on_client_close", 1)
-            }
-            val body = response.bodyAsText()
-            if (response.status.isSuccess()) return@withPermit body
-            logger.warn("Dashboard query failed: ${response.status} $body")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logger.warn("Dashboard query failed: ${e.message}")
-        }
-        throw DashboardException(DashboardError.history_unavailable)
+        http.select(config, sql, mapOf("max_execution_time" to 10, "cancel_http_readonly_queries_on_client_close" to 1))
     }
 }

@@ -2,10 +2,9 @@ package io.konektis.dashboards
 
 import io.konektis.config.ClickHouseConfig
 import io.konektis.emsPrincipal
+import io.konektis.history.clickHouseClient
 import io.konektis.signedInOnWeb
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -23,15 +22,12 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.jdbc.Database
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable private data class QueryBody(val content: ChartContent, val period: Period)
 
-private fun clickHouseClient() = HttpClient(CIO) {
-    install(HttpTimeout) { connectTimeoutMillis = 5_000; requestTimeoutMillis = 15_000 }
-}
-
 /** Dashboards users build themselves. The whole feature starts here; docs/dashboards.md says how to remove it. */
-fun Application.configureDashboards(database: Database, clickhouse: ClickHouseConfig, http: HttpClient = clickHouseClient()) {
+fun Application.configureDashboards(database: Database, clickhouse: ClickHouseConfig, http: HttpClient = clickHouseClient(15.seconds)) {
     val store = DashboardStore(database).apply { init() }
     val queries = QueryRunner(clickhouse, http)
     routing {

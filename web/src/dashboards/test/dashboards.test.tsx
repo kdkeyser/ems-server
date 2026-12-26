@@ -3,6 +3,7 @@ import type { EChartsOption } from 'echarts';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { language, open } from '../../test/helpers';
 import { chart, fakeDashboards } from './fakeDashboards';
+import { dashboard, list, overTime } from './wire';
 
 // jsdom can't draw; what ECharts makes of the options is checked in options.test.ts.
 vi.mock('../EChart', () => ({
@@ -140,6 +141,26 @@ describe('looking at a dashboard', () => {
     expect(await screen.findByText('There are no readings for this period.')).toBeTruthy();
   });
 
+  test('an address without a number shows the overview', async () => {
+    fakeDashboards('Anna').add('Anna', 'Mine');
+    for (const address of ['/dashboards?id=', '/dashboards?id=x', '/dashboards?id=1.5']) {
+      open(address);
+      expect(await screen.findByRole('link', { name: 'Mine' }), address).toBeTruthy();
+      expect(screen.queryByText(/does not exist/)).toBeNull();
+      cleanup();
+    }
+  });
+
+  test('shows what the server really sends: the list, a dashboard and its charts', async () => {
+    const server = fakeDashboards('Anna');
+    server.stored.push({ ...dashboard, owner: 'Anna' });
+    const user = open('/dashboards');
+    await user.click(await screen.findByRole('link', { name: new RegExp(list[0].name) }));
+    expect(await screen.findByRole('heading', { name: 'Winter' })).toBeTruthy();
+    await waitFor(() => expect(drawings()).toEqual(['Sun and house', 'Solar']));
+    expect(screen.getByText('A lighter bar is not complete.')).toBeTruthy();
+  });
+
   test('says when it does not exist', async () => {
     fakeDashboards('Anna');
     open('/dashboards?id=99');
@@ -153,7 +174,7 @@ describe('looking at a dashboard', () => {
     const user = open('/dashboards?id=1');
     await user.click(await screen.findByText('Als tabel tonen'));
     const rows = within(await screen.findByRole('table')).getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
-    expect(rows).toEqual([['', 'Zon'], ['za 26 dec 00:00', '1,5 kW'], ['za 26 dec 01:00 (onvolledig)', '1,5 kW']]);
+    expect(rows).toEqual([['', 'Zon'], ['do 15 jan 00:00', '1,5 kW'], ['do 15 jan 01:00 (onvolledig)', '1,5 kW']]);
   });
 
   test('explains the lighter bars, only where there are any', async () => {
@@ -187,12 +208,12 @@ describe('looking at a dashboard', () => {
     expect(screen.queryByRole('button', { name: 'drag in Map' })).toBeNull();
     server.queries.length = 0;
     await user.click(button('drag in A'));
-    const zoom = { type: 'exact', from: 1798243200, to: 1798246800 }; // 01:00 to 02:00 at home
+    const zoom = { type: 'exact', from: overTime.times[1], to: overTime.to }; // 01:00 to 01:30 at home
     await waitFor(() => expect(server.queries.map((q) => q.period)).toEqual([zoom, zoom]));
     expect(server.queries[0]!.content).toMatchObject({ step: 'auto' });
-    expect(screen.getByRole('status').textContent).toMatch(/26.*01:00.*02:00/);
+    expect(screen.getByRole('status').textContent).toMatch(/15.*01:00.*01:30/);
 
-    // Once more: the fake always answers with the same two hours, so this is the same range again.
+    // Once more: the fake always answers with the same hour and a half, so this is the same range again.
     await user.click(button('drag in B'));
     await user.click(button('Back'));
     expect(screen.getByRole('status')).toBeTruthy();

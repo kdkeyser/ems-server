@@ -74,6 +74,15 @@ class SettingsScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `a new install only asks for the login and edge key`() {
+        show { SettingsScreen(SettingsViewModel(repo), onBack = {}) }
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithText("ems.kenas.be").assertExists() }.isSuccess }
+        compose.onNode(isToggleable()).assertIsOn()
+        for (field in listOf(R.string.settings_username, R.string.settings_password, R.string.settings_edge_key))
+            compose.onNodeWithText(text(field)).assert(drawn(""))
+    }
+
+    @Test
     fun `going back saves nothing`() {
         open()
         compose.onNodeWithText(text(R.string.settings_username)).performTextReplacement("someone-else")

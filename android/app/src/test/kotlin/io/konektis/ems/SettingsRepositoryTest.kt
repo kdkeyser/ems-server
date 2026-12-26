@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 
 class SettingsRepositoryTest {
 
@@ -23,13 +22,18 @@ class SettingsRepositoryTest {
     private val repo = SettingsRepository(dataStore)
 
     @Test
-    fun `defaults match backend dev config`() = testScope.runTest {
-        val s = repo.settingsFlow.first()
-        assertEquals(SettingsRepository.DEFAULT_SERVER_URL, s.serverUrl)
-        assertEquals(SettingsRepository.DEFAULT_USERNAME, s.username)
-        assertEquals(SettingsRepository.DEFAULT_PASSWORD, s.password)
-        assertFalse(s.useTls)                       // default off for LAN/dev
-        assertEquals("", s.edgeKey)                 // no edge key by default
+    fun `a new install knows the server but has no login`() = testScope.runTest {
+        assertEquals(
+            Settings(serverUrl = "ems.kenas.be", username = "", password = "", useTls = true, edgeKey = ""),
+            repo.settingsFlow.first(),
+        )
+    }
+
+    @Test
+    fun `saved settings win over the defaults`() = testScope.runTest {
+        val lan = Settings("192.168.1.5:8080", "anna", "pw", useTls = false)
+        repo.save(lan)
+        assertEquals(lan, repo.settingsFlow.first())
     }
 
     @Test

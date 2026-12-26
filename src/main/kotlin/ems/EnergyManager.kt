@@ -186,8 +186,10 @@ class EnergyManager(
         }
         val settings = config.devices.heatPump.firstOrNull()
         val wanted = if (settings?.storeSolarHeat == true && mode == ManagerMode.AUTO && strategy.usesSolarSurplus) {
-            val leftOver = state.gridPower?.let { grid -> state.batteryPower?.let { Watt(it - grid + using) } }
-            heatStorage.decide(leftOver, state.batteryCharge, Watt(settings.storeFromWatts))
+            val leftOver = state.gridPower?.let { grid -> batteryPower(state)?.let { Watt(it - grid + using) } }
+            // Without a battery, there is none to fill first.
+            val batteryCharge = if (world.battery == null) 100 else state.batteryCharge
+            heatStorage.decide(leftOver, batteryCharge, Watt(settings.storeFromWatts))
         } else {
             heatStorage.reset()
             ConsumeMode.Normal
@@ -210,9 +212,12 @@ class EnergyManager(
         data object Blind : Readings
     }
 
+    /** Null when it can't be read. A house without a battery has nothing to read: its battery does nothing. */
+    private fun batteryPower(state: EMSState): Int? = if (world.battery == null) 0 else state.batteryPower
+
     private fun readings(state: EMSState): Readings {
         val grid = state.gridPower ?: return Readings.Blind
-        val battery = state.batteryPower ?: return Readings.Blind
+        val battery = batteryPower(state) ?: return Readings.Blind
         val batteryOnly = Readings.BatteryOnly(Watt(grid), Watt(battery))
         val charger = state.chargerPower ?: return batteryOnly
         // Missing only for the moment between saving a configuration without charger and applying it.

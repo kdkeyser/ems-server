@@ -62,27 +62,31 @@ private val OwnPagesOnly = createRouteScopedPlugin("OwnPagesOnly") {
 /**
  * `/api/live`: the Home page's state, whole, on connecting and on every change. It is repeated every
  * [resendAfter] so that a browser can tell a quiet house from a dead connection. Closes when the web
- * session or the account ends.
+ * session or the account ends; a session that expires is noticed within [checkSessionEvery].
  */
 fun Application.configureLiveFeed(
     energyManager: EnergyManager, status: StateFlow<StatusState?>,
-    users: UserService, sessions: SessionService, resendAfter: Duration = 10.seconds,
+    users: UserService, sessions: SessionService, resendAfter: Duration = 10.seconds, checkSessionEvery: Duration = 60.seconds,
 ) {
     routing {
         signedInOnWeb {
             route("/api/live") {
                 install(OwnPagesOnly)
                 webSocket {
-                    val principal = call.emsPrincipal()
-                    val sessionHash = checkNotNull(principal.sessionHash)
+                    val principal = call.webPrincipal()
                     val ended = CompletableDeferred<Unit>()
                     val listeners = listOf(
                         users.onAccessEnded(principal.user.id) { ended.complete(Unit) },
-                        sessions.onEnded(sessionHash) { ended.complete(Unit) },
+                        sessions.onEnded(principal.session) { ended.complete(Unit) },
                     )
                     try {
                         // Listen first, then check: an end that lands in between is caught by one or the other.
-                        if (!users.isCurrent(principal.user) || !sessions.exists(sessionHash)) ended.complete(Unit)
+                        if (!users.isCurrent(principal.user)) ended.complete(Unit)
+                        // Nothing tells us when a session expires, and this feed doesn't count as using it.
+                        val expiry = launch {
+                            while (sessions.isLive(principal.session)) delay(checkSessionEvery)
+                            ended.complete(Unit)
+                        }
                         val feed = launch {
                             liveStates(energyManager, status, resendAfter).collect { if (!ended.isCompleted) send(it) }
                         }
@@ -93,6 +97,7 @@ fun Application.configureLiveFeed(
                         }
                         feed.cancel()
                         reader.cancel()
+                        expiry.cancel()
                     } finally {
                         listeners.forEach { it.close() }
                     }

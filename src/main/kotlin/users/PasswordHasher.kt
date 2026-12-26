@@ -7,6 +7,7 @@ import java.security.SecureRandom
 import java.text.Normalizer
 import java.util.Base64
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -19,26 +20,44 @@ private const val SALT_BYTES = 16
  * without invalidating existing hashes.
  *
  * Hashing is deliberately slow, so it runs on two low-priority threads of its own: a burst of logins
- * queues here instead of competing with the 5-second control loop.
+ * queues here instead of competing with the 5-second control loop. At most [maxPending] wait or run at
+ * once; more are refused with [UserError.TooBusy], so that guessing can't build a queue of minutes.
  */
 class PasswordHasher(
     private val iterations: Int = 600_000,
+    private val maxPending: Int = 16,
     private val derive: (CharArray, ByteArray, Int) -> ByteArray = Companion::pbkdf2,
 ) {
     private val dispatcher = Executors.newFixedThreadPool(2) { task ->
         Thread(task, "password-hash").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }.asCoroutineDispatcher()
     private val random = SecureRandom()
+    private val waitingOrRunning = AtomicInteger()
+
+    /** How many hashes are waiting or being computed. */
+    val pending: Int get() = waitingOrRunning.get()
+
+    private suspend fun <T> queued(work: () -> T): T {
+        if (waitingOrRunning.incrementAndGet() > maxPending) {
+            waitingOrRunning.decrementAndGet()
+            throw UserException(UserError.TooBusy)
+        }
+        try {
+            return withContext(dispatcher) { work() }
+        } finally {
+            waitingOrRunning.decrementAndGet()
+        }
+    }
 
     /** Matches no password, but costs as much to check as a real hash. */
     val unknownUserHash: String = encode(iterations, randomBytes(SALT_BYTES), randomBytes(KEY_BYTES))
 
-    suspend fun hash(password: String): String = withContext(dispatcher) {
+    suspend fun hash(password: String): String = queued {
         val salt = randomBytes(SALT_BYTES)
         encode(iterations, salt, derive(password.normalized(), salt, iterations))
     }
 
-    suspend fun verify(password: String, encoded: String): Boolean = withContext(dispatcher) {
+    suspend fun verify(password: String, encoded: String): Boolean = queued {
         val (algorithm, iterations, salt, hash) = encoded.split('$')
         check(algorithm == ALGORITHM) { "Unknown password hash algorithm: $algorithm" }
         val decoder = Base64.getDecoder()

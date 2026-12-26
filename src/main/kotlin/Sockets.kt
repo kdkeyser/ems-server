@@ -15,18 +15,25 @@ import io.konektis.users.Permission
 import io.konektis.users.User
 import io.konektis.users.UserService
 import io.konektis.users.permissions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import io.konektis.users.UserException
+import kotlin.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 
 /** A successful login on one connection. [accessEnded] completes when the user is removed or their password changes. */
 private class SocketLogin(val user: User, val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
     AutoCloseable by registration
 
-private fun CarBattery?.toMessage(): Message = Message.CarStateUpdate(this?.soc, this?.updatedAt?.toEpochMilli())
+private fun CarBattery?.toMessage() = Message.CarStateUpdate(this?.soc, this?.updatedAt?.toEpochMilli())
 
 private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
-fun Application.configureSockets(energyManager: EnergyManager, users: UserService) {
+private suspend fun WebSocketSession.sendMessage(message: Message) = send(Json.encodeToString(message))
+
+/** `/ws`: the phone app's control connection. Closed when nobody logs in on it within [loginWithin]. */
+fun Application.configureSockets(energyManager: EnergyManager, users: UserService, loginWithin: Duration = 10.seconds) {
     val emsStateFlow = energyManager.emsStateFlow
     install(WebSockets) {
         pingPeriod = 30.seconds
@@ -44,33 +51,26 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
             fun isAuthenticated() = login.get()?.accessEnded?.isCompleted == false
 
             suspend fun refuse(username: String) {
-                send(Json.encodeToString(Message.Unauthorized(username) as Message))
+                sendMessage(Message.Unauthorized(username))
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication failed"))
             }
 
-            val job = launch {
+            // An open connection costs little, but nothing else limits how many a stranger opens.
+            launch {
+                delay(loginWithin)
+                if (login.get() == null) close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+            }
+
+            launch {
                 emsStateFlow.collect { emsState ->
                     if (isAuthenticated()) {
-                        val l = ArrayList<Update>()
-                        if (emsState.gridPower != null) {
-                            l.add(Update(Devices.GRID, emsState.gridPower))
-                        }
-                        if (emsState.chargerPower != null) {
-                            l.add(Update(Devices.CAR_CHARGER, emsState.chargerPower))
-                        }
-                        if (emsState.heatpumpPower != null) {
-                            l.add(Update(Devices.HEATPUMP, emsState.heatpumpPower))
-                        }
-                        if (emsState.solarPower != null) {
-                            l.add(Update(Devices.SOLAR, emsState.solarPower))
-                        }
-                        if (emsState.batteryPower != null) {
-                            l.add(Update(Devices.BATTERY, emsState.batteryPower))
-                        }
-                        val message = Message.PowerUsageUpdate(l)
-                        logger.debug("Sending $message")
-                        send(Json.encodeToString(message as Message))
-
+                        sendMessage(Message.PowerUsageUpdate(listOfNotNull(
+                            emsState.gridPower?.let { Update(Devices.GRID, it) },
+                            emsState.chargerPower?.let { Update(Devices.CAR_CHARGER, it) },
+                            emsState.heatpumpPower?.let { Update(Devices.HEATPUMP, it) },
+                            emsState.solarPower?.let { Update(Devices.SOLAR, it) },
+                            emsState.batteryPower?.let { Update(Devices.BATTERY, it) },
+                        )))
                     }
                 }
             }
@@ -78,28 +78,28 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
             // Push EMS AUTO/MANUAL mode to the client whenever it changes (once authenticated).
             // The current value is also sent explicitly on successful auth below, because this
             // collector's initial emission is dropped while not yet authenticated.
-            val modeJob = launch {
+            launch {
                 energyManager.modeFlow.collect { mode ->
                     if (isAuthenticated()) {
-                        send(Json.encodeToString(Message.ModeUpdate(mode) as Message))
+                        sendMessage(Message.ModeUpdate(mode))
                     }
                 }
             }
 
-            val chargingJob = launch {
+            launch {
                 energyManager.chargerControlFlow.collect { control ->
                     if (isAuthenticated()) {
-                        send(Json.encodeToString(Message.ChargerControlUpdate(control) as Message))
+                        sendMessage(Message.ChargerControlUpdate(control))
                     }
                 }
             }
 
             // Push the car's SoC (%) whenever it changes (once authenticated). Like mode/charger
             // control, the current value is also sent explicitly on auth below (initial emission dropped).
-            val carJob = launch {
+            launch {
                 energyManager.carBatteryFlow.collect { battery ->
                     if (isAuthenticated()) {
-                        send(Json.encodeToString(battery.toMessage()))
+                        sendMessage(battery.toMessage())
                     }
                 }
             }
@@ -111,7 +111,13 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                         try {
                             when (val message = deserializeClientMessage(text)) {
                                 is ClientMessage.Authenticate -> {
-                                    val user = users.verify(message.username, message.password)
+                                    val user = try {
+                                        users.verify(message.username, message.password)
+                                    } catch (e: UserException) {
+                                        // Too busy to check. Not "Unauthorized": the app would take that for a wrong password.
+                                        close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, e.error.explanation))
+                                        return@consumeEach
+                                    }
                                     if (user == null) {
                                         refuse(message.username)
                                     } else {
@@ -122,11 +128,11 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                         login.getAndSet(SocketLogin(user, accessEnded, registration))?.close()
                                         if (!users.isCurrent(user)) accessEnded.complete(Unit)
                                         if (isAuthenticated()) {
-                                            send(Json.encodeToString(Message.Authenticated(message.username, user.canChangeMode()) as Message))
+                                            sendMessage(Message.Authenticated(message.username, user.canChangeMode()))
                                             // Send the current mode immediately so the client reflects it on connect.
-                                            send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
-                                            send(Json.encodeToString(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value) as Message))
-                                            send(Json.encodeToString(energyManager.carBatteryFlow.value.toMessage()))
+                                            sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
+                                            sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value))
+                                            sendMessage(energyManager.carBatteryFlow.value.toMessage())
                                         }
                                         launch {
                                             accessEnded.await()
@@ -140,9 +146,9 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                     } else if (login.get()?.user?.canChangeMode() != true) {
                                         // The app disables its switch; an older one is put right by the real mode.
                                         logger.warn("Mode change refused: only an admin may do that")
-                                        send(Json.encodeToString(Message.ModeUpdate(energyManager.modeFlow.value) as Message))
+                                        sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
                                     } else {
-                                        // The modeJob collector echoes the resulting ModeUpdate; no explicit send here.
+                                        // The mode collector above echoes the resulting ModeUpdate; no explicit send here.
                                         energyManager.setMode(message.mode)
                                     }
                                 }
@@ -154,6 +160,8 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                     }
                                 }
                             }
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "Invalid Message"))
                         }

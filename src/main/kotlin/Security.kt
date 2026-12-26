@@ -2,8 +2,10 @@ package io.konektis
 
 import io.konektis.users.Permission
 import io.konektis.users.SESSION_LIFETIME
+import io.konektis.users.SessionHash
 import io.konektis.users.SessionService
 import io.konektis.users.User
+import io.konektis.users.UserException
 import io.konektis.users.UserService
 import io.konektis.users.permissions
 import io.ktor.http.Cookie
@@ -37,10 +39,22 @@ private const val SESSION = "auth-session"
 private const val SESSION_IF_ANY = "auth-session-if-any"
 private const val SESSION_COOKIE = "ems_session"
 
-/** Who is making a request; [sessionHash] identifies their web session, null with Basic auth. */
-data class EmsPrincipal(val user: User, val sessionHash: String?)
+/** Who is making a request, and how they signed in. */
+sealed interface EmsPrincipal {
+    val user: User
+
+    /** Signed in on the web; [session] is that login. */
+    data class Web(override val user: User, val session: SessionHash) : EmsPrincipal
+
+    /** A script or a direct visit, with the password in the request. */
+    data class Basic(override val user: User) : EmsPrincipal
+}
 
 fun ApplicationCall.emsPrincipal(): EmsPrincipal = checkNotNull(principal<EmsPrincipal>()) { "Route is not behind sign-in" }
+
+/** For routes inside [signedInOnWeb], which lets nobody else in. */
+fun ApplicationCall.webPrincipal(): EmsPrincipal.Web =
+    checkNotNull(principal<EmsPrincipal.Web>()) { "Route is not behind signedInOnWeb" }
 
 fun ApplicationCall.may(permission: Permission): Boolean = permission in emsPrincipal().user.role.permissions()
 
@@ -51,7 +65,14 @@ fun Application.configureSecurity(users: UserService, sessions: SessionService) 
         register(SessionAuthenticationProvider(SESSION_IF_ANY, sessions, required = false))
         basic(BASIC) {
             realm = "EMS"
-            validate { users.verify(it.name, it.password)?.let { user -> EmsPrincipal(user, sessionHash = null) } }
+            validate {
+                try {
+                    users.verify(it.name, it.password)?.let(EmsPrincipal::Basic)
+                } catch (e: UserException) {
+                    // Too busy to check: Basic auth can only ask again, and the client then sends the same.
+                    null
+                }
+            }
         }
     }
 }
@@ -67,7 +88,7 @@ private class SessionAuthenticationProvider(
         val session = token?.let { sessions.use(it) }
         if (session != null) {
             if (session.renewed) call.appendSessionCookie(token)
-            context.principal(EmsPrincipal(session.user, session.tokenHash))
+            context.principal(EmsPrincipal.Web(session.user, session.hash))
         } else if (required) {
             context.challenge(SESSION, AuthenticationFailedCause.NoCredentials) { challenge, challenged ->
                 challenged.respondError(ApiError.not_signed_in)

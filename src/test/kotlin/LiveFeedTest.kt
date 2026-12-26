@@ -41,19 +41,22 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 class LiveFeedTest {
-    private val accounts = TestAccounts()
+    private var now = System.currentTimeMillis()
+    private val accounts = TestAccounts(now = { now })
     private val status = MutableStateFlow<StatusState?>(null)
     private val energyManager = EnergyManager(
         World(mockk(relaxed = true), null, emptyMap(), null, null), webTestConfig(), SurplusPriorityStrategy(), FakeControlStore(),
     )
 
-    private fun server(resendAfter: Duration = 10.minutes, test: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+    private fun server(
+        resendAfter: Duration = 10.minutes, checkSessionEvery: Duration = 10.minutes, test: suspend ApplicationTestBuilder.() -> Unit,
+    ) = testApplication {
         application {
             install(ContentNegotiation) { json() }
             install(WebSockets)
             testSecurity(accounts)
             configureUserApi(accounts.users, accounts.sessions)
-            configureLiveFeed(energyManager, status, accounts.users, accounts.sessions, resendAfter)
+            configureLiveFeed(energyManager, status, accounts.users, accounts.sessions, resendAfter, checkSessionEvery)
         }
         test()
     }
@@ -169,6 +172,18 @@ class LiveFeedTest {
         webSignIn("family", "family-pw").live {
             next()
             accounts.users.setPassword(accounts.family.id, "another-password")
+            assertRefused()
+        }
+    }
+
+    @Test fun `closes when the web session expires`() = server(checkSessionEvery = 20.milliseconds) {
+        webSignIn("family", "family-pw").live {
+            next()
+            now += 29L * 24 * 60 * 60 * 1000
+            delay(100)
+            energyManager.setMode(ManagerMode.MANUAL)
+            awaitState { it["mode"]!!.jsonPrimitive.content == "MANUAL" }
+            now += 2L * 24 * 60 * 60 * 1000
             assertRefused()
         }
     }

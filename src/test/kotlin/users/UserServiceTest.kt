@@ -110,7 +110,7 @@ class UserServiceTest {
     @Test fun `a burst of wrong logins leaves other work unaffected`() = runBlocking {
         val busy = UserService(io.konektis.ocpp.freshTestDb(), PasswordHasher(1) { _, _, _ -> Thread.sleep(100); ByteArray(32) }, 0)
             .also { it.init() }
-        val logins = List(40) { async(kotlinx.coroutines.Dispatchers.Default) { busy.verify("x", "y") } }
+        val logins = List(40) { async(kotlinx.coroutines.Dispatchers.Default) { runCatching { busy.verify("x", "y") } } }
         kotlinx.coroutines.delay(100)
         // Same dispatchers and database access as the control loop's tick.
         val tick = kotlin.time.measureTime {
@@ -119,8 +119,23 @@ class UserServiceTest {
         }
         assertTrue(logins.any { it.isActive }, "logins finished before the tick; the test proves nothing")
         assertTrue(tick.inWholeMilliseconds < 500, "took $tick")
-        logins.awaitAll()
-        Unit
+        // Those beyond the queue were turned away instead of waiting.
+        assertTrue(logins.awaitAll().any { (it.exceptionOrNull() as? UserException)?.error == UserError.TooBusy })
+    }
+
+    /** Otherwise the time a login takes tells whether the username exists. */
+    @Test fun `a login with an unknown username costs a password check too`() = runBlocking {
+        val checks = AtomicInteger()
+        val counting = UserService(freshTestDb(), PasswordHasher(1) { password, salt, iterations ->
+            checks.incrementAndGet()
+            PasswordHasher.pbkdf2(password, salt, iterations)
+        }, 0).also { it.init() }
+        counting.add("koen", "password1", Role.ADMIN)
+        for ((username, expected) in listOf("koen" to 1, "nobody" to 1)) {
+            checks.set(0)
+            assertNull(counting.verify(username, "wrong-password"))
+            assertEquals(expected, checks.get(), username)
+        }
     }
 
     @Test fun `only admins have permissions`() {

@@ -10,6 +10,7 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.MountableFile
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.test.*
 
@@ -76,6 +77,23 @@ class HistoryIntegrationTest {
             assertEquals(1, minuteAgg.points.size, "both ticks share one minute bucket")
             assertEquals(-1150, minuteAgg.points[0].gridPower)
             assertEquals(71, minuteAgg.points[0].batteryCharge)
+
+            // The History page: a whole day at home, just after midnight and with both directions of the grid.
+            val midnight = LocalDate.parse("2026-01-15").atStartOfDay(HOME_ZONE).toInstant()
+            for (m in 0L until 60) writer.enqueue(TimestampedEmsState(midnight.plusSeconds(60 * m), EMSState(
+                gridPower = if (m < 30) 2000 else -1000, gridVoltage = 230, chargerPower = null, heatpumpPower = 600,
+                solarPower = 1000, batteryPower = -500, batteryCharge = 40,
+            )))
+            writer.flushOnce()
+            val date = LocalDate.parse("2026-01-15")
+            val bar = EnergyBar("2026-01-15", 1000, 1000, 500, null, 600, 0, 500)
+            assertEquals(listOf(bar), repo.energy(HistoryPeriod.DAY, date).bars)
+            assertEquals(listOf(bar), repo.energy(HistoryPeriod.WEEK, date).bars.filter { it.solarWh != null })
+            assertEquals(bar, repo.energy(HistoryPeriod.MONTH, date).bars[14])
+            assertEquals(bar.copy(date = "2026-01-01"), repo.energy(HistoryPeriod.YEAR, date).bars[0])
+            val power = repo.power(date).points
+            assertEquals(PowerPoint(midnight.epochSecond, 2000, 1000, null, 600, -500, 40), power[0])
+            assertEquals(listOf(-1000, null), listOf(power[11].gridPower, power[12].gridPower))
         }
     }
 }

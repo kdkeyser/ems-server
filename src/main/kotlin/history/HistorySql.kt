@@ -31,7 +31,7 @@ enum class HistoryResolution(val param: String) {
 fun autoResolution(range: HistoryRange): HistoryResolution =
     if (range.seconds <= HistoryRange.H24.seconds) HistoryResolution.RAW else HistoryResolution.MINUTE
 
-private val POWER_COLUMNS = listOf(
+internal val POWER_COLUMNS = listOf(
     "grid_power", "solar_power", "charger_power", "heatpump_power", "battery_power", "battery_charge",
 )
 
@@ -75,7 +75,10 @@ data class HistoryResponse(
 
 private val historyJson = Json { ignoreUnknownKeys = true }
 
-private fun intField(obj: JsonObject, name: String): Int? {
+internal fun jsonRows(body: String): Sequence<JsonObject> =
+    body.lineSequence().filter { it.isNotBlank() }.map { historyJson.parseToJsonElement(it).jsonObject }
+
+internal fun intField(obj: JsonObject, name: String): Int? {
     val el = obj[name] ?: return null
     val prim = el.jsonPrimitive
     if (prim.content == "null") return null
@@ -104,14 +107,11 @@ fun buildInsertSql(database: String, rows: List<TimestampedEmsState>): String {
 
 /** Parse a ClickHouse JSONEachRow body (newline-delimited objects) into PowerPoints; tolerant of
  *  blank lines. Float64 averages from power_1m are rounded to whole Watts. */
-fun parsePowerPoints(body: String): List<PowerPoint> =
-    body.lineSequence()
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .map { line ->
-            val o = historyJson.parseToJsonElement(line).jsonObject
+fun parsePowerPoints(body: String, timeField: String = "ts"): List<PowerPoint> =
+    jsonRows(body)
+        .map { o ->
             PowerPoint(
-                ts = o["ts"]!!.jsonPrimitive.content.toDouble().toLong(),
+                ts = o[timeField]!!.jsonPrimitive.content.toDouble().toLong(),
                 gridPower = intField(o, "grid_power"),
                 solarPower = intField(o, "solar_power"),
                 chargerPower = intField(o, "charger_power"),

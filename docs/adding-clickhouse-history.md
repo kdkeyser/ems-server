@@ -3,7 +3,7 @@
 The EMS persists every 5-second tick to ClickHouse, enabling history charts and energy
 totals in the app. Six power fields are stored per tick: grid, solar, charger, heat pump,
 and battery power (Watts), plus battery charge (%). Sign convention is the same as the
-rest of the EMS — **negative = producing/exporting, positive = consuming/importing**.
+rest of the EMS — **negative = producing/exporting, positive = consuming/importing**, except solar, which is positive while producing.
 
 This integration is **read-only from the EMS's perspective** — it writes power data and
 answers `GET /history` queries; it never controls any device. It is **disabled by
@@ -77,7 +77,7 @@ as for the `/ws` endpoint.
     {
       "ts": 1749340800,
       "gridPower": 420,
-      "solarPower": -1850,
+      "solarPower": 1850,
       "chargerPower": 3680,
       "heatpumpPower": 0,
       "batteryPower": -250,
@@ -98,6 +98,18 @@ device reading was unavailable at that tick.
 | `400` | Invalid `range` or `resolution` parameter |
 | `503` | ClickHouse disabled in config |
 | `502` | ClickHouse unreachable or query error |
+
+### For the web app
+
+The History page (`/energy`, every user) uses two addresses of its own, with a web session. Days start at
+midnight in Belgium; `date` is any day in the period.
+
+| Address | Answer |
+|---------|--------|
+| `/api/history/energy?period=day\|week\|month\|year&date=2026-12-26` | `bars`: Wh per day, or per month for a year |
+| `/api/history/power?date=2026-12-26` | `points`: average W per 5 minutes of that day |
+
+`null` means there were no readings, or there is no such device.
 
 ### Example request
 

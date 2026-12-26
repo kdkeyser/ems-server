@@ -1,5 +1,5 @@
 SELECT
-    toDate(ts) AS time,
+    toDate(ts, 'Europe/Brussels') AS time,
     ifNull(sum(c), 0) / 60.0 / 1000.0 AS charger_kwh,
     ifNull(sum(h), 0) / 60.0 / 1000.0 AS heatpump_kwh
 FROM (

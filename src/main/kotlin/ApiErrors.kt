@@ -40,6 +40,9 @@ enum class ApiError(val status: HttpStatusCode) {
     device_not_found(HttpStatusCode.NotFound),
     config_read_only(HttpStatusCode.Conflict),
     config_changed(HttpStatusCode.Conflict),
+
+    history_off(HttpStatusCode.ServiceUnavailable),
+    history_unavailable(HttpStatusCode.BadGateway),
 }
 
 /** A request that can't be carried out. */

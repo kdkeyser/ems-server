@@ -43,7 +43,7 @@ src/main/kotlin/
 │   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
 │   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
 │   └── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
-├── history/                # ClickHouse history collector + GET /history query endpoint
+├── history/                # ClickHouse history: writer, GET /history (raw readings), /api/history (web page /energy)
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
     ├── OcppMessages.kt     # OCPP 1.6J message types (serialisable data classes)
@@ -104,6 +104,8 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
 - **Configuration applies live** (`configSource: database`): never copy a setting at startup. Read it from
   `ConfigService` when it is used, or follow `configFlow`. A new validation rule belongs in `validate()`;
   one in `structuralErrors()` also runs at boot and can stop a server whose config worked before.
+- **History**: solar is stored positive, like in `EMSState`. Days are Belgian days (`HOME_ZONE`), in the server,
+  the web app and Grafana's queries; the containers run in UTC. The page is `/energy`, because `/history` is the API.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

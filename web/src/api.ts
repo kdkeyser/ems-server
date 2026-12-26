@@ -1,7 +1,7 @@
 import type { ChargerControl } from './live';
 import {
   toErrorCode, type CarFailure, type ConfigSource, type ConnectorStatus, type DeviceKind, type ErrorCode, type FieldType,
-  type ManagerMode, type Permission, type Role, type ValidationCode,
+  type HistoryPeriod, type ManagerMode, type Permission, type Role, type ValidationCode,
 } from './wire';
 
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
@@ -39,6 +39,18 @@ export type CarState =
   | { type: 'off' | 'connecting' | 'connected' }
   | { type: 'approval_needed'; url: string | null; code: string; expiresAt: number }
   | { type: 'failed'; reason: CarFailure };
+
+/** One day or month, starting on `date`. Null: no readings, or no such device. */
+export type EnergyBar = {
+  date: string; solarWh: number | null; gridImportWh: number | null; gridExportWh: number | null;
+  chargerWh: number | null; heatpumpWh: number | null; batteryChargedWh: number | null; batteryDischargedWh: number | null;
+};
+/** Averages over the 5 minutes from `ts` (seconds), with the signs of the EMS: the grid and battery are negative while exporting and discharging. */
+export type PowerPoint = {
+  ts: number; gridPower: number | null; solarPower: number | null; chargerPower: number | null;
+  heatpumpPower: number | null; batteryPower: number | null; batteryCharge: number | null;
+};
+export type PowerHistory = { from: number; to: number; points: PowerPoint[] };
 
 /** A refusal by the server; the web app has a text for each `code`. `fields` says what is wrong with a configuration. */
 export class ApiError extends Error {
@@ -81,6 +93,8 @@ export const api = {
   addIdTag: (idTag: string) => request<void>('PUT', `/idtags/${encodeURIComponent(idTag)}`),
   removeIdTag: (idTag: string) => request<void>('DELETE', `/idtags/${encodeURIComponent(idTag)}`),
   sessions: () => request<ChargingSession[]>('GET', '/sessions'),
+  energy: (period: HistoryPeriod, date: string) => request<{ bars: EnergyBar[] }>('GET', `/history/energy?period=${period}&date=${date}`),
+  power: (date: string) => request<PowerHistory>('GET', `/history/power?date=${date}`),
   config: () => request<ConfigResponse>('GET', '/config'),
   configSchema: () => request<ConfigSchema>('GET', '/config/schema'),
   // Each change names the version it was made on, so that it can't undo what someone else saved since.

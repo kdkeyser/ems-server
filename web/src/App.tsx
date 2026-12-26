@@ -7,6 +7,7 @@ import { errorText, language, texts } from './i18n';
 import { AccountPage } from './pages/AccountPage';
 import { ChargerPage } from './pages/ChargerPage';
 import { ConfigurationPage } from './pages/ConfigurationPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
@@ -60,9 +61,9 @@ export function App() {
   );
 }
 
-type SetupPage = { to: string; label: string };
+type Page = { to: string; label: string };
 
-function SetupMenu({ pages }: { pages: SetupPage[] }) {
+function PagesMenu({ pages }: { pages: Page[] }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = () => setAnchor(null);
   return (
@@ -81,25 +82,28 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const managesUsers = me.permissions.includes('MANAGE_USERS');
   const managesSetup = me.permissions.includes('MANAGE_SETUP');
   const narrow = useMediaQuery('(max-width: 750px)');
-  const setupPages: SetupPage[] = [
+  const pages: Page[] = [
+    { to: '/energy', label: t.history },
     ...(managesSetup ? [{ to: '/charger', label: t.chargerSetup }] : []),
     ...(managesUsers ? [{ to: '/users', label: t.users }] : []),
     ...(managesSetup ? [{ to: '/configuration', label: t.configuration }] : []),
   ];
+  const inMenu = narrow && pages.length > 1;
   return (
     <SessionContext value={{ me, signedOut }}>
       <BrowserRouter>
         <AppBar position="static">
           <Toolbar sx={{ gap: 1 }}>
             <Button color="inherit" component={Link} to="/">⚡ {t.home}</Button>
-            {!narrow && setupPages.map((page) => <Button key={page.to} color="inherit" component={Link} to={page.to}>{page.label}</Button>)}
-            {narrow && setupPages.length > 0 && <SetupMenu pages={setupPages} />}
+            {!inMenu && pages.map((page) => <Button key={page.to} color="inherit" component={Link} to={page.to}>{page.label}</Button>)}
+            {inMenu && <PagesMenu pages={pages} />}
             <Button color="inherit" component={Link} to="/account" sx={{ ml: 'auto' }}>{t.myAccount}</Button>
           </Toolbar>
         </AppBar>
         <Container maxWidth="sm" sx={{ py: 3 }}>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/energy" element={<HistoryPage />} />
             {managesSetup && <Route path="/charger" element={<ChargerPage />} />}
             {managesSetup && <Route path="/configuration" element={<ConfigurationPage />} />}
             {managesUsers && <Route path="/users" element={<UsersPage />} />}

@@ -1,0 +1,109 @@
+package io.konektis.history
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters.previousOrSame
+
+/** Where a day starts and ends; the server itself runs in UTC. Also in web/src/dates.ts and Grafana's queries. */
+val HOME_ZONE: ZoneId = ZoneId.of("Europe/Brussels")
+
+const val POWER_STEP_SECONDS = 300L
+
+/** What the web app's History page shows at once. */
+enum class HistoryPeriod(val param: String) {
+    DAY("day"), WEEK("week"), MONTH("month"), YEAR("year");
+
+    fun spanAround(date: LocalDate): DateSpan = when (this) {
+        DAY -> DateSpan(date, date.plusDays(1))
+        WEEK -> date.with(previousOrSame(DayOfWeek.MONDAY)).let { DateSpan(it, it.plusWeeks(1)) }
+        MONTH -> date.withDayOfMonth(1).let { DateSpan(it, it.plusMonths(1)) }
+        YEAR -> date.withDayOfYear(1).let { DateSpan(it, it.plusYears(1)) }
+    }
+
+    companion object {
+        fun fromParam(param: String?): HistoryPeriod? = entries.firstOrNull { it.param == param }
+    }
+}
+
+/** Whole days at home, [until] not included. */
+data class DateSpan(val from: LocalDate, val until: LocalDate) {
+    val fromEpoch get() = from.atStartOfDay(HOME_ZONE).toEpochSecond()
+    val untilEpoch get() = until.atStartOfDay(HOME_ZONE).toEpochSecond()
+}
+
+/** Energy in one day or month, starting on [date]. Null: no readings, or no such device. */
+@Serializable
+data class EnergyBar(
+    val date: String,
+    val solarWh: Int?, val gridImportWh: Int?, val gridExportWh: Int?, val chargerWh: Int?, val heatpumpWh: Int?,
+    val batteryChargedWh: Int?, val batteryDischargedWh: Int?,
+) {
+    constructor(date: String) : this(date, null, null, null, null, null, null, null)
+}
+
+/** Keep in step with web/src/api.ts, as [PowerHistory]. */
+@Serializable
+data class EnergyHistory(val bars: List<EnergyBar>)
+
+@Serializable
+data class PowerHistory(val from: Long, val to: Long, val points: List<PowerPoint>)
+
+private fun window(span: DateSpan) = "ts >= toDateTime(${span.fromEpoch}) AND ts < toDateTime(${span.untilEpoch})"
+
+/** Only dates, enums and the configured database name go into the SQL, no text of a user. */
+fun buildEnergySql(database: String, period: HistoryPeriod, span: DateSpan): String {
+    val date = when (period) {
+        HistoryPeriod.DAY, HistoryPeriod.WEEK, HistoryPeriod.MONTH -> "toDate(ts, '$HOME_ZONE')"
+        HistoryPeriod.YEAR -> "toStartOfMonth(ts, '$HOME_ZONE')"
+    }
+    // Watts averaged over a minute, so 60 of them make a watt-hour. Without a single reading: null, not 0.
+    fun energy(column: String, sign: String = "") =
+        "if(count($column) = 0, NULL, ifNull(sumIf($sign$column, $sign$column > 0), 0) / 60)"
+    return """
+        SELECT toString($date) AS date,
+            ${energy("solar_w")} AS solar,
+            ${energy("grid_w")} AS grid_import, ${energy("grid_w", "-")} AS grid_export,
+            ${energy("charger_w")} AS charger, ${energy("heatpump_w")} AS heatpump,
+            ${energy("battery_w")} AS battery_charged, ${energy("battery_w", "-")} AS battery_discharged
+        FROM (
+            SELECT ts, avgMerge(solar_power) AS solar_w, avgMerge(grid_power) AS grid_w, avgMerge(charger_power) AS charger_w,
+                avgMerge(heatpump_power) AS heatpump_w, avgMerge(battery_power) AS battery_w
+            FROM $database.power_1m WHERE ${window(span)} GROUP BY ts
+        )
+        GROUP BY date ORDER BY date FORMAT JSONEachRow
+    """.trimIndent()
+}
+
+fun buildDayPowerSql(database: String, day: DateSpan): String =
+    "SELECT intDiv(toUnixTimestamp(ts), $POWER_STEP_SECONDS) * $POWER_STEP_SECONDS AS time, " +
+        POWER_COLUMNS.joinToString(", ") { "avgMerge($it) AS $it" } +
+        " FROM $database.power_1m WHERE ${window(day)} GROUP BY time ORDER BY time FORMAT JSONEachRow"
+
+/** One bar for every day or month of the [span], also for those without readings. */
+fun parseEnergy(body: String, period: HistoryPeriod, span: DateSpan): List<EnergyBar> {
+    val measured = jsonRows(body).map { o ->
+        EnergyBar(
+            date = o.getValue("date").jsonPrimitive.content,
+            solarWh = intField(o, "solar"),
+            gridImportWh = intField(o, "grid_import"), gridExportWh = intField(o, "grid_export"),
+            chargerWh = intField(o, "charger"), heatpumpWh = intField(o, "heatpump"),
+            batteryChargedWh = intField(o, "battery_charged"), batteryDischargedWh = intField(o, "battery_discharged"),
+        )
+    }.associateBy { it.date }
+    val next: (LocalDate) -> LocalDate = when (period) {
+        HistoryPeriod.DAY, HistoryPeriod.WEEK, HistoryPeriod.MONTH -> { date -> date.plusDays(1) }
+        HistoryPeriod.YEAR -> { date -> date.plusMonths(1) }
+    }
+    return generateSequence(span.from, next).takeWhile { it < span.until }
+        .map { measured["$it"] ?: EnergyBar("$it") }.toList()
+}
+
+/** Every step of the day, so that a chart shows a gap where readings are missing instead of drawing across it. */
+fun fillGaps(points: List<PowerPoint>, day: DateSpan): List<PowerPoint> {
+    val measured = points.associateBy { it.ts }
+    return (day.fromEpoch until day.untilEpoch step POWER_STEP_SECONDS)
+        .map { measured[it] ?: PowerPoint(it, null, null, null, null, null, null) }
+}

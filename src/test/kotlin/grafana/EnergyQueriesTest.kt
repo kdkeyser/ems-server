@@ -62,7 +62,7 @@ class EnergyQueriesTest {
     fun solarEnergyCountsProduction() {
         assumeTrue("Docker/podman socket not available; skipping", dockerAvailable())
         clickhouse { client, base ->
-            seed(client, base, minutes = 60, solar = -1000)
+            seed(client, base, minutes = 60, solar = 1000)
             val r = runQueryFile(client, base, "deploy/grafana/queries/daily-solar-energy.sql")
             assertEquals(1.0, col(r, 1), 0.001)
         }

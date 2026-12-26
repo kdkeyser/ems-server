@@ -42,6 +42,8 @@ Three dashboards are provisioned automatically from `deploy/grafana/dashboards/`
 | **Energy Balance** | Daily kWh totals: grid import/export, solar produced, charger, heat pump |
 | **Battery & Devices** | Battery power and SoC over time + daily charge/discharge throughput |
 
+The web app has the same figures on its History page, for every user; Grafana remains for looking deeper.
+
 ## Ad-hoc exploration
 
 Grafana's **Explore** mode lets you run queries against the `EMS ClickHouse` datasource

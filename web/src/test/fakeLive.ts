@@ -14,6 +14,7 @@ const start: LiveState = {
   charging: { mode: 'SOLAR', fixedAmps: 16, charging: false },
   mode: 'AUTO',
   car: null,
+  storingHeat: false,
   amps: { min: 6, max: 32 },
 };
 

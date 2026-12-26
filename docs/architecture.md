@@ -53,4 +53,4 @@ Handles OCPP 1.6J WebSocket connections from physical charge points at `/ocpp/{c
 |-----------|---------------|----------------|
 | `Charger` | `setMaxChargerPower(Watt)` | Webasto: writes amps to Modbus register 5004 |
 | `Battery` | `setChargingPower(Watt)` | SMABattery: enables Modbus control (reg 40151=802) then sets target power (reg 40149) |
-| `SmartConsumer` | `setConsumeMode(ConsumeMode)` | DaikinHeatpump: writes SG-Ready mode to Modbus register 55 |
+| `SmartConsumer` | `setConsumeMode(ConsumeMode)` | DaikinHeatpump: normal, or store heat (Modbus registers 55 and 56) |

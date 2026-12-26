@@ -13,16 +13,33 @@ import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.smartConsumers.SmartConsumerState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import org.kotlincrypto.bitops.endian.Endian
 
-// Current total heat pump power consumption, unit 10W (multiply raw value by 10 for W)
-private const val MODBUS_INPUT_REGISTER_CURRENT_TOTAL_POWER: Int = 50
-// SG-Ready mode: 0=normal, 1=lock (min operation), 2=recommended, 3=max operation
-private const val MODBUS_HOLDING_REGISTER_SMART_GRID: Int = 55
-// Maximum power suggestion to heat pump when in SG-Ready mode, W
-private const val MODBUS_HOLDING_REGISTER_SMART_GRID_MAX_POWER: Int = 56
+// Daikin HomeHub installer reference guide 4P744838-1E, 9.2 and 9.3. Its register numbers start at 1, the
+// addresses here at 0: its register 56 is address 55.
 
-/** Minimal seam over the raw Modbus ops, so the SG-Ready write logic is testable. */
+// Input register: power used by the heat pump
+private const val MODBUS_INPUT_REGISTER_CURRENT_TOTAL_POWER: Int = 50
+// Holding register: Smart Grid operation mode
+private const val MODBUS_HOLDING_REGISTER_SMART_GRID: Int = 55
+// Holding register: power limit while storing heat in "recommended on"
+private const val MODBUS_HOLDING_REGISTER_STORING_LIMIT: Int = 56
+
+// Never use 1: that is FORCED OFF, and the house gets cold.
+private const val FREE_RUNNING = 0
+private const val RECOMMENDED_ON = 2
+
+/** Power is sent and read in units of 10 W. */
+private const val WATTS_PER_UNIT = 10
+/** From here on, a value means "unsupported", "unavailable" or "not loaded yet". */
+private const val FIRST_NO_VALUE_CODE = 32765
+/** Daikin advises to repeat the state now and then, because a change may get lost between hub and heat pump. */
+private val REPEAT_AFTER = 5.minutes
+
+/** Minimal seam over the raw Modbus ops, so the write logic is testable. */
 interface HeatpumpModbus {
     suspend fun readInput(register: Int, count: Int): ReadInputRegistersResponse
     suspend fun writeHolding(register: Int, value: Int)
@@ -42,13 +59,16 @@ private class RealHeatpumpModbus(host: String) : HeatpumpModbus {
     override fun close() = client.close()
 }
 
-class DaikinHeatpump(private val modbus: HeatpumpModbus) : Klogging, SmartConsumer {
+class DaikinHeatpump(
+    private val modbus: HeatpumpModbus,
+    private val time: TimeSource = GlobalTimeSource.source,
+) : Klogging, SmartConsumer {
     constructor(host: String) : this(RealHeatpumpModbus(host))
 
     private var internalState: DeviceUpdate<SmartConsumerState>? = null
     private val mutex = Mutex()
-    /** Last (mode, maxPower) written, to skip rewriting the same command every 5s tick. */
-    private var lastWritten: Pair<Int, Int>? = null
+    /** The last request that arrived, and when. */
+    private var lastRequest: Pair<ConsumeMode, TimeMark>? = null
 
     override fun close() = modbus.close()
 
@@ -67,22 +87,24 @@ class DaikinHeatpump(private val modbus: HeatpumpModbus) : Klogging, SmartConsum
 
     override suspend fun setConsumeMode(consumeMode: ConsumeMode) {
         mutex.withLock {
-            val (mode, maxPower) = when (consumeMode) {
-                is ConsumeMode.Unrestricted -> 0 to 0
-                is ConsumeMode.SuggestConsumeUpTo -> 1 to consumeMode.power.value
+            lastRequest?.let { (mode, at) -> if (mode == consumeMode && at.elapsedNow() < REPEAT_AFTER) return@withLock }
+            lastRequest = null // unknown if a write below fails
+            when (consumeMode) {
+                ConsumeMode.Normal -> modbus.writeHolding(MODBUS_HOLDING_REGISTER_SMART_GRID, FREE_RUNNING)
+                is ConsumeMode.StoreHeat -> {
+                    // The limit first: it must be in place before the heat pump starts.
+                    modbus.writeHolding(MODBUS_HOLDING_REGISTER_STORING_LIMIT, consumeMode.limit.value / WATTS_PER_UNIT)
+                    modbus.writeHolding(MODBUS_HOLDING_REGISTER_SMART_GRID, RECOMMENDED_ON)
+                }
             }
-            if (lastWritten == mode to maxPower) return@withLock
-            modbus.writeHolding(MODBUS_HOLDING_REGISTER_SMART_GRID, mode)
-            // Always write the cap in SG mode — including 0 W. Skipping 0 left the previous,
-            // higher suggestion active exactly when the EMS wanted full throttling.
-            if (mode == 1) modbus.writeHolding(MODBUS_HOLDING_REGISTER_SMART_GRID_MAX_POWER, maxPower)
-            lastWritten = mode to maxPower
+            lastRequest = consumeMode to time.markNow()
         }
     }
 
     private suspend fun readState(): SmartConsumerState {
         val result = modbus.readInput(MODBUS_INPUT_REGISTER_CURRENT_TOTAL_POWER, 1)
-        val usage = Endian.Big.shortFrom(result.registers, 0) * 10
-        return SmartConsumerState(Watt(usage), ConsumeMode.Unrestricted)
+        val value = Endian.Big.shortFrom(result.registers, 0).toInt()
+        check(value < FIRST_NO_VALUE_CODE) { "The HomeHub has no power reading (code $value)" }
+        return SmartConsumerState(Watt(value * WATTS_PER_UNIT))
     }
 }

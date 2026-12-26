@@ -79,7 +79,7 @@ class WorldHotReloadTest {
 
     private fun snapshot() = WorldSnapshot(
         gridPower = Watt(-3000), solarPower = Watt(3000), batteryCharge = 50u, batteryPower = Watt(0),
-        chargerPower = Watt(0), heatpumpPower = Watt(0), chargerMinAmps = 6, chargerMaxAmps = 16,
+        chargerPower = Watt(0), chargerMinAmps = 6, chargerMaxAmps = 16,
     )
 
     @Test fun `a new strategy is used in the next cycle, and the same one keeps its memory`() {

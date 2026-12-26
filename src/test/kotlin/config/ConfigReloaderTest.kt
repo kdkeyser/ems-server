@@ -128,16 +128,22 @@ class ConfigReloaderTest {
         assertNotSame(before, holder.current)
     }
 
-    @Test fun `the heat pump goes back to normal when its driver is replaced or the strategy changes`() = runBlocking<Unit> {
+    @Test fun `the heat pump goes back to normal when its driver is replaced`() = runBlocking<Unit> {
         val heatPump = mockk<SmartConsumer>(relaxed = true)
-        val holder = WorldHolder(world(heatPump = heatPump))
-        val reloader = reloader(holder) { world() }
-        val otherStrategy = base.copy(strategy = StrategyType.SimpleGridCompensation)
-        reloader.apply(otherStrategy)
-        coVerify(exactly = 1) { heatPump.setConsumeMode(ConsumeMode.Unrestricted) }
-        reloader.apply(renamed.copy(strategy = otherStrategy.strategy))
-        coVerify(exactly = 2) { heatPump.setConsumeMode(ConsumeMode.Unrestricted) }
-        coVerifyOrder { heatPump.setConsumeMode(ConsumeMode.Unrestricted); heatPump.close() }
+        reloader(WorldHolder(world(heatPump = heatPump))) { world() }.apply(renamed)
+        coVerifyOrder { heatPump.setConsumeMode(ConsumeMode.Normal); heatPump.close() }
+    }
+
+    @Test fun `storing heat can be turned on without reconnecting the devices`() = runBlocking<Unit> {
+        val pump = HeatPump(HeatPumpType.DaikinHomeHub, "Heat Pump", "127.0.0.1")
+        fun with(pump: HeatPump) = base.copy(devices = base.devices.copy(heatPump = listOf(pump)))
+        val before = world()
+        val holder = WorldHolder(before)
+        val reloader = ConfigReloader(with(pump), holder, { world() }, Mutex())
+        reloader.apply(with(pump.copy(storeSolarHeat = true, storeFromWatts = 3_000)))
+        assertSame(before, holder.current)
+        reloader.apply(with(pump.copy(host = "127.0.0.2")))
+        assertNotSame(before, holder.current)
     }
 
     @Test fun `a replaced Webasto stops its keepalive and closes its connection`() = runBlocking<Unit> {

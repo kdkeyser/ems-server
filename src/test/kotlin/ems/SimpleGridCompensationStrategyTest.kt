@@ -20,7 +20,6 @@ class SimpleGridCompensationStrategyTest {
         batteryCharge = 50u,
         batteryPower = Watt(batteryPower),
         chargerPower = Watt(0),
-        heatpumpPower = Watt(0),
         chargerMinAmps = 6,
         chargerMaxAmps = 32,
     )
@@ -53,13 +52,12 @@ class SimpleGridCompensationStrategyTest {
     }
 
     @Test
-    fun `the charger only does what a user asks, and the heat pump is never touched`() {
+    fun `the charger only does what a user asks, and solar surplus is not used`() {
         val d = strategy.decide(snapshot(gridPower = 1000, batteryPower = 0))
         assertNull(d.chargerCommand)
-        assertFalse(strategy.chargesOnSolar)
+        assertFalse(strategy.usesSolarSurplus)
         val fixed = ChargerCommand.Charge(Ampere(10))
         assertEquals(fixed, strategy.decide(snapshot(gridPower = 1000).copy(chargerOverride = fixed)).chargerCommand)
-        assertNull(d.heatpumpConsumeMode)
     }
 
     @Test

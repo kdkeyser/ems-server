@@ -43,6 +43,8 @@ private data class LiveState(
     val charging: ChargerControl,
     val mode: ManagerMode,
     val car: LiveCar?,
+    /** The heat pump was asked to store solar heat. */
+    val storingHeat: Boolean,
     val amps: AmpRange?,
 )
 
@@ -104,8 +106,9 @@ fun Application.configureLiveFeed(
 private fun liveStates(energyManager: EnergyManager, status: StateFlow<StatusState?>, resendAfter: Duration): Flow<String> =
     combine(
         status, energyManager.chargerControlFlow, energyManager.modeFlow, energyManager.carBatteryFlow,
-    ) { statusNow, charging, mode, battery ->
-        LiveState(statusNow, charging, mode, battery?.toLive(), energyManager.chargerAmps)
+        energyManager.storingHeatFlow,
+    ) { statusNow, charging, mode, battery, storingHeat ->
+        LiveState(statusNow, charging, mode, battery?.toLive(), storingHeat, energyManager.chargerAmps)
     }.transformLatest { state ->
         val text = json.encodeToString(state)
         while (true) {

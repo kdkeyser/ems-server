@@ -25,6 +25,9 @@ import io.konektis.devices.grid.GridState
 import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.smartConsumers.SmartConsumerState
+import io.konektis.config.HeatPump
+import io.konektis.config.HeatPumpType
+import kotlin.time.Duration.Companion.minutes
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -58,7 +61,7 @@ private fun charger(power: Int?): Charger = mockk<Charger>(relaxed = true).also 
 
 private fun heatpump(power: Int?): SmartConsumer = mockk<SmartConsumer>(relaxed = true).also {
     coEvery { it.getState() } returns power?.let { p ->
-        DeviceUpdate(GlobalTimeSource.source.markNow(), SmartConsumerState(Watt(p), ConsumeMode.Unrestricted))
+        DeviceUpdate(GlobalTimeSource.source.markNow(), SmartConsumerState(Watt(p)))
     }
 }
 
@@ -107,7 +110,6 @@ class EnergyManagerTest {
             gridW = 2000 // the sun is gone
             repeat(2) { m.tick() }
             assertEquals(listOf(ChargerCommand.Charge(Ampere(13)), ChargerCommand.Charge(Ampere(6)), ChargerCommand.Stop), sent)
-            if (heatPump != null) coVerify(exactly = 0) { heatPump.setConsumeMode(any()) }
         }
     }
 
@@ -298,5 +300,82 @@ class EnergyManagerTest {
         val m = manager(World(grid(0), null, emptyMap(), null, battery(0)))
         m.loadControl()
         assertEquals(ManagerMode.AUTO, m.modeFlow.value)
+    }
+
+    // --- storing heat ---
+
+    /** An EMS whose heat pump, grid (-1000 W: export) and battery (+1500 W, 95 %) leave 3000 W for storing heat. */
+    private class HeatHouse(on: Boolean = true) {
+        val asked = mutableListOf<ConsumeMode>()
+        var hpWatts: Int? = 500
+        var gridWatts: Int? = -1000
+        var strategy: Strategy = SurplusPriorityStrategy()
+        val time = TestTimeSource()
+        private fun <T> now(value: T) = DeviceUpdate(GlobalTimeSource.source.markNow(), value)
+        val pump = mockk<SmartConsumer>(relaxed = true).also {
+            coEvery { it.getState() } answers { hpWatts?.let { w -> now(SmartConsumerState(Watt(w))) } }
+            coEvery { it.setConsumeMode(capture(asked)) } just runs
+        }
+        private val meter = mockk<Grid>(relaxed = true).also {
+            coEvery { it.getState() } answers { gridWatts?.let { w -> now(GridState(Watt(w), Volt(230u))) } }
+        }
+        private val battery = mockk<Battery>(relaxed = true).also {
+            coEvery { it.getState() } answers { now(BatteryState(95u, Watt(1500))) }
+        }
+        private val config = config().let { c ->
+            c.copy(devices = c.devices.copy(heatPump = listOf(HeatPump(HeatPumpType.DaikinHomeHub, "hp", "h", storeSolarHeat = on))))
+        }
+        private val live = object : Strategy {
+            override val usesSolarSurplus get() = strategy.usesSolarSurplus
+            override fun decide(snapshot: WorldSnapshot) = strategy.decide(snapshot)
+            override fun decideDegraded(gridPower: Watt, batteryPower: Watt) = strategy.decideDegraded(gridPower, batteryPower)
+        }
+        // The charger can't be read: storing heat doesn't need it, the grid meter includes it.
+        val ems = EnergyManager(World(meter, charger(null), emptyMap(), pump, battery), config, live, FakeControlStore(), heatStorage = HeatStorage(time))
+        suspend fun sun(): ConsumeMode? { ems.tick(); time += 5.minutes; ems.tick(); return asked.lastOrNull() }
+    }
+
+    @Test fun `asks the heat pump to store what is left over, and for normal before that`() = runTest {
+        val house = HeatHouse()
+        assertEquals(ConsumeMode.StoreHeat(Watt(3_000)), house.sun())
+        assertEquals(ConsumeMode.Normal, house.asked.first(), "undoes whatever an earlier version left behind")
+        assertEquals(true, house.ems.storingHeatFlow.value)
+    }
+
+    @Test fun `turned off, the heat pump is only ever asked for normal`() = runTest {
+        val house = HeatHouse(on = false)
+        house.sun()
+        house.gridWatts = 6_000 // a dark evening
+        house.sun()
+        assertEquals(setOf<ConsumeMode>(ConsumeMode.Normal), house.asked.toSet())
+    }
+
+    @Test fun `manual mode and 'battery only' end storing heat`() = runTest {
+        val manual = HeatHouse().apply { sun(); ems.setMode(ManagerMode.MANUAL); ems.tick() }
+        assertEquals(ConsumeMode.Normal, manual.asked.last())
+        assertEquals(false, manual.ems.storingHeatFlow.value)
+        val batteryOnly = HeatHouse().apply { sun(); strategy = SimpleGridCompensationStrategy(); ems.tick() }
+        assertEquals(ConsumeMode.Normal, batteryOnly.asked.last())
+    }
+
+    @Test fun `without a grid reading storing heat ends`() = runTest {
+        val house = HeatHouse().apply { sun(); gridWatts = null; ems.tick(); time += 30.seconds; ems.tick() }
+        assertEquals(ConsumeMode.Normal, house.asked.last())
+    }
+
+    @Test fun `an unreachable heat pump is left alone, so that it can't delay the charger, and starts again on normal`() = runTest {
+        val house = HeatHouse().apply { sun(); hpWatts = null; asked.clear(); repeat(3) { ems.tick() } }
+        assertEquals(emptyList(), house.asked)
+        assertEquals(false, house.ems.storingHeatFlow.value)
+        house.hpWatts = 500
+        house.ems.tick()
+        assertEquals(ConsumeMode.Normal, house.asked.last())
+    }
+
+    @Test fun `a heat pump that refuses is not shown as storing heat`() = runTest {
+        val house = HeatHouse()
+        coEvery { house.pump.setConsumeMode(any()) } throws java.io.IOException("refused")
+        house.sun()
+        assertEquals(false, house.ems.storingHeatFlow.value)
     }
 }

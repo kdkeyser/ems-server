@@ -3,15 +3,15 @@ package io.konektis.devices.smartConsumers
 import io.konektis.devices.DeviceUpdate
 import io.konektis.devices.Watt
 
-sealed class ConsumeMode {
-    object Unrestricted : ConsumeMode()
-    data class SuggestConsumeUpTo(val power: Watt) : ConsumeMode()
+/** What the EMS asks of the heat pump. There is deliberately no "off": it must always be able to heat the house. */
+sealed interface ConsumeMode {
+    /** Follows its own settings and schedule. */
+    data object Normal : ConsumeMode
+    /** Heats the hot water further than needed now, with at most [limit]. */
+    data class StoreHeat(val limit: Watt) : ConsumeMode
 }
 
-data class SmartConsumerState(
-    val power: Watt,
-    val consumeMode : ConsumeMode
-    )
+data class SmartConsumerState(val power: Watt)
 
 interface SmartConsumer {
     suspend fun update()

@@ -16,7 +16,7 @@ export function HomePage() {
       {state && (
         <>
           {/* Old values stay readable, but look old. */}
-          <Box sx={{ opacity: lost ? 0.5 : 1 }}><EnergyFlow status={state.status} /></Box>
+          <Box sx={{ opacity: lost ? 0.5 : 1 }}><EnergyFlow status={state.status} storingHeat={state.storingHeat} /></Box>
           {state.amps && <Charging live={state} amps={state.amps} disabled={lost} />}
           {/* Only for those who can change it; to others the mode is of no use. */}
           {me.permissions.includes('CHANGE_MODE') && <ModeCard mode={state.mode} disabled={lost} />}

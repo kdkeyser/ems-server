@@ -9,7 +9,7 @@ type Tone = 'success' | 'warning' | 'idle';
 type Node = { category: DeviceCategory; icon: string; label: string; watts: number | null; words: [negative: string, positive: string]; producing?: 'positive' | 'negative'; extra?: string; x: number; y: number };
 
 /** Where power comes from and goes to right now. Only shows the devices this house has. */
-export function EnergyFlow({ status }: { status: Status | null }) {
+export function EnergyFlow({ status, storingHeat }: { status: Status | null; storingHeat: boolean }) {
   const t = texts();
   if (!status) return <Card variant="outlined"><CardContent><Typography color="textSecondary">{t.waitingForData}</Typography></CardContent></Card>;
 
@@ -20,7 +20,7 @@ export function EnergyFlow({ status }: { status: Status | null }) {
     battery: { icon: '🔋', label: t.battery, watts: status.batteryW, words: [t.discharging, t.batteryCharging], producing: 'negative', x: 84, y: 50,
       extra: status.batteryCharge === null ? undefined : `${status.batteryCharge}%` },
     charger: { icon: '🚗', label: t.charger, watts: status.chargerW, words: using, x: 28, y: 86 },
-    heatpump: { icon: '♨️', label: t.heatPump, watts: status.heatpumpW, words: using, x: 72, y: 86 },
+    heatpump: { icon: '♨️', label: t.heatPump, watts: status.heatpumpW, words: using, x: 72, y: 86, extra: storingHeat ? t.storingHeat : undefined },
   };
   const nodes: Node[] = deviceCategories.map((category) => ({ category, ...all[category] })).filter((node) => status.devices.some((d) => d.category === node.category));
 

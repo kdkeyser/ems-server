@@ -275,6 +275,22 @@
                     "nullable": false,
                     "enumValues": null,
                     "fields": null
+                },
+                {
+                    "name": "storeSolarHeat",
+                    "type": "boolean",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
+                },
+                {
+                    "name": "storeFromWatts",
+                    "type": "int",
+                    "required": false,
+                    "nullable": false,
+                    "enumValues": null,
+                    "fields": null
                 }
             ]
         },

@@ -28,6 +28,7 @@ export type LiveState = {
   charging: ChargerControl;
   mode: ManagerMode;
   car: { soc: number; updatedAt: number } | null;
+  storingHeat: boolean;
   amps: { min: number; max: number } | null;
 };
 

@@ -41,7 +41,8 @@ src/main/kotlin/
 │   ├── EMSState.kt         # Snapshot of all device power values at one point in time
 │   ├── EnergyManager.kt    # Reads World state, emits EMSState, applies ControlDecisions
 │   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
-│   └── SurplusPriorityStrategy.kt  # Default: heat pump → charger → battery
+│   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
+│   └── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
 ├── history/                # ClickHouse history collector + GET /history query endpoint
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
@@ -58,6 +59,7 @@ jar; Node is a build tool only and all backend logic stays in Kotlin.
 
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to configure and connect an OCPP charger.
 See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
+See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store and the `GET /history` API.
 See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for the LAN-only Grafana dashboards over the ClickHouse history.
 
@@ -69,7 +71,7 @@ See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for t
 | SMA Solar (Sunny Boy) | Modbus TCP port 502, unit 3 | Register 30775 = total AC power (U32, W) |
 | SMA Battery (Sunny Boy Storage) | Modbus TCP port 502, unit 3 | 30845=SoC%; 31393=charging W; 31395=discharging W; 40149=target power S32 (**inverted sign**: +=discharge, −=charge); 40151=control enable (802=on, 803=off) |
 | Webasto Unite | Modbus TCP port 502, unit 1 | 1020=current power W; 5004=max current A; 6000=keepalive (write 1 every <30s) |
-| Daikin HomeHub | Modbus TCP port 502, unit 1 | 50=power W; 55=SG-Ready mode; 56=max power suggestion |
+| Daikin HomeHub | Modbus TCP port 502, unit 1 | input 50=power (10 W units, ≥32765 = no value); holding 55=mode (0=normal, **1=FORCED OFF, never use**, 2=recommended on); 56=limit while storing heat (10 W units). See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) |
 | OCPP charger | WebSocket /ocpp/{id}, subprotocol ocpp1.6 | Charger dials in; power from MeterValues `Power.Active.Import`; throttle via SetChargingProfile (needs SmartCharging profile). See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) |
 
 ## Power Sign Convention

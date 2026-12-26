@@ -23,6 +23,8 @@ const en = {
   'heatPump.type': 'Type',
   'heatPump.name': 'Name',
   'heatPump.host': 'IP address',
+  'heatPump.storeSolarHeat': 'Store left-over solar power as hot water',
+  'heatPump.storeFromWatts': 'Start with at least (W)',
   'car.type': 'Brand',
   'car.name': 'Name',
   'car.enabled': 'Read the battery level',
@@ -62,6 +64,8 @@ const nl: Record<keyof typeof en, string> = {
   'heatPump.type': 'Type',
   'heatPump.name': 'Naam',
   'heatPump.host': 'IP-adres',
+  'heatPump.storeSolarHeat': 'Overtollige zonne-energie opslaan als warm water',
+  'heatPump.storeFromWatts': 'Starten vanaf (W)',
   'car.type': 'Merk',
   'car.name': 'Naam',
   'car.enabled': 'Accuniveau uitlezen',
@@ -86,16 +90,20 @@ export const fieldLabel = (path: string): string => labels[language()][path] ?? 
 const hints: Record<'en' | 'nl', Record<string, string>> = {
   en: {
     'settings.pollIntervalMs': 'From 250 to 10000; 5000 is recommended.',
-    'settings.strategy': 'With “Battery only”, charging works at a fixed current, not on solar.',
+    'settings.strategy': 'With “Battery only”, charging works at a fixed current, not on solar, and no heat is stored.',
     'settings.ocpp.callTimeoutSeconds': 'From 1 to 30.',
     'charger.chargingCurrent': 'At most 63 A.',
+    'heatPump.storeSolarHeat': 'Once the battery is 90% full. The HomeHub must be set to “Modbus control”.',
+    'heatPump.storeFromWatts': 'From 500 to 20000; 2000 is recommended.',
     'car.brokerPort': 'From 1 to 65535.',
   },
   nl: {
     'settings.pollIntervalMs': 'Van 250 tot 10000; 5000 is aanbevolen.',
-    'settings.strategy': 'Met “Alleen de batterij” kan er met een vaste stroom geladen worden, niet op zon.',
+    'settings.strategy': 'Met “Alleen de batterij” kan er met een vaste stroom geladen worden, niet op zon, en wordt er geen warmte opgeslagen.',
     'settings.ocpp.callTimeoutSeconds': 'Van 1 tot 30.',
     'charger.chargingCurrent': 'Hoogstens 63 A.',
+    'heatPump.storeSolarHeat': 'Zodra de batterij 90% vol is. De HomeHub moet op “Modbus control” staan.',
+    'heatPump.storeFromWatts': 'Van 500 tot 20000; 2000 is aanbevolen.',
     'car.brokerPort': 'Van 1 tot 65535.',
   },
 };
@@ -111,8 +119,8 @@ const products = {
   BMW: 'BMW',
 };
 export const valueLabels: Record<'en' | 'nl', Record<string, string>> = {
-  en: { ...products, SurplusPriority: 'Heat pump, then charger, then battery', SimpleGridCompensation: 'Battery only' },
-  nl: { ...products, SurplusPriority: 'Warmtepomp, dan lader, dan batterij', SimpleGridCompensation: 'Alleen de batterij' },
+  en: { ...products, SurplusPriority: 'Charger, then battery, then heat pump', SimpleGridCompensation: 'Battery only' },
+  nl: { ...products, SurplusPriority: 'Lader, dan batterij, dan warmtepomp', SimpleGridCompensation: 'Alleen de batterij' },
 };
 export const valueLabel = (value: string): string => valueLabels[language()][value] ?? value;
 

@@ -1,6 +1,6 @@
 import '@fontsource-variable/roboto';
 import { Alert, AppBar, Button, Container, createTheme, CssBaseline, Menu, MenuItem, ThemeProvider, Toolbar, useMediaQuery } from '@mui/material';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { api, ApiError, type Me } from './api';
 import { errorText, language, texts } from './i18n';
@@ -13,6 +13,11 @@ import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { SessionContext } from './session';
 import type { ErrorCode } from './wire';
+
+/** Only loaded when opened, as its chart library is large. Can be removed: see docs/dashboards.md. */
+const DashboardsPage = lazy(() => import('./dashboards/DashboardsPage').catch(() => ({
+  default: () => <Alert severity="error">{errorText('unreachable')}</Alert>,
+})));
 
 const theme = createTheme({
   cssVariables: true,
@@ -81,9 +86,10 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
   const t = texts();
   const managesUsers = me.permissions.includes('MANAGE_USERS');
   const managesSetup = me.permissions.includes('MANAGE_SETUP');
-  const narrow = useMediaQuery('(max-width: 750px)');
+  const narrow = useMediaQuery('(max-width: 900px)');
   const pages: Page[] = [
     { to: '/energy', label: t.history },
+    { to: '/dashboards', label: 'Dashboards' },
     ...(managesSetup ? [{ to: '/charger', label: t.chargerSetup }] : []),
     ...(managesUsers ? [{ to: '/users', label: t.users }] : []),
     ...(managesSetup ? [{ to: '/configuration', label: t.configuration }] : []),
@@ -104,6 +110,7 @@ function SignedIn({ me, signedOut }: { me: Me; signedOut: () => void }) {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/energy" element={<HistoryPage />} />
+            <Route path="/dashboards" element={<Suspense><DashboardsPage /></Suspense>} />
             {managesSetup && <Route path="/charger" element={<ChargerPage />} />}
             {managesSetup && <Route path="/configuration" element={<ConfigurationPage />} />}
             {managesUsers && <Route path="/users" element={<UsersPage />} />}

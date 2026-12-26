@@ -1,0 +1,273 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import type { EChartsOption } from 'echarts';
+import { describe, expect, test, vi } from 'vitest';
+import { language, open } from '../../test/helpers';
+import { chart, fakeDashboards } from './fakeDashboards';
+
+// jsdom can't draw; what ECharts makes of the options is checked in options.test.ts.
+vi.mock('../EChart', () => ({
+  EChart: ({ label, option }: { label: string; option: EChartsOption }) => <div role="img" aria-label={label}>{JSON.stringify(option.series)}</div>,
+}));
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const drawings = () => screen.queryAllByRole('img').map((img) => img.getAttribute('aria-label'));
+const choose = async (user: ReturnType<typeof open>, field: string, option: string, within_: HTMLElement = document.body) => {
+  await user.click(within(within_).getByRole('combobox', { name: field }));
+  await user.click(await screen.findByRole('option', { name: option }));
+};
+const checkbox = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+
+describe('from nothing to a saved dashboard', () => {
+  test('make one with two charts, save it and find it again', async () => {
+    const server = fakeDashboards('Anna');
+    const user = open('/');
+    await user.click(await screen.findByRole('link', { name: 'Dashboards' }));
+    await screen.findByText('There are no dashboards yet.');
+    await user.click(button('New dashboard'));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Winter');
+    await user.click(button('Create'));
+
+    await user.click(await screen.findByRole('button', { name: 'Add chart' }));
+    let form = screen.getByRole('dialog', { name: 'Add chart' });
+    await user.click(checkbox('House'));
+    await user.click(checkbox('Charger'));
+    await choose(user, 'Calculation', 'Energy (kWh)', form);
+    await choose(user, 'One point or bar per', 'Day', form);
+    await user.click(within(form).getByRole('button', { name: 'Bars' }));
+    await user.click(checkbox('Stack on top of each other'));
+    await user.click(checkbox('Full width'));
+    await user.click(button('Done'));
+
+    await user.click(await screen.findByRole('button', { name: 'Add chart' }));
+    form = screen.getByRole('dialog', { name: 'Add chart' });
+    await user.click(within(form).getByRole('button', { name: 'Hour by weekday' }));
+    await choose(user, 'What to show', 'Heat pump', form);
+    await choose(user, 'Period', 'Last 12 months', form);
+    await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'When it heats');
+    await user.click(button('Done'));
+
+    expect(server.stored[0]!.charts).toEqual([]); // nothing is kept before Save
+    await user.click(button('Save'));
+    await screen.findByRole('heading', { name: 'Winter' });
+    expect(server.stored[0]).toMatchObject({
+      name: 'Winter', version: 2, shared: false,
+      charts: [
+        { id: 1, title: '', wide: true, period: null, content: { type: 'over_time', measurements: ['solar', 'charger'], calculation: 'energy', step: 'day', style: 'bars', stacked: true } },
+        { id: 2, title: 'When it heats', wide: false, period: { type: 'relative', range: 'last_12_months' }, content: { type: 'heatmap', measurement: 'heatpump', calculation: 'average' } },
+      ],
+    });
+    await waitFor(() => expect(drawings()).toEqual(['Solar, Charger', 'When it heats']));
+    await user.click(screen.getByRole('link', { name: '‹ All dashboards' }));
+    expect(await screen.findByRole('link', { name: 'Winter' })).toBeTruthy();
+  });
+
+  test('without a name it is explained', async () => {
+    const server = fakeDashboards('Anna');
+    server.refuse = { call: 'POST ', code: 'name_required' };
+    const user = open('/dashboards');
+    await user.click(await screen.findByRole('button', { name: 'New dashboard' }));
+    await user.click(button('Create'));
+    expect(await screen.findByText('Give the dashboard a name.')).toBeTruthy();
+  });
+});
+
+describe('looking at a dashboard', () => {
+  test('another period is for the charts without their own, and is not saved', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A'), { ...chart(2, 'B'), period: { type: 'relative', range: 'yesterday' } }] });
+    const user = open('/dashboards?id=1');
+    await waitFor(() => expect(drawings()).toEqual(['A', 'B']));
+    server.queries.length = 0;
+    await choose(user, 'Period', 'This year');
+    await waitFor(() => expect(server.queries.map((q) => q.period)).toEqual([{ type: 'relative', range: 'this_year' }]));
+    expect(server.stored[0]!.version).toBe(1);
+  });
+
+  test("someone else's can be copied but not changed", async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Koen', 'Heating', { shared: true, charts: [chart(1, 'A')] });
+    server.add('Koen', 'Secret');
+    const user = open('/dashboards');
+    expect((await screen.findByRole('link', { name: /Heating/ })).textContent).toContain('Shared by Koen');
+    expect(screen.queryByText('Secret')).toBeNull();
+    await user.click(screen.getByRole('link', { name: /Heating/ }));
+    await user.click(await screen.findByRole('button', { name: 'Make a copy' }));
+    await screen.findByRole('heading', { name: 'Heating (copy)' });
+    expect(server.stored[2]).toMatchObject({ owner: 'Anna', shared: false, charts: [chart(1, 'A')] });
+    await user.click(screen.getByRole('link', { name: '‹ All dashboards' }));
+    await user.click(await screen.findByRole('link', { name: /Shared by Koen/ }));
+    await screen.findByRole('heading', { name: 'Heating' });
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  test('one failing chart leaves the others alone', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A'), { ...chart(2, 'B'), content: { type: 'heatmap', measurement: 'grid', calculation: 'average' } }] });
+    server.refuse = { call: 'POST /query', code: 'history_unavailable' };
+    const user = open('/dashboards?id=1');
+    await waitFor(() => expect(screen.getAllByText(/history database does not answer/)).toHaveLength(2));
+    server.refuse = undefined;
+    await user.click(screen.getAllByRole('button', { name: 'Try again' })[0]!);
+    await waitFor(() => expect(drawings()).toEqual(['A']));
+    expect(screen.getAllByText(/history database does not answer/)).toHaveLength(1);
+  });
+
+  test('says when there are no readings, or no such dashboard', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A')] });
+    server.empty = true;
+    open('/dashboards?id=1');
+    expect(await screen.findByText('There are no readings for this period.')).toBeTruthy();
+  });
+
+  test('says when it does not exist', async () => {
+    fakeDashboards('Anna');
+    open('/dashboards?id=99');
+    expect(await screen.findByText(/does not exist, or is no longer shared/)).toBeTruthy();
+  });
+
+  test('the numbers are there as a table too, in Dutch', async () => {
+    language('nl-BE');
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', { charts: [chart(1, 'A')] });
+    const user = open('/dashboards?id=1');
+    await user.click(await screen.findByText('Als tabel tonen'));
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows).toEqual([['', 'Zon'], ['za 26 dec 00:00', '1,5 kW'], ['za 26 dec 01:00', '1,5 kW']]);
+  });
+
+  test('removing asks first', async () => {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine');
+    const user = open('/dashboards?id=1');
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    expect(server.stored).toHaveLength(1);
+    await user.click(within(screen.getByRole('dialog', { name: 'Remove Mine?' })).getByRole('button', { name: 'Remove' }));
+    await screen.findByText('There are no dashboards yet.');
+    expect(server.stored).toEqual([]);
+  });
+
+  test('a session that ended leads to signing in', async () => {
+    const server = fakeDashboards('Anna');
+    const user = open('/');
+    await screen.findByRole('link', { name: 'Dashboards' });
+    server.shared.session = undefined;
+    await user.click(screen.getByRole('link', { name: 'Dashboards' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+  });
+});
+
+describe('changing a dashboard', () => {
+  async function editing(change: Parameters<ReturnType<typeof fakeDashboards>['add']>[2] = { charts: [chart(1, 'A'), chart(2, 'B')] }) {
+    const server = fakeDashboards('Anna');
+    server.add('Anna', 'Mine', change);
+    const user = open('/dashboards');
+    await user.click(await screen.findByRole('link', { name: 'Mine' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    return { server, user };
+  }
+  const rename = (user: ReturnType<typeof open>) => user.type(screen.getByRole('textbox', { name: 'Name' }), '!');
+
+  test('move, copy and remove charts, and share', async () => {
+    const { server, user } = await editing();
+    await user.click(screen.getAllByRole('button', { name: 'Move down' })[0]!); // B A
+    await user.click(screen.getAllByRole('button', { name: 'Copy chart' })[1]!); // B A A
+    await user.click(screen.getAllByRole('button', { name: 'Remove chart' })[0]!); // A A
+    await user.click(checkbox('Everyone in the house can view this'));
+    await user.click(button('Save'));
+    await screen.findByRole('button', { name: 'Edit' });
+    expect(server.stored[0]!.charts.map((c) => `${c.title}${c.id}`)).toEqual(['A1', 'A3']);
+    expect(server.stored[0]!.shared).toBe(true);
+  });
+
+  test('only offers what goes together', async () => {
+    const { user } = await editing();
+    await user.click(screen.getAllByRole('button', { name: 'Change' })[0]!);
+    await user.click(checkbox('Battery level'));
+    expect(checkbox('Solar').checked).toBe(false);
+    await user.click(screen.getByRole('combobox', { name: 'Calculation' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Average', 'Lowest', 'Highest']);
+    await user.click(screen.getByRole('option', { name: 'Average' }));
+    await user.click(checkbox('Battery level'));
+    expect(button('Done').disabled).toBe(true);
+    expect(screen.getByText('Choose what to show.')).toBeTruthy();
+  });
+
+  test('a step too fine for a longer period becomes automatic', async () => {
+    const { server, user } = await editing({ charts: [chart(1, 'A', { step: 'five_minutes' })] });
+    await user.click(button('Change'));
+    await choose(user, 'Period', 'This year', screen.getByRole('dialog'));
+    await waitFor(() => expect(server.queries.at(-1)).toMatchObject({ content: { step: 'auto' }, period: { range: 'this_year' } }));
+  });
+
+  test('an earlier preview that arrives late is ignored', async () => {
+    const { server, user } = await editing({ charts: [chart(1, 'A')] });
+    await user.click(button('Change'));
+    const form = screen.getByRole('dialog');
+    await within(form).findByRole('img');
+    server.delay = (content) => (content.type === 'over_time' && content.measurements.length === 2 ? 150 : 1);
+    await user.click(checkbox('Charger'));
+    await user.click(checkbox('Solar'));
+    const drawn = () => JSON.parse(within(form).getByRole('img').textContent!).map((s: { name: string }) => s.name);
+    await waitFor(() => expect(drawn()).toEqual(['Charger']));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(server.queries.some((q) => q.content.type === 'over_time' && q.content.measurements.length === 2)).toBe(true);
+    expect(drawn()).toEqual(['Charger']);
+  });
+
+  test('when it was changed elsewhere, the work is kept and can be saved as a copy', async () => {
+    const { server, user } = await editing();
+    await rename(user);
+    server.stored[0]!.version = 5;
+    await user.click(button('Save'));
+    expect(await screen.findByText(/changed somewhere else meanwhile/)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Mine!');
+    await user.click(button('Save as a copy'));
+    await screen.findByRole('heading', { name: 'Mine! (copy)' });
+    expect(server.stored.map((d) => d.name)).toEqual(['Mine', 'Mine! (copy)']);
+  });
+
+  test('without changes, cancelling and leaving just happen', async () => {
+    const { user } = await editing();
+    await user.click(button('Cancel'));
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('link', { name: '‹ All dashboards' }));
+    expect(await screen.findByRole('button', { name: 'New dashboard' })).toBeTruthy();
+  });
+
+  const question = () => screen.findByRole('dialog', { name: 'Leave without saving?' });
+
+  test('cancelling with changes asks first', async () => {
+    const { server, user } = await editing();
+    await rename(user);
+    await user.click(button('Cancel'));
+    await user.click(within(await question()).getByRole('button', { name: 'Leave' }));
+    await screen.findByRole('heading', { name: 'Mine' });
+    expect(server.stored[0]!.name).toBe('Mine');
+  });
+
+  test('a link asks first, also one in the menu bar', async () => {
+    const { user } = await editing();
+    await rename(user);
+    await user.click(screen.getByRole('link', { name: 'My account' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' }).value).toBe('Mine!');
+    await user.click(screen.getByRole('link', { name: 'My account' }));
+    await user.click(within(await question()).getByRole('button', { name: 'Leave' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/account'));
+  });
+
+  test('the Back button of the browser asks first', async () => {
+    const { user } = await editing();
+    await rename(user);
+    act(() => window.history.back());
+    const dialog = await question();
+    await waitFor(() => expect(window.location.search).toBe('?id=1'));
+    expect(screen.getByDisplayValue('Mine!')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Leave' }));
+    expect(await screen.findByRole('button', { name: 'New dashboard' })).toBeTruthy();
+    expect(window.location.search).toBe('');
+  });
+});

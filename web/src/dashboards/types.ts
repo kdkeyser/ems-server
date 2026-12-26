@@ -25,3 +25,21 @@ export const errorCodes = [
   'too_many_dashboards', 'dashboard_not_found', 'not_yours', 'dashboard_changed', 'unreadable', 'history_off', 'history_unavailable',
 ] as const;
 export type DashboardErrorCode = (typeof errorCodes)[number];
+
+export type Content =
+  | { type: 'over_time'; measurements: Measurement[]; calculation: Calculation; step: Step; style: Style; stacked: boolean }
+  | { type: 'heatmap'; measurement: Measurement; calculation: Calculation };
+export type OverTime = Extract<Content, { type: 'over_time' }>;
+
+/** Of a fixed period, `to` is included. */
+export type Period = { type: 'relative'; range: Range } | { type: 'fixed'; from: string; to: string };
+
+export type Chart = { id: number; title: string; wide: boolean; period: Period | null; content: Content };
+export type DashboardBody = { name: string; shared: boolean; period: Period; charts: Chart[] };
+export type Dashboard = DashboardBody & { id: number; version: number; owner: string; mine: boolean };
+export type Summary = { id: number; name: string; owner: string; mine: boolean; shared: boolean };
+
+/** W, Wh or %. Times are the start of each step, in seconds. Null: no readings, or no such device. */
+export type ChartData =
+  | { type: 'over_time'; from: number; to: number; step: Exclude<Step, 'auto'>; times: number[]; values: (number | null)[][] }
+  | { type: 'heatmap'; values: (number | null)[][] };

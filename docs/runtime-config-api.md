@@ -54,12 +54,11 @@ For admins, with a web session or HTTP Basic. Every change returns the full conf
 
 | Request | Purpose |
 |---|---|
-| `GET` / `PUT /api/config` | the whole configuration |
+| `GET /api/config` | the whole configuration |
 | `GET /api/config/schema` | the fields of every kind of device, of the grid meter and of the settings |
-| `GET` / `PUT /api/config/grid` | the grid meter |
-| `GET` / `PUT /api/config/settings` | strategy, poll interval, OCPP options |
-| `GET /api/config/devices` | all devices |
-| `GET` / `POST /api/config/devices/{kind}` | list or add; `kind` is `solar`, `charger`, `battery`, `heatPump` or `car` |
+| `PUT /api/config/grid` | the grid meter |
+| `PUT /api/config/settings` | strategy, poll interval, OCPP options |
+| `POST /api/config/devices/{kind}` | add one; `kind` is `solar`, `charger`, `battery`, `heatPump` or `car` |
 | `PUT` / `DELETE /api/config/devices/{kind}/{name}` | replace or remove one |
 | `GET /api/config/car-state` | `off`, `connecting`, `approval_needed` (`url`, `code`, `expiresAt`), `connected` or `failed` (`reason`) |
 | `POST /api/config/car-state/retry` | ask BMW again after `failed` |

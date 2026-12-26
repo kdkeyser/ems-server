@@ -74,7 +74,7 @@ private fun config() = Config(
 
 class EnergyManagerTest {
 
-    private fun manager(world: World) = EnergyManager(world, config(), SurplusPriorityStrategy(), FakeChargerControlStore())
+    private fun manager(world: World) = EnergyManager(world, config(), SurplusPriorityStrategy(), FakeControlStore())
 
     @Test fun `tier1 full data runs cascade and balances the measured grid`() = runTest {
         val bat = battery(0)
@@ -102,7 +102,7 @@ class EnergyManagerTest {
             val sent = mutableListOf<ChargerCommand>()
             coEvery { ch.apply(capture(sent)) } just runs
             val strategy = SurplusPriorityStrategy(startAfterTicks = 1, stopAfterTicks = 2)
-            val m = EnergyManager(World(g, ch, emptyMap(), heatPump, battery(0)), config(), strategy, FakeChargerControlStore())
+            val m = EnergyManager(World(g, ch, emptyMap(), heatPump, battery(0)), config(), strategy, FakeControlStore())
             m.tick()
             gridW = 2000 // the sun is gone
             repeat(2) { m.tick() }
@@ -265,14 +265,38 @@ class EnergyManagerTest {
         coVerify { bat.setChargingPower(Watt(-400)) }
     }
 
-    @Test fun `loadChargerControl restores persisted fixed amps`() = runTest {
-        val store = FakeChargerControlStore()
+    @Test fun `loadControl restores persisted fixed amps`() = runTest {
+        val store = FakeControlStore()
         store.put("c", io.konektis.ChargerMode.FIXED, 10, true) // config() charger name is "c"
         val ch = charger(0)
         val world = World(grid(0), ch, emptyMap(), heatpump(0), battery(0))
         val m = EnergyManager(world, config(), SurplusPriorityStrategy(), store)
-        m.loadChargerControl()
+        m.loadControl()
         m.tick()
         coVerify { ch.apply(ChargerCommand.Charge(Ampere(10))) }
+    }
+
+    @Test fun `manual mode survives a restart, and the battery is left alone`() = runTest {
+        val noCharger = config().copy(devices = DevicesConfig())
+        for ((config, ch) in listOf(config() to charger(0), noCharger to null)) {
+            val store = FakeControlStore()
+            fun start(bat: Battery) = EnergyManager(World(grid(-3000), ch, emptyMap(), heatpump(0), bat), config, SurplusPriorityStrategy(), store)
+            start(battery(0)).apply { loadControl(); setMode(ManagerMode.MANUAL) }
+
+            val bat = battery(0)
+            val restarted = start(bat).apply { loadControl() }
+            assertEquals(ManagerMode.MANUAL, restarted.modeFlow.value)
+            repeat(2) { restarted.tick() }
+            coVerify(exactly = 0) { bat.setChargingPower(any()) }
+
+            restarted.setMode(ManagerMode.AUTO)
+            assertEquals(ManagerMode.AUTO, start(battery(0)).apply { loadControl() }.modeFlow.value)
+        }
+    }
+
+    @Test fun `the first start is automatic`() = runTest {
+        val m = manager(World(grid(0), null, emptyMap(), null, battery(0)))
+        m.loadControl()
+        assertEquals(ManagerMode.AUTO, m.modeFlow.value)
     }
 }

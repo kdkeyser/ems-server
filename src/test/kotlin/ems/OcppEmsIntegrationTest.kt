@@ -58,7 +58,7 @@ class OcppEmsIntegrationTest {
         // config.yaml's first charger entry bounds amps to [6, 32]. startAfterTicks = 1 lets the
         // solar session open on the first surplus tick (production needs ~60 s of sustained surplus).
         val manager = EnergyManager(world, loadConfig("/config.yaml"),
-            SurplusPriorityStrategy(startAfterTicks = 1), FakeChargerControlStore())
+            SurplusPriorityStrategy(startAfterTicks = 1), FakeControlStore())
 
         manager.tick()
 

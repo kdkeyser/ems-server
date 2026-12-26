@@ -29,6 +29,13 @@ object OcppChargerControl : Table("ocpp_charger_control") {
     override val primaryKey = PrimaryKey(chargePointId)
 }
 
+/** The EMS mode an admin chose: one row, or none before the first choice. */
+object EmsMode : Table("ems_mode") {
+    val id = integer("id")
+    val mode = varchar("mode", 16)        // "AUTO" | "MANUAL"
+    override val primaryKey = PrimaryKey(id)
+}
+
 object OcppTransactions : Table("ocpp_transactions") {
     val id = integer("id").autoIncrement()
     val transactionId = integer("transaction_id")

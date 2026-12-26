@@ -2,7 +2,7 @@ package io.konektis
 
 import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
-import io.konektis.ems.FakeChargerControlStore
+import io.konektis.ems.FakeControlStore
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.ocpp.freshTestDb
 import io.konektis.users.PasswordHasher
@@ -28,7 +28,7 @@ class SocketsAuthTest {
         application {
             energyManager = EnergyManager(
                 World(mockk(relaxed = true), null, emptyMap(), null, null),
-                mockk(relaxed = true), SurplusPriorityStrategy(), FakeChargerControlStore(),
+                mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(),
             )
             configureSockets(energyManager, users)
         }

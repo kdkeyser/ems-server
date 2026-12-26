@@ -16,11 +16,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +38,7 @@ import io.konektis.ems.data.settings.Settings
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
-    val saved by vm.settingsFlow.collectAsState(initial = Settings())
+    val saved by vm.settingsFlow.collectAsStateWithLifecycle(initialValue = Settings())
     var serverUrl by rememberSaveable(saved.serverUrl) { mutableStateOf(saved.serverUrl) }
     var username  by rememberSaveable(saved.username)  { mutableStateOf(saved.username) }
     var password  by rememberSaveable(saved.password)  { mutableStateOf(saved.password) }
@@ -115,6 +116,13 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit) {
                 Text(stringResource(R.string.settings_use_tls))
                 Spacer(Modifier.weight(1f))
                 Switch(checked = useTls, onCheckedChange = { useTls = it })
+            }
+            if (!useTls) {
+                Text(
+                    stringResource(R.string.settings_tls_off_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             Button(
                 onClick = {

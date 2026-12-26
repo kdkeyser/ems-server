@@ -58,6 +58,14 @@ class SettingsScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `warns that the password travels unprotected for as long as TLS is off`() {
+        open()
+        compose.onNodeWithText(text(R.string.settings_tls_off_warning)).assertExists()
+        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithText(text(R.string.settings_tls_off_warning)).assertDoesNotExist()
+    }
+
+    @Test
     fun `saves what was typed and closes`() {
         open()
         compose.onNodeWithText(text(R.string.settings_username)).performTextReplacement(" koen ")

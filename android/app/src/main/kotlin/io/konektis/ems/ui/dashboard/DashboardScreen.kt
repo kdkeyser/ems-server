@@ -22,9 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,13 +47,11 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import io.konektis.ems.R
 
-private data class TabItem(@StringRes val labelRes: Int, val icon: ImageVector)
-
-private val tabs = listOf(
-    TabItem(R.string.tab_overview, EmsIcons.House),
-    TabItem(R.string.tab_charger, EmsIcons.Charger),
-    TabItem(R.string.tab_heatpump, EmsIcons.HeatPump),
-)
+private enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
+    Overview(R.string.tab_overview, EmsIcons.House),
+    Charger(R.string.tab_charger, EmsIcons.Charger),
+    HeatPump(R.string.tab_heatpump, EmsIcons.HeatPump),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,13 +60,13 @@ fun DashboardScreen(
     connectionState: ConnectionState,
     onSettingsClick: () -> Unit
 ) {
-    val status by vm.statusState.collectAsState()
-    val controlState by vm.controlState.collectAsState()
-    val mode by vm.mode.collectAsState()
-    val canChangeMode by vm.canChangeMode.collectAsState()
-    val chargerControl by vm.chargerControl.collectAsState()
-    val carBattery by vm.carBattery.collectAsState()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val status by vm.statusState.collectAsStateWithLifecycle()
+    val controlState by vm.controlState.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
+    val canChangeMode by vm.canChangeMode.collectAsStateWithLifecycle()
+    val chargerControl by vm.chargerControl.collectAsStateWithLifecycle()
+    val carBattery by vm.carBattery.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableStateOf(Tab.Overview) }
 
     val statusBanner: Pair<Color, String>? = when (connectionState) {
         is ConnectionState.Connected -> null
@@ -92,13 +89,13 @@ fun DashboardScreen(
         },
         bottomBar = {
             NavigationBar {
-                tabs.forEachIndexed { index, tab ->
+                Tab.entries.forEach { tab ->
                     val label = stringResource(tab.labelRes)
                     NavigationBarItem(
                         icon = { Icon(tab.icon, contentDescription = label) },
                         label = { Text(label) },
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index }
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab }
                     )
                 }
             }
@@ -122,8 +119,8 @@ fun DashboardScreen(
                 canChangeMode -> ModeCard(controlState = controlState, mode = mode, onSetMode = vm::setMode)
             }
             when (selectedTab) {
-                0 -> OverviewScreen(state = status)
-                1 -> ChargerScreen(
+                Tab.Overview -> OverviewScreen(state = status)
+                Tab.Charger -> ChargerScreen(
                     statusState = status,
                     controlState = controlState,
                     chargerControl = chargerControl,
@@ -131,7 +128,7 @@ fun DashboardScreen(
                     carBattery = carBattery,
                     onSetCharging = vm::setCharging
                 )
-                2 -> HeatPumpScreen(state = status)
+                Tab.HeatPump -> HeatPumpScreen(state = status)
             }
         }
     }
@@ -210,7 +207,8 @@ private fun ModeCard(
                 Text(stringResource(R.string.manual_dialog_body))
             },
             confirmButton = {
-                TextButton(onClick = {
+                // Without a connection the command would go nowhere, while the dialog would close as if it had.
+                TextButton(enabled = controlState is ControlState.Authenticated, onClick = {
                     confirmManual = false
                     onSetMode(ManagerMode.MANUAL)
                 }) { Text(stringResource(R.string.manual_dialog_confirm)) }

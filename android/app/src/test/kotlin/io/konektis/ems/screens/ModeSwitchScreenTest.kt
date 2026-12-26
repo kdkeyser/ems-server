@@ -26,10 +26,13 @@ class ModeSwitchScreenTest : ScreenTest() {
     private val sent = mutableListOf<ClientMessage>()
     private val mode = MutableStateFlow<ManagerMode?>(ManagerMode.AUTO)
 
+    private val connection = MutableStateFlow<ControlState>(ControlState.Authenticated)
+
     private fun open(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
+        connection.value = controlState
         val vm = DashboardViewModel(
             statusFlow = emptyFlow(),
-            controlState = MutableStateFlow(controlState),
+            controlState = connection,
             mode = mode,
             canChangeMode = MutableStateFlow(admin),
             chargerControl = MutableStateFlow(ChargerControl(charging = false)),
@@ -91,6 +94,16 @@ class ModeSwitchScreenTest : ScreenTest() {
         turnPhone()
         compose.onNodeWithText(text(R.string.manual_dialog_title)).assertIsDisplayed()
         assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `the question about manual can't be confirmed once the connection is lost`() {
+        open(admin = true)
+        switch.performClick()
+        connection.value = ControlState.Disconnected()
+        compose.onNodeWithText(text(R.string.manual_dialog_confirm)).assertIsNotEnabled()
+        connection.value = ControlState.Authenticated
+        compose.onNodeWithText(text(R.string.manual_dialog_confirm)).assertIsEnabled()
     }
 
     @Test

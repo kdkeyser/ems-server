@@ -94,5 +94,6 @@
     <string name="settings_username">Username</string>
     <string name="settings_password">Password</string>
     <string name="settings_edge_key">Edge key (X-EMS-Edge-Key)</string>
+    <string name="settings_tls_off_warning">Without TLS your password is sent unprotected. Use this only on your home network.</string>
     <string name="settings_use_tls">Use TLS (wss)</string>
 </resources>

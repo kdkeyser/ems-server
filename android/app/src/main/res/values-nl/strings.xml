@@ -92,5 +92,6 @@
     <string name="settings_username">Gebruikersnaam</string>
     <string name="settings_password">Wachtwoord</string>
     <string name="settings_edge_key">Edge-sleutel (X-EMS-Edge-Key)</string>
+    <string name="settings_tls_off_warning">Zonder TLS wordt je wachtwoord onbeveiligd verstuurd. Gebruik dit alleen op je thuisnetwerk.</string>
     <string name="settings_use_tls">TLS gebruiken (wss)</string>
 </resources>

@@ -1,6 +1,7 @@
 package io.konektis.ems
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
@@ -21,8 +22,10 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -41,7 +44,10 @@ class ServerConnectionTest {
     val folder = TemporaryFolder()
 
     private val connections = AtomicInteger()
+    /** For things that happen at once on an idle computer; generous, as it only ends a test that hangs. */
+    private val LIMIT = 15_000L
     private val received = CopyOnWriteArrayList<String>()
+    private val ended = AtomicInteger()
     private val authenticated = """{"type":"Authenticated","username":"anna","canChangeMode":true}"""
 
     /** Runs [test] with a server whose `/ws` and `/status-ws` both do [serve]; its argument is the number of the connection. */
@@ -65,7 +71,11 @@ class ServerConnectionTest {
     private fun http() = HttpClient(OkHttp) { install(WebSockets) }
 
     private suspend fun DefaultWebSocketServerSession.record() {
-        for (frame in incoming) if (frame is Frame.Text) received += frame.readText()
+        try {
+            for (frame in incoming) if (frame is Frame.Text) received += frame.readText()
+        } finally {
+            ended.incrementAndGet()
+        }
     }
 
     @Test
@@ -78,7 +88,7 @@ class ServerConnectionTest {
         record()
     }) { repo ->
         val client = ControlWsClient(repo, http())
-        withTimeout(3_000) { client.mode.first { it == ManagerMode.MANUAL } }
+        withTimeout(LIMIT) { client.mode.first { it == ManagerMode.MANUAL } }
         assertEquals<ControlState>(ControlState.Authenticated, client.connectionState.value)
         assertEquals(1, connections.get())
     }
@@ -104,23 +114,55 @@ class ServerConnectionTest {
         send("""{"devices":[],"totalSolarW":null,"gridW":250,"batteryW":null,"batteryCharge":null,"chargerW":null,"heatpumpW":null}""")
         record()
     }) { repo ->
-        val state = withTimeout(3_000) { StatusWsClient(repo, http()).statusFlow.first() }
+        val state = withTimeout(LIMIT) { StatusWsClient(repo, http()).statusFlow.first() }
         assertEquals(250, state.gridW)
         assertEquals(1, connections.get())
     }
 
     @Test
-    fun `a command given while there is no connection is dropped, not sent after the next sign-in`() = withServer({ number ->
-        if (number == 1) return@withServer // ends at once
+    fun `while the app is not on screen both connections are closed, and they return with it`() = withServer({
         send(authenticated)
+        send("""{"devices":[],"totalSolarW":null,"gridW":250,"batteryW":null,"batteryCharge":null,"chargerW":null,"heatpumpW":null}""")
         record()
     }) { repo ->
-        val client = ControlWsClient(repo, http())
-        withTimeout(3_000) { client.connectionState.first { it is ControlState.Disconnected } }
-        assertEquals(false, client.send(ClientMessage.SetCharging(ChargerControl(charging = false))))
-        withTimeout(5_000) { client.connectionState.first { it is ControlState.Authenticated } }
-        assertEquals(true, client.send(ClientMessage.SetMode(ManagerMode.MANUAL)))
-        withTimeout(3_000) { while (received.none { "SetMode" in it }) delay(20) }
-        assertEquals(listOf("Authenticate", "SetMode"), received.map { Regex(""""type":"(\w+)"""").find(it)!!.groupValues[1] })
+        val visible = MutableStateFlow(true)
+        val control = ControlWsClient(repo, http(), visible = visible)
+        val status = StatusWsClient(repo, http(), visible = visible)
+        val collecting = launch { status.statusFlow.collect {} }
+        withTimeout(LIMIT) { control.connectionState.first { it is ControlState.Authenticated } }
+        withTimeout(LIMIT) { status.connectionState.first { it is ConnectionState.Connected } }
+
+        visible.value = false
+        withTimeout(LIMIT) { while (ended.get() < 2) delay(20) }
+        assertEquals(false, control.send(ClientMessage.SetMode(ManagerMode.MANUAL)))
+        delay(1_500) // longer than the first wait before a new attempt
+        assertEquals(2, connections.get())
+
+        visible.value = true
+        withTimeout(LIMIT) { control.connectionState.first { it is ControlState.Authenticated } }
+        withTimeout(LIMIT) { status.connectionState.first { it is ConnectionState.Connected } }
+        withTimeout(LIMIT) { while (connections.get() < 4) delay(20) } // the server counts a moment after the app is connected
+        assertEquals(4, connections.get())
+        collecting.cancel()
+    }
+
+    @Test
+    fun `a command given while there is no connection is dropped, not sent after the next sign-in`() {
+        val signIn = CompletableDeferred<Unit>()
+        withServer({ number ->
+            if (number == 1) return@withServer // ends at once
+            signIn.await()
+            send(authenticated)
+            record()
+        }) { repo ->
+            val client = ControlWsClient(repo, http(), longArrayOf(100))
+            withTimeout(LIMIT) { while (connections.get() < 2) delay(20) } // connected again, not yet signed in
+            assertEquals(false, client.send(ClientMessage.SetCharging(ChargerControl(charging = false))))
+            signIn.complete(Unit)
+            withTimeout(LIMIT) { client.connectionState.first { it is ControlState.Authenticated } }
+            assertEquals(true, client.send(ClientMessage.SetMode(ManagerMode.MANUAL)))
+            withTimeout(LIMIT) { while (received.none { "SetMode" in it }) delay(20) }
+            assertEquals(listOf("Authenticate", "SetMode"), received.map { Regex(""""type":"(\w+)"""").find(it)!!.groupValues[1] })
+        }
     }
 }

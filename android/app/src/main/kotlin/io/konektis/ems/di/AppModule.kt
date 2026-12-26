@@ -2,6 +2,7 @@ package io.konektis.ems.di
 
 import android.content.Context
 import io.konektis.ems.data.settings.SettingsRepository
+import io.konektis.ems.data.ws.AppVisibility
 import io.konektis.ems.data.ws.ControlWsClient
 import io.konektis.ems.data.ws.StatusWsClient
 import io.ktor.client.HttpClient
@@ -14,8 +15,13 @@ interface AppModule {
     @AppScope
     @Provides
     fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
-        install(WebSockets)
+        // Pings show within seconds that a connection is dead; without them it looks connected for minutes.
+        install(WebSockets) { pingIntervalMillis = 20_000 }
     }
+
+    @AppScope
+    @Provides
+    fun provideAppVisibility(): AppVisibility = AppVisibility()
 
     @AppScope
     @Provides
@@ -26,13 +32,15 @@ interface AppModule {
     @Provides
     fun provideStatusWsClient(
         settings: SettingsRepository,
-        client: HttpClient
-    ): StatusWsClient = StatusWsClient(settings, client)
+        client: HttpClient,
+        visibility: AppVisibility,
+    ): StatusWsClient = StatusWsClient(settings, client, visible = visibility.visible)
 
     @AppScope
     @Provides
     fun provideControlWsClient(
         settings: SettingsRepository,
-        client: HttpClient
-    ): ControlWsClient = ControlWsClient(settings, client)
+        client: HttpClient,
+        visibility: AppVisibility,
+    ): ControlWsClient = ControlWsClient(settings, client, visible = visibility.visible)
 }

@@ -1,7 +1,7 @@
 package io.konektis.ems.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -43,7 +43,7 @@ fun EmsNavHost(app: EmsApplication) {
         SettingsViewModel(app.component.settingsRepository)
     })
 
-    val connectionState by app.component.statusWsClient.connectionState.collectAsState()
+    val connectionState by app.component.statusWsClient.connectionState.collectAsStateWithLifecycle()
 
     NavHost(navController, startDestination = "dashboard") {
         composable("dashboard") {

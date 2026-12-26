@@ -115,12 +115,11 @@ fun DashboardScreen(
                     Text(bannerText, color = bannerColor, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
                 }
             }
-            ModeCard(
-                controlState = controlState,
-                mode = mode,
-                canChangeMode = canChangeMode,
-                onSetMode = vm::setMode,
-            )
+            when {
+                controlState is ControlState.Unauthenticated -> SignInCard()
+                // Only for those who can change it; to others the mode is of no use.
+                canChangeMode -> ModeCard(controlState = controlState, mode = mode, onSetMode = vm::setMode)
+            }
             when (selectedTab) {
                 0 -> OverviewScreen(state = status)
                 1 -> ChargerScreen(
@@ -137,12 +136,11 @@ fun DashboardScreen(
     }
 }
 
-data class ModeCardState(val switchEnabled: Boolean, val showAdminOnly: Boolean)
-
-/** Says why the switch is off only when permission is the reason; the subtitle covers the others. */
-fun modeCardState(controlState: ControlState, mode: ManagerMode?, canChangeMode: Boolean): ModeCardState {
-    val ready = controlState is ControlState.Authenticated && mode != null
-    return ModeCardState(switchEnabled = ready && canChangeMode, showAdminOnly = ready && !canChangeMode)
+@Composable
+private fun SignInCard() {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.sign_in_hint), fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+    }
 }
 
 /**
@@ -154,12 +152,9 @@ fun modeCardState(controlState: ControlState, mode: ManagerMode?, canChangeMode:
 private fun ModeCard(
     controlState: ControlState,
     mode: ManagerMode?,
-    canChangeMode: Boolean,
     onSetMode: (ManagerMode) -> Unit,
 ) {
     val ems = LocalEmsColors.current
-    val authenticated = controlState is ControlState.Authenticated
-    val state = modeCardState(controlState, mode, canChangeMode)
     var confirmManual by remember { mutableStateOf(false) }
 
     Card(
@@ -177,7 +172,8 @@ private fun ModeCard(
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.idle)
                 val subtitle = when {
-                    !authenticated -> stringResource(R.string.ems_mode_auth_hint)
+                    controlState is ControlState.Connecting -> stringResource(R.string.conn_connecting)
+                    controlState !is ControlState.Authenticated -> stringResource(R.string.conn_disconnected)
                     mode == null -> stringResource(R.string.ems_mode_waiting)
                     mode == ManagerMode.AUTO -> stringResource(R.string.ems_mode_auto_subtitle)
                     else -> stringResource(R.string.ems_mode_manual_subtitle)
@@ -192,13 +188,10 @@ private fun ModeCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(subtitle, fontSize = 12.sp, color = ems.idle, modifier = Modifier.padding(top = 2.dp))
-                if (state.showAdminOnly) {
-                    Text(stringResource(R.string.ems_mode_admin_only), fontSize = 12.sp, color = ems.idle, modifier = Modifier.padding(top = 2.dp))
-                }
             }
             Switch(
                 checked = mode == ManagerMode.AUTO,
-                enabled = state.switchEnabled,
+                enabled = controlState is ControlState.Authenticated && mode != null,
                 onCheckedChange = { toAuto ->
                     if (toAuto) onSetMode(ManagerMode.AUTO) else confirmManual = true
                 },

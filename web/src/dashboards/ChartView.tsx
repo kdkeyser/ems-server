@@ -5,18 +5,24 @@ import { SessionContext } from '../session';
 import { dashboards, failureOf, type Failure } from './api';
 import { EChart } from './EChart';
 import { chartOption, formatValue, stepNames, weekdayNames } from './options';
-import { fit, isValid, measurementsOf, titleOf, unitOf } from './rules';
+import { fit, isValid, measurementsOf, selected, titleOf, unitOf } from './rules';
 import { texts } from './texts';
-import type { ChartData, Content, Period } from './types';
+import type { ChartData, Content, Exact, QueryPeriod } from './types';
 
 const REFRESH_MS = 5 * 60_000;
 
-const showsNow = (period: Period) => (period.type === 'relative' ? period.range !== 'yesterday' : period.to >= today());
+function showsNow(period: QueryPeriod): boolean {
+  switch (period.type) {
+    case 'relative': return period.range !== 'yesterday';
+    case 'fixed': return period.to >= today();
+    case 'exact': return period.to * 1000 > Date.now();
+  }
+}
 
 type Shown = { content: Content; data: ChartData };
 
 /** The data of a chart. What was shown stays until the new data is there; an answer that arrives too late is ignored. */
-function useChartData(content: Content, period: Period) {
+function useChartData(content: Content, period: QueryPeriod) {
   const session = useContext(SessionContext);
   const [shown, setShown] = useState<Shown>();
   const [failure, setFailure] = useState<Failure>();
@@ -53,13 +59,18 @@ function useChartData(content: Content, period: Period) {
   return { shown, failure, busy, reload: () => setAttempt((n) => n + 1) };
 }
 
+type Props = { title: string; content: Content; period: QueryPeriod; /** Called with the range someone drags across. */ onZoom?: (range: Exact) => void };
+
 /** One chart with its title, whatever state it is in. */
-export function ChartView({ title, content: chosen, period }: { title: string; content: Content; period: Period }) {
+export function ChartView({ title, content: chosen, period, onZoom }: Props) {
   const content = fit(chosen, period);
   const t = texts();
   const dark = useMediaQuery('(prefers-color-scheme: dark)');
   const { shown, failure, busy, reload } = useChartData(content, period);
   const option = useMemo(() => shown && chartOption(shown.content, shown.data, dark), [shown, dark]);
+  const data = shown?.data;
+  const zooming = onZoom && data?.type === 'over_time'
+    ? { steps: data.times.length, onSelect: (first: number, last: number) => onZoom(selected(data, first, last)) } : undefined;
   const name = titleOf({ title, content });
   const empty = shown && shown.data.values.every((values) => values.every((value) => value === null));
   return (
@@ -74,7 +85,7 @@ export function ChartView({ title, content: chosen, period }: { title: string; c
       {!failure && !shown && <Box sx={{ height: 280, display: 'grid', placeItems: 'center' }}><CircularProgress /></Box>}
       {!failure && shown && option && !empty && (
         <Box aria-busy={busy} sx={{ opacity: busy ? 0.5 : 1 }}>
-          <EChart option={option} label={name} />
+          <EChart option={option} label={name} {...zooming} />
           <AsTable {...shown} />
         </Box>
       )}

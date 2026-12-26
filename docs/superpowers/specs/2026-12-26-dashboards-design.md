@@ -112,6 +112,16 @@ Dependencies go one way: the feature may use shared code, and nothing may use th
 - `docs/dashboards.md` gives the steps to remove it, table included. Before handing over, those steps are carried
   out on a copy, and everything must still build and pass.
 
+### Zooming in (added after the first version)
+
+While viewing (not while editing), dragging sideways across a chart over time zooms in to that range, in whole steps of
+that chart. All charts over time follow, also those with a period of their own, because a peak in one is explained by
+the others; heatmaps keep theirs. The data is asked again with the automatic step, down to 1 minute, so zooming shows
+more detail. A bar above the charts shows the range, with Back (one step) and Reset; another period resets too.
+A zoom is a period from one moment to another (`exact`), which can be asked for but not saved.
+
+Not chosen: ECharts' own zoom, which only enlarges the points already there; and zooming one chart at a time.
+
 ## Checks
 
 - Unit tests for periods (also around the clock change), validation and every refusal.

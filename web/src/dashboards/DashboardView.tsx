@@ -7,10 +7,11 @@ import { ChartForm } from './ChartForm';
 import { ChartView } from './ChartView';
 import { Confirm, useRequest } from './Confirm';
 import { useLeaveGuard } from './leaving';
+import { zoomName } from './options';
 import { PeriodPicker } from './PeriodPicker';
 import { isValid, MAX_CHARTS, newChart, nextId } from './rules';
 import { texts } from './texts';
-import type { Chart, Dashboard, DashboardBody, Period } from './types';
+import type { Chart, Dashboard, DashboardBody, Exact, Period } from './types';
 
 /** One dashboard: loads it, then shows or edits it. */
 export function DashboardView({ id, startEditing }: { id: number; startEditing: boolean }) {
@@ -48,6 +49,9 @@ function Viewer({ dashboard, onEdit }: { dashboard: Dashboard; onEdit: () => voi
   const t = texts();
   const navigate = useNavigate();
   const [period, setPeriod] = useState(dashboard.period);
+  /** Every range zoomed in to, the last one is shown. */
+  const [zooms, setZooms] = useState<Exact[]>([]);
+  const zoom = zooms.at(-1);
   const [removing, setRemoving] = useState(false);
   const { busy, failure, run } = useRequest();
   return (
@@ -55,14 +59,23 @@ function Viewer({ dashboard, onEdit }: { dashboard: Dashboard; onEdit: () => voi
       <Typography variant="h5" component="h1" sx={{ overflowWrap: 'anywhere' }}>{dashboard.name}</Typography>
       {!dashboard.mine && <Typography variant="body2" color="textSecondary">{t.sharedBy(dashboard.owner)}</Typography>}
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        <PeriodPicker value={period} onChange={(next) => next && setPeriod(next)} />
+        <PeriodPicker value={period} onChange={(next) => { if (next) { setPeriod(next); setZooms([]); } }} />
         {dashboard.mine && <Button variant="outlined" onClick={onEdit}>{t.edit}</Button>}
         <Button disabled={busy} onClick={() => void run(async () => { const copy = await dashboards.add(copyOf(dashboard)); void navigate(`/dashboards?id=${copy.id}`); })}>{t.copy}</Button>
         {dashboard.mine && <Button color="error" onClick={() => setRemoving(true)}>{t.remove}</Button>}
       </Stack>
       {failure && <Alert severity="error">{t.failures[failure]}</Alert>}
       {!dashboard.charts.length && <Alert severity="info">{t.noCharts}</Alert>}
-      <Charts charts={dashboard.charts} period={period} />
+      {zoom ? (
+        <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center', position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.default' }}>
+          <Typography role="status">{t.zoomedIn} {zoomName(zoom)}</Typography>
+          <Button size="small" onClick={() => setZooms(zooms.slice(0, -1))}>{t.zoomBack}</Button>
+          <Button size="small" onClick={() => setZooms([])}>{t.zoomReset}</Button>
+        </Stack>
+      ) : dashboard.charts.some((chart) => chart.content.type === 'over_time') && (
+        <Typography variant="body2" color="textSecondary">{t.dragToZoom}</Typography>
+      )}
+      <Charts charts={dashboard.charts} period={period} zoom={zoom} onZoom={(range) => setZooms([...zooms, range])} />
       {removing && (
         <Confirm
           title={t.removeTitle(dashboard.name)} text={t.removeText} yes={t.remove} onClose={() => setRemoving(false)}
@@ -73,12 +86,16 @@ function Viewer({ dashboard, onEdit }: { dashboard: Dashboard; onEdit: () => voi
   );
 }
 
-function Charts({ charts, period, actions }: { charts: Chart[]; period: Period; actions?: (chart: Chart, index: number) => React.ReactNode }) {
+type ChartsProps = { charts: Chart[]; period: Period; zoom?: Exact; onZoom?: (range: Exact) => void; actions?: (chart: Chart, index: number) => React.ReactNode };
+
+function Charts({ charts, period, zoom, onZoom, actions }: ChartsProps) {
+  // An hour-by-weekday chart says nothing about a few hours, so it stays as it is.
+  const periodOf = ({ content, period: own }: Chart) => (content.type === 'over_time' && zoom) || (own ?? period);
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
       {charts.map((chart, index) => (
         <Card key={chart.id} variant="outlined" sx={{ gridColumn: chart.wide ? '1 / -1' : undefined }}>
-          <CardContent><ChartView title={chart.title} content={chart.content} period={chart.period ?? period} /></CardContent>
+          <CardContent><ChartView title={chart.title} content={chart.content} period={periodOf(chart)} onZoom={onZoom} /></CardContent>
           {actions && <CardActions sx={{ flexWrap: 'wrap' }}>{actions(chart, index)}</CardActions>}
         </Card>
       ))}

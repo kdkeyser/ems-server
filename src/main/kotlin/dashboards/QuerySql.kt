@@ -48,7 +48,7 @@ private fun Step.startSql(): String {
     fun midnight(day: String) = "toUnixTimestamp(toDateTime($day, '$HOME_ZONE'))"
     return when (this) {
         Step.AUTO -> error("Resolve the automatic step first")
-        Step.FIVE_MINUTES, Step.QUARTER, Step.HOUR -> "intDiv(toUnixTimestamp(ts), $seconds) * $seconds"
+        Step.ONE_MINUTE, Step.FIVE_MINUTES, Step.QUARTER, Step.HOUR -> "intDiv(toUnixTimestamp(ts), $seconds) * $seconds"
         Step.DAY -> midnight("toDate(ts, '$HOME_ZONE')")
         Step.WEEK -> midnight("toStartOfWeek(ts, 1, '$HOME_ZONE')")
         Step.MONTH -> midnight("toStartOfMonth(ts, '$HOME_ZONE')")

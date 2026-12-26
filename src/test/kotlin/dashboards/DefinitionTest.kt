@@ -49,6 +49,16 @@ class DefinitionTest {
         assertRefused(DashboardError.bad_period) { body(chart(period = Period.Fixed(LocalDate.MAX, LocalDate.MIN))).check() }
     }
 
+    @Test fun `an exact range can be asked for, but not saved`() {
+        assertEquals(Period.Exact(1798239600, 1798243200), Json.decodeFromString<Period>("""{"type":"exact","from":1798239600,"to":1798243200}"""))
+        val hour = Period.Exact(1798239600, 1798243200)
+        hour.check()
+        for (wrong in listOf(hour.copy(to = hour.from), hour.copy(from = -1), hour.copy(to = Long.MAX_VALUE), hour.copy(from = Long.MIN_VALUE)))
+            assertRefused(DashboardError.bad_period) { wrong.check() }
+        assertRefused(DashboardError.bad_period) { body(chart(period = hour)).check() }
+        assertRefused(DashboardError.bad_period) { body().copy(period = hour).check() }
+    }
+
     /** Saved dashboards are stored like this, so it may only be extended. */
     @Test fun `the format of a saved dashboard`() {
         val text = """{"name":"Winter","shared":false,"period":{"type":"relative","range":"last_7_days"},"charts":[""" +

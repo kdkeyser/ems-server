@@ -25,6 +25,7 @@ enum class Range {
 @Serializable
 enum class Step(internal val seconds: Long? = null) {
     @SerialName("auto") AUTO,
+    @SerialName("one_minute") ONE_MINUTE(60),
     @SerialName("five_minutes") FIVE_MINUTES(300),
     @SerialName("quarter") QUARTER(900),
     @SerialName("hour") HOUR(3600),
@@ -44,6 +45,7 @@ fun Period.window(now: Instant): Window {
     val today = now.epochSecond.day()
     fun days(from: LocalDate, until: LocalDate) = Window(from.epoch(), until.epoch())
     return when (this) {
+        is Period.Exact -> Window(from, to)
         is Period.Fixed -> days(from, to.plusDays(1))
         is Period.Relative -> when (range) {
             Range.TODAY -> days(today, today.plusDays(1))
@@ -65,7 +67,7 @@ fun Step.starts(window: Window): Sequence<Long> {
     val first = window.from.day()
     val starts = when (this) {
         Step.AUTO -> error("Resolve the automatic step first")
-        Step.FIVE_MINUTES, Step.QUARTER, Step.HOUR -> seconds!!.let { s -> generateSequence(window.from / s * s) { it + s } }
+        Step.ONE_MINUTE, Step.FIVE_MINUTES, Step.QUARTER, Step.HOUR -> seconds!!.let { s -> generateSequence(window.from / s * s) { it + s } }
         Step.DAY -> generateSequence(first) { it.plusDays(1) }.map { it.epoch() }
         Step.WEEK -> generateSequence(first.monday()) { it.plusWeeks(1) }.map { it.epoch() }
         Step.MONTH -> generateSequence(first.withDayOfMonth(1)) { it.plusMonths(1) }.map { it.epoch() }

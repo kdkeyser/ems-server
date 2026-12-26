@@ -25,6 +25,15 @@ class PeriodsTest {
         "2026-03-27T23:00:00Z 2026-03-29T22:00:00Z", range(Period.Fixed(LocalDate.parse("2026-03-28"), LocalDate.parse("2026-03-29"))),
     )
 
+    @Test fun `an exact range is taken as it is, in detail when short`() {
+        val from = Instant.parse("2026-12-22T13:10:00Z").epochSecond
+        fun zoom(minutes: Long) = Period.Exact(from, from + 60 * minutes).window(now)
+        assertEquals("2026-12-22T13:10:00Z 2026-12-22T15:35:00Z", range(Period.Exact(from, from + 60 * 145)))
+        assertEquals(listOf(Step.ONE_MINUTE, Step.FIVE_MINUTES), listOf(145L, 24 * 60).map { Step.AUTO.resolve(zoom(it), few = false) })
+        assertEquals(listOf(Step.ONE_MINUTE, Step.FIVE_MINUTES, Step.QUARTER), listOf(30L, 145, 600).map { Step.AUTO.resolve(zoom(it), few = true) })
+        assertEquals(145, Step.ONE_MINUTE.starts(zoom(145)).count())
+    }
+
     private fun steps(step: Step, from: String, to: String) =
         step.starts(Period.Fixed(LocalDate.parse(from), LocalDate.parse(to)).window(now)).toList()
 

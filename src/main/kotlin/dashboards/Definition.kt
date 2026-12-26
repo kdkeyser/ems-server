@@ -120,11 +120,16 @@ sealed interface Period {
         @Serializable(with = DateSerializer::class) val from: LocalDate,
         @Serializable(with = DateSerializer::class) val to: LocalDate,
     ) : Period
+
+    /** From one moment to another, in seconds since 1970, [to] not included. For zooming in; never saved. */
+    @Serializable @SerialName("exact")
+    data class Exact(val from: Long, val to: Long) : Period
 }
 
 fun Period.check() = when (this) {
     is Period.Relative -> Unit
     is Period.Fixed -> refuseIf(from > to || from < FIRST_DAY || to > LAST_DAY, DashboardError.bad_period)
+    is Period.Exact -> refuseIf(from >= to || from < FIRST_DAY.toEpochDay() * 86_400 || to > LAST_DAY.toEpochDay() * 86_400, DashboardError.bad_period)
 }
 
 /** [id] only tells the charts of one dashboard apart. Without a [period], that of the dashboard counts. */
@@ -140,6 +145,7 @@ fun DashboardBody.check() {
     refuseIf(name.length > MAX_TEXT || charts.any { it.title.length > MAX_TEXT }, DashboardError.text_too_long)
     refuseIf(charts.size > MAX_CHARTS, DashboardError.too_many_charts)
     refuseIf(charts.distinctBy { it.id }.size != charts.size, DashboardError.invalid_input)
+    refuseIf((charts.map { it.period } + period).any { it is Period.Exact }, DashboardError.bad_period)
     period.check()
     for (chart in charts) {
         chart.period?.check()

@@ -54,8 +54,12 @@ describe('over time', () => {
   });
 
   test('steps are named for the clock at home', () => {
-    expect(stepNames('hour', hours(4)).map((s) => s.short)).toEqual(['00:00', '', '', '03:00']);
+    expect(stepNames('hour', hours(24)).map((s) => s.short).filter(Boolean)).toEqual(['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00']);
     expect(stepNames('hour', hours(24 * 7)).filter((s) => s.short).map((s) => s.short)).toHaveLength(7);
+    // Zoomed in, more often than every 3 hours.
+    const minutes = (from: number, n: number) => Array.from({ length: n }, (_, i) => midnight + 60 * (from + i));
+    expect(stepNames('one_minute', minutes(850, 145)).map((s) => s.short).filter(Boolean)).toEqual(['14:30', '15:00', '15:30', '16:00', '16:30']);
+    expect(stepNames('one_minute', minutes(858, 6)).map((s) => s.short)).toEqual(['14:18', '14:19', '14:20', '14:21', '14:22', '14:23']);
     expect(stepNames('hour', [midnight + 3600])[0]!.long).toBe('Mon, Dec 21 01:00');
     expect(stepNames('week', [midnight])[0]!.long).toBe('Week of Dec 21, 2026');
     language('nl-BE');

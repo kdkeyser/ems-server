@@ -15,6 +15,7 @@ It is an experiment, kept apart so that it can be removed.
 | Table `ems_dashboards`, `/api/dashboards` | `DashboardStore.kt`, `DashboardApi.kt` |
 | Data → ECharts settings | `web/src/dashboards/options.ts` |
 | What the form offers | `web/src/dashboards/rules.ts` |
+| Zooming: drag → steps; steps → range | `EChart.tsx`; `selected` in `web/src/dashboards/rules.ts` |
 | Pages and form | the `.tsx` files beside it; `EChart.tsx` alone touches ECharts |
 
 A new measurement, calculation or step starts in `Definition.kt` or `Periods.kt`. The compiler, and `DefinitionTest`

@@ -8,7 +8,7 @@ export type Measurement = (typeof measurements)[number];
 export const calculations = ['average', 'lowest', 'highest', 'energy'] as const;
 export type Calculation = (typeof calculations)[number];
 
-export const steps = ['auto', 'five_minutes', 'quarter', 'hour', 'day', 'week', 'month'] as const;
+export const steps = ['auto', 'one_minute', 'five_minutes', 'quarter', 'hour', 'day', 'week', 'month'] as const;
 export type Step = (typeof steps)[number];
 
 export const styles = ['lines', 'area', 'bars'] as const;
@@ -34,12 +34,15 @@ export type OverTime = Extract<Content, { type: 'over_time' }>;
 /** Of a fixed period, `to` is included. */
 export type Period = { type: 'relative'; range: Range } | { type: 'fixed'; from: string; to: string };
 
+/** Zoomed in: from one moment to another, in seconds, `to` not included. Can be asked for, but not saved. */
+export type Exact = { type: 'exact'; from: number; to: number };
+export type QueryPeriod = Period | Exact;
+
 export type Chart = { id: number; title: string; wide: boolean; period: Period | null; content: Content };
 export type DashboardBody = { name: string; shared: boolean; period: Period; charts: Chart[] };
 export type Dashboard = DashboardBody & { id: number; version: number; owner: string; mine: boolean };
 export type Summary = { id: number; name: string; owner: string; mine: boolean; shared: boolean };
 
 /** W, Wh or %. Times are the start of each step, in seconds. Null: no readings, or no such device. */
-export type ChartData =
-  | { type: 'over_time'; from: number; to: number; step: Exclude<Step, 'auto'>; times: number[]; values: (number | null)[][] }
-  | { type: 'heatmap'; values: (number | null)[][] };
+export type ChartData = OverTimeData | { type: 'heatmap'; values: (number | null)[][] };
+export type OverTimeData = { type: 'over_time'; from: number; to: number; step: Exclude<Step, 'auto'>; times: number[]; values: (number | null)[][] };

@@ -24,7 +24,7 @@ private fun Application.configureTestOcppServer() {
         masking = false
     }
     val db = io.konektis.ocpp.freshTestDb()
-    val cfg = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+    val cfg = OcppConfig(heartbeatInterval = 300,
         callTimeoutSeconds = 1, acceptUnknownChargePoints = true, autoProbeOnBoot = false)
     val service = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db), cfg)
         .also { it.initStores() }
@@ -465,7 +465,7 @@ class OcppServerTest {
                 masking = false
             }
             val db = io.konektis.ocpp.freshTestDb()
-            val cfg = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+            val cfg = OcppConfig(heartbeatInterval = 300,
                 callTimeoutSeconds = 1, acceptUnknownChargePoints = false, autoProbeOnBoot = false)
             val service = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db), cfg)
                 .also { it.initStores() }
@@ -489,7 +489,7 @@ class OcppServerTest {
     fun aRevokedChargerCanStillReportThatChargingStopped() = testApplication {
         val db = io.konektis.ocpp.freshTestDb()
         val service = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db),
-            OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60, callTimeoutSeconds = 1,
+            OcppConfig(heartbeatInterval = 300, callTimeoutSeconds = 1,
                 acceptUnknownChargePoints = true, autoProbeOnBoot = false)).also { it.initStores() }
         application { install(WebSockets); configureOcppServer(service) }
         val client = createClient { install(ClientWebSockets) }

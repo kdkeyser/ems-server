@@ -13,15 +13,6 @@ import { SchemaForm, SchemaValues, toBody, toDraft, type Problem } from './confi
 const several: Record<DeviceKind, boolean> = { solar: true, charger: false, battery: false, heatPump: false, car: false };
 const editable: Record<ConfigSource, boolean> = { database: true, file: false };
 
-/** Nothing on the server uses these, so they are not shown, and sent back as they were. */
-const UNUSED = ['enabled', 'connectionTimeout'];
-const withoutUnused = (fields: FieldSchema[]): FieldSchema[] => fields.map((field) =>
-  (field.name === 'ocpp' ? { ...field, fields: field.fields?.filter(({ name }) => !UNUSED.includes(name)) } : field));
-const withUnused = (settings: Values, before: Values): Values => ({
-  ...settings,
-  ocpp: { ...Object.fromEntries(Object.entries(before).filter(([name]) => UNUSED.includes(name))), ...(settings.ocpp as Values) },
-});
-
 type Editing = {
   title: string;
   /** Where the fields are: for their labels, and in the server's problems. */
@@ -56,7 +47,7 @@ export function ConfigurationPage() {
   const { config, version } = data;
   const canEdit = editable[data.source];
   const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, ocpp: config.ocpp };
-  const settingsFields = withoutUnused(schema.settings.fields);
+  const settingsFields = schema.settings.fields;
   const change = (next: Editing) => canEdit && <Button size="small" onClick={() => setEditing(next)}>{t.change}</Button>;
 
   const editDevice = (kind: DeviceKind, index: number): Editing => {
@@ -103,7 +94,7 @@ export function ConfigurationPage() {
       <Section title={t.settings}>
         <Item actions={change({
           title: t.settings, path: 'settings', prefix: '', fields: settingsFields, value: settings,
-          save: (body) => api.saveSettings(version, withUnused(body, config.ocpp)),
+          save: (body) => api.saveSettings(version, body),
         })}>
           <SchemaValues path="settings" fields={settingsFields} value={settings} />
         </Item>

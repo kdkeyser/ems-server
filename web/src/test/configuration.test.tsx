@@ -160,19 +160,6 @@ describe('settings', () => {
     expect(server.config.config.grid).toEqual({ type: 'P1HomeWizard', host: '10.0.0.99' });
   });
 
-  test('that nothing uses are not shown, and are kept', async () => {
-    const { server, user } = await setup();
-    const before = structuredClone(server.config.config.ocpp);
-    expect(section('Settings').queryByText(/connectionTimeout|^enabled$|77/)).toBeNull();
-    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
-    const form = await dialog();
-    expect(form.queryByText(/connectionTimeout|^enabled$/)).toBeNull();
-    await user.click(form.getByRole('switch', { name: /Any charge card/ }));
-    await user.click(form.getByRole('button', { name: 'Save' }));
-    await closed();
-    expect(server.config.config.ocpp).toEqual({ ...before, acceptUnknownIdTags: false });
-  });
-
   test('from a file are all visible, and nothing can be changed', async () => {
     await setup((s) => { s.config.source = 'file'; });
     expect(screen.getByText(/config\.yaml/)).toBeTruthy();

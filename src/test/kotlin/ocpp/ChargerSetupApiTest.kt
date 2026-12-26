@@ -24,7 +24,7 @@ class ChargerSetupApiTest {
     private val transactions = TransactionStore(db)
     private val ocpp = OcppService(
         ChargePointStore(db), IdTagStore(db), transactions,
-        OcppConfig(true, 300, 60, callTimeoutSeconds = 0, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
+        OcppConfig(300, callTimeoutSeconds = 0, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
     ).also { it.initStores() }
 
     private fun asAdmin(test: suspend HttpClient.() -> Unit) = testApplication {

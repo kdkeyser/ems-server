@@ -1,5 +1,8 @@
 package io.konektis.ocpp.db
 
+import io.konektis.db.dbQuery
+import io.konektis.db.openDatabase
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

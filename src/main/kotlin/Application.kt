@@ -14,7 +14,7 @@ import io.konektis.config.ConfigStore
 import io.konektis.config.configureConfigApi
 import io.konektis.config.externalConfigFile
 import io.konektis.config.loadConfig
-import io.konektis.ocpp.db.openDatabase
+import io.konektis.db.openDatabase
 import io.konektis.users.RESET_PASSWORD_COMMAND
 import io.konektis.users.SessionService
 import io.konektis.users.UserService
@@ -113,7 +113,13 @@ class Main : Klogging {
 
         // On a normal stop or restart. A hard kill or power loss is out of scope: no software can write
         // 803 when the process is gone, and the SMA watchdog is too slow.
-        Runtime.getRuntime().addShutdownHook(Thread { runBlocking { handBack(reloadMutex) { worldHolder.current } } })
+        Runtime.getRuntime().addShutdownHook(Thread {
+            runBlocking {
+                // Next to it, not after it: the readings of the last seconds must not wait for a device that hangs.
+                launch { component.historyWriter.close() }
+                handBack(reloadMutex) { worldHolder.current }
+            }
+        })
 
         coroutineScope {
             energyManager.loadControl()

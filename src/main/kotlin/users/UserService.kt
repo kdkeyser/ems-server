@@ -1,7 +1,7 @@
 package io.konektis.users
 
 import io.klogging.Klogging
-import io.konektis.ocpp.db.dbQuery
+import io.konektis.db.dbQuery
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

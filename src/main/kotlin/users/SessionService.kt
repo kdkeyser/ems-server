@@ -1,6 +1,6 @@
 package io.konektis.users
 
-import io.konektis.ocpp.db.dbQuery
+import io.konektis.db.dbQuery
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.and

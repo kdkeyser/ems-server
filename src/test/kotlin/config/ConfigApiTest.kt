@@ -30,7 +30,7 @@ class ConfigApiTest {
     private fun baseConfig(source: ConfigSource) = Config(
         grid = Grid(GridMeterType.P1HomeWizard, "192.168.1.1"),
         devices = Devices(),
-        ocpp = OcppConfig(true, 300, 60),
+        ocpp = OcppConfig(300),
         websocket = WebSocketConfig("admin", "secret"),
         configSource = source,
     )
@@ -133,7 +133,7 @@ class ConfigApiTest {
         val store = ConfigStore(freshTestDb()).also { it.init() }
         installApi(ConfigService(baseConfig(ConfigSource.file), store).also { it.resolve() })
         val solar = json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1"))
-        val settings = json.encodeToString(Settings(OcppConfig(true, 300, 60), StrategyType.SurplusPriority, 5_000))
+        val settings = json.encodeToString(Settings(OcppConfig(300), StrategyType.SurplusPriority, 5_000))
         val writes = listOf(
             Triple(HttpMethod.Put, "/grid", json.encodeToString(Grid(GridMeterType.P1HomeWizard, "10.0.0.9"))),
             Triple(HttpMethod.Put, "/settings", settings),
@@ -217,6 +217,7 @@ class ConfigApiTest {
             contentType(ContentType.Application.Json)
             setBody(body)
         }
+        // With two fields that no longer exist: a page that was opened before the update still sends them.
         fun settings(strategy: String, heartbeat: Int) =
             """{"ocpp":{"enabled":true,"heartbeatInterval":$heartbeat,"connectionTimeout":60},"strategy":"$strategy","pollIntervalMs":5000}"""
         assertEquals(HttpStatusCode.OK, save("/api/config/settings?version=$seen", settings("SimpleGridCompensation", 300)).status)

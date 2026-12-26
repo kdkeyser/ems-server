@@ -117,6 +117,11 @@ configurations.all {
 tasks.withType<Test> {
     // Compared with the server by WireNamesTest and ConfigSchemaTest.
     inputs.files("web/src/wire.ts", "web/src/test/schema.json", fileTree("android/app/src/main/kotlin/io/konektis/ems/data/model"))
+    // Fixtures that tests here compare with what the server sends: for the phone app (wire/) and the web app.
+    inputs.files(fileTree("wire"), "web/src/test/historyWire.ts", "web/src/dashboards/test/wire.ts", fileTree("deploy/grafana"), "deploy/clickhouse-init.sql")
+    // REQUIRE_DOCKER=1 makes the SQL tests fail instead of skip when no container can be started.
+    inputs.property("requireDocker", System.getenv("REQUIRE_DOCKER") ?: "")
+    inputs.property("updateFixtures", System.getenv("UPDATE_FIXTURES") ?: "")
     // MockK/ByteBuddy must self-attach to instrument final classes on JDK 21+; allow it explicitly.
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Dnet.bytebuddy.experimental=true")
 }

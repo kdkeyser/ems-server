@@ -15,7 +15,7 @@ class OcppServiceTest {
         newServiceOn(freshTestDb(), acceptCp, acceptTags)
 
     private fun newServiceOn(db: Database, acceptCp: Boolean = true, acceptTags: Boolean = true): OcppService {
-        val cfg = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+        val cfg = OcppConfig(heartbeatInterval = 300,
             callTimeoutSeconds = 1, acceptUnknownChargePoints = acceptCp, acceptUnknownIdTags = acceptTags,
             autoProbeOnBoot = false)
         return OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db), cfg)
@@ -153,7 +153,7 @@ class OcppServiceTest {
         val db = freshTestDb()
         val svc = OcppService(
             ChargePointStore(db), IdTagStore(db), TransactionStore(db),
-            OcppConfig(true, 300, 60, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
+            OcppConfig(300, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
         ).also { it.initStores() }
         val tag = svc.listIdTags().single { it.idTag == "EMS" }
         assertEquals(AuthorizationStatus.Accepted, tag.status)
@@ -164,7 +164,7 @@ class OcppServiceTest {
         val db = freshTestDb()
         val svc = OcppService(
             ChargePointStore(db), IdTagStore(db), TransactionStore(db),
-            OcppConfig(true, 300, 60, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
+            OcppConfig(300, acceptUnknownChargePoints = true, autoProbeOnBoot = false),
         ).also { it.initStores() }
         svc.registerSession("CP1", mockk(relaxed = true))
         // Charger reports an in-flight transaction the server never issued (recovered after restart).
@@ -247,7 +247,7 @@ class OcppServiceTest {
     @Test
     fun `OCPP options apply to the next message`() = runTest {
         val db = freshTestDb()
-        var options = OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60,
+        var options = OcppConfig(heartbeatInterval = 300,
             acceptUnknownChargePoints = true, acceptUnknownIdTags = true, autoProbeOnBoot = false)
         val svc = OcppService(ChargePointStore(db), IdTagStore(db), TransactionStore(db)) { options }.also { it.initStores() }
         svc.registerSession("CP", mockk(relaxed = true))

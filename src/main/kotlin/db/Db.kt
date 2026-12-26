@@ -1,4 +1,4 @@
-package io.konektis.ocpp.db
+package io.konektis.db
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

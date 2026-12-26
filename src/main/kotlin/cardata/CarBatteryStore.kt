@@ -1,6 +1,6 @@
 package io.konektis.cardata
 
-import io.konektis.ocpp.db.dbQuery
+import io.konektis.db.dbQuery
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.core.eq

@@ -27,7 +27,7 @@ import kotlin.test.*
 class RolesTest {
     private val db = freshTestDb()
     private val ocpp = OcppService(
-        ChargePointStore(db), IdTagStore(db), TransactionStore(db), OcppConfig(true, 300, 60, autoProbeOnBoot = false),
+        ChargePointStore(db), IdTagStore(db), TransactionStore(db), OcppConfig(300, autoProbeOnBoot = false),
     ).also { it.initStores() }
     private val energyManager = EnergyManager(
         io.konektis.devices.World(mockk(relaxed = true), null, emptyMap(), null, null),
@@ -36,7 +36,7 @@ class RolesTest {
     private val fileConfig = Config(
         grid = Grid(GridMeterType.P1HomeWizard, "192.168.1.1"),
         devices = Devices(),
-        ocpp = OcppConfig(true, 300, 60),
+        ocpp = OcppConfig(300),
         websocket = WebSocketConfig("yaml-user", "yaml-password"),
         clickhouse = ClickHouseConfig(password = "ch-password"),
         configSource = ConfigSource.database,

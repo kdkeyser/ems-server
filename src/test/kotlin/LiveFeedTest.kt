@@ -231,5 +231,5 @@ class LiveFeedTest {
 fun webTestConfig(charger: Boolean = true) = Config(
     grid = Grid(GridMeterType.P1HomeWizard, "127.0.0.1"),
     devices = Devices(charger = if (charger) listOf(Charger(ChargerType.OCPP, "Garage", chargingCurrent = ChargingCurrent(5.5, 32.9), chargePointId = "CP1")) else emptyList()),
-    ocpp = OcppConfig(true, 300, 60),
+    ocpp = OcppConfig(300),
 )

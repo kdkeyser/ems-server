@@ -1,6 +1,6 @@
 package io.konektis.ocpp
 
-import io.konektis.ocpp.db.openDatabase
+import io.konektis.db.openDatabase
 import org.jetbrains.exposed.v1.jdbc.Database
 import java.io.File
 

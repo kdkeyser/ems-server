@@ -6,9 +6,7 @@
 configSource: file
 
 ocpp:
-  enabled: true
   heartbeatInterval: 300
-  connectionTimeout: 60
 
 database:
   path: ems.db

@@ -42,12 +42,13 @@ src/main/kotlin/
 ├── ems/
 │   ├── EMSState.kt         # Snapshot of all device power values at one point in time
 │   ├── EnergyManager.kt    # Reads World state, emits EMSState, applies ControlDecisions
-│   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions
+│   ├── Strategy.kt         # Strategy interface + WorldSnapshot + ControlDecisions; balanceGrid() for the battery alone
 │   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
 │   ├── Lasting.kt         # How long something goes on without a break, for every delay
 │   └── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
 ├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
-├── history/                # ClickHouse history: writer, GET /history (raw readings), /api/history (web page /energy)
+├── db/                     # openDatabase() and dbQuery(), for everything stored in SQLite
+├── history/                # ClickHouse history: writer, /api/history (web page /energy)
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/
     ├── OcppMessages.kt     # OCPP 1.6J message types (serialisable data classes)
@@ -65,7 +66,7 @@ See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to 
 See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
 See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
 See [docs/dashboards.md](docs/dashboards.md) for the dashboards users build themselves, and how to remove that feature.
-See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store and the `GET /history` API.
+See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store.
 See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for the LAN-only Grafana dashboards over the ClickHouse history.
 
 ## Device Communication Protocols
@@ -110,7 +111,12 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   `ConfigService` when it is used, or follow `configFlow`. A new validation rule belongs in `validate()`;
   one in `structuralErrors()` also runs at boot and can stop a server whose config worked before.
 - **History**: solar is stored positive, like in `EMSState`. Days are Belgian days (`HOME_ZONE`), in the server,
-  the web app and Grafana's queries; the containers run in UTC. The page is `/energy`, because `/history` is the API.
+  the web app and Grafana's queries; the containers run in UTC. The page is `/energy`; `/history` was an API that no longer exists.
+- **Tests that need a container** (all SQL against ClickHouse) skip without one. Set `REQUIRE_DOCKER=1` to make
+  them fail instead, as before a release. New ones use `withClickHouse` (`TestClickHouse.kt`).
+- **Fixtures written by server tests**: `wire/` (phone app) and `web/src/test/historyWire.ts`, `schema.json`,
+  `web/src/dashboards/test/wire.ts` (web app). A changed answer fails the server test; `UPDATE_FIXTURES=1` renews
+  the web ones, and the other side's tests then show what breaks.
 - **House usage is unknown while the solar or battery reading is missing**, instead of wrong. `houseSql()` decides it
   per minute, for the History page and the dashboards; a device counts from its first reading until a week after its last.
 - **Dashboards are removable**: `web/src/dashboards/` and the package `io.konektis.dashboards` may use the rest, but

@@ -12,7 +12,7 @@ private fun warnCfg(
 ) = Config(
     grid = Grid(GridMeterType.P1HomeWizard, "host"),
     devices = devices,
-    ocpp = OcppConfig(true, 300, 60),
+    ocpp = OcppConfig(300),
     websocket = websocket,
 )
 

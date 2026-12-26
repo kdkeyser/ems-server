@@ -95,7 +95,7 @@ devices:
 | `WS /status-ws` | none | Read-only live device status, for the phone app. |
 | `WS /api/live` | Web session | Everything the web app's Home page shows, live. |
 | `PUT /api/charging` · `PUT /api/mode` | Web session; mode needs admin | Start/stop charging, solar or fixed current; automatic/manual. |
-| `GET /history` | Sign-in | Power history (ClickHouse). Params `range` (`1h`…`365d`) and `resolution` (`5s`/`1m`). Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
+| `GET /api/history` · `GET /api/history/power` | Web session | Energy per day, week, month or year, and power over a day, for the History page. Returns `503` when ClickHouse is disabled. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md). |
 | `/api/config/*` | Sign-in, admin | Device and settings configuration, and the state of the car connection. See [docs/runtime-config-api.md](docs/runtime-config-api.md). |
 | `/api/chargers` · `/api/idtags` · `/api/sessions` | Web session, admin | Charger setup: allow-list, reset, charge cards, last sessions. |
 | `WS /ocpp/{id}` · `WS /ocpp/1.6/{id}` | OCPP subprotocol | OCPP 1.6J endpoints that charge points dial into (subprotocol `ocpp1.6`). |
@@ -126,9 +126,8 @@ configuring a charge point.
 ## Power history (ClickHouse)
 
 When `clickhouse.enabled: true`, every 5-second tick is written to ClickHouse (grid, solar,
-charger, heat-pump, battery power and battery charge %). The `GET /history` API serves it to
-the app's charts at `5s` or `1m` resolution, with TTL'd raw rows and indefinitely-retained
-1-minute aggregates. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md).
+charger, heat-pump, battery power and battery charge %). Raw rows expire; averages per minute are kept. The History page, the
+dashboards and Grafana read them. See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md).
 
 ## Grafana dashboards
 

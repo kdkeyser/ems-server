@@ -19,6 +19,7 @@ import io.konektis.ems.EnergyManager
 import io.konektis.ems.Strategy
 import io.konektis.history.HistoryRepository
 import io.konektis.history.HistoryWriter
+import io.konektis.history.clickHouseClient
 import io.konektis.ocpp.OcppService
 import io.konektis.ocpp.db.ChargePointStore
 import io.konektis.ocpp.db.ControlStore
@@ -112,8 +113,4 @@ interface AppModule {
     @ApplicationScope
     @Provides
     fun provideHistoryRepository(config: Config): HistoryRepository = HistoryRepository(config.clickhouse, clickHouseClient())
-
-    private fun clickHouseClient() = HttpClient(CIO) {
-        install(HttpTimeout) { connectTimeoutMillis = 10_000; requestTimeoutMillis = 30_000 }
-    }
 }

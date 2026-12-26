@@ -6,7 +6,6 @@ import io.konektis.ems.EnergyManager
 import io.konektis.users.SessionService
 import io.konektis.users.UserService
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.createRouteScopedPlugin
 import io.ktor.server.application.install

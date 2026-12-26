@@ -3,7 +3,7 @@ package io.konektis.di
 import io.konektis.config.ConfigService
 import io.konektis.config.ConfigStore
 import io.konektis.config.loadConfig
-import io.konektis.ocpp.db.openDatabase
+import io.konektis.db.openDatabase
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertSame

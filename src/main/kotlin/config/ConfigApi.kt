@@ -7,7 +7,6 @@ import io.konektis.RefusedException
 import io.konektis.cardata.CarDataService
 import io.konektis.cardata.CarState
 import io.konektis.explainingRefusals
-import io.konektis.receiveBody
 import io.konektis.signedIn
 import io.konektis.users.Permission
 import io.konektis.withPermission
@@ -93,14 +92,15 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
 
                 put("/grid") {
                     call.explainingRefusals {
-                        val grid = receiveBody<Grid>()
+                        val grid = readingInput { json.decodeFromString<Grid>(receiveText()) }
                         applyChange { it.copy(grid = grid) }
                     }
                 }
 
                 put("/settings") {
                     call.explainingRefusals {
-                        val s = receiveBody<Settings>()
+                        // Like the devices: fields that no longer exist are ignored, so a page opened before an update still saves.
+                        val s = readingInput { json.decodeFromString<Settings>(receiveText()) }
                         applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs) }
                     }
                 }

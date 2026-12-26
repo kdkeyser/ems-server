@@ -103,9 +103,7 @@ data class Devices(
 
 @Serializable
 data class OcppConfig(
-    val enabled: Boolean,
     val heartbeatInterval: Int,
-    val connectionTimeout: Int,
     val callTimeoutSeconds: Int = 30,
     val acceptUnknownChargePoints: Boolean = false,
     val acceptUnknownIdTags: Boolean = true,

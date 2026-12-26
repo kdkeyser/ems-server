@@ -183,7 +183,7 @@ function Sessions({ sessions }: { sessions: ChargingSession[] }) {
           {sessions.map((s) => (
             <TableRow key={`${s.chargerId} ${s.id}`}>
               <TableCell>{started.format(s.startedAt)}</TableCell>
-              <TableCell align="right">{s.energyWh === null ? t.running : formatEnergy(s.energyWh)}</TableCell>
+              <TableCell align="right">{s.stoppedAt === null ? t.running : s.energyWh === null ? '–' : formatEnergy(s.energyWh)}</TableCell>
               <TableCell sx={{ overflowWrap: 'anywhere' }}>{s.idTag ?? '—'}</TableCell>
             </TableRow>
           ))}

@@ -1,5 +1,7 @@
 package io.konektis.ocpp.db
 
+import io.konektis.db.dbQuery
+
 import io.konektis.ChargerMode
 import io.konektis.ManagerMode
 import io.konektis.ocpp.AuthorizationStatus

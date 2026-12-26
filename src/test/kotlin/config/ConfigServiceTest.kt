@@ -26,7 +26,7 @@ class ConfigServiceTest {
     ) = Config(
         grid = Grid(GridMeterType.P1HomeWizard, gridHost),
         devices = Devices(),
-        ocpp = OcppConfig(true, 300, 60),
+        ocpp = OcppConfig(300),
         websocket = WebSocketConfig("user", wsPassword),
         database = DatabaseConfig(dbPath),
         configSource = source,

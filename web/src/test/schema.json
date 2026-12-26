@@ -33,23 +33,7 @@
                 "enumValues": null,
                 "fields": [
                     {
-                        "name": "enabled",
-                        "type": "boolean",
-                        "required": true,
-                        "nullable": false,
-                        "enumValues": null,
-                        "fields": null
-                    },
-                    {
                         "name": "heartbeatInterval",
-                        "type": "int",
-                        "required": true,
-                        "nullable": false,
-                        "enumValues": null,
-                        "fields": null
-                    },
-                    {
-                        "name": "connectionTimeout",
                         "type": "int",
                         "required": true,
                         "nullable": false,

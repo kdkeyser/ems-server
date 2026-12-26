@@ -39,7 +39,7 @@ import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
 class OcppWireTest {
     private fun service(db: Database = freshTestDb()) = OcppService(
         ChargePointStore(db), IdTagStore(db), TransactionStore(db),
-        OcppConfig(enabled = true, heartbeatInterval = 300, connectionTimeout = 60, callTimeoutSeconds = 1,
+        OcppConfig(heartbeatInterval = 300, callTimeoutSeconds = 1,
             acceptUnknownChargePoints = true, autoProbeOnBoot = false),
     ).also { it.initStores() }
 

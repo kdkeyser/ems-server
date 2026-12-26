@@ -46,7 +46,7 @@ class ConfigReloaderTest {
             solar = listOf(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1")),
             charger = listOf(Charger(ChargerType.OCPP, "Garage", chargingCurrent = ChargingCurrent(6.0, 16.0), chargePointId = "CP1")),
         ),
-        ocpp = OcppConfig(true, 300, 60),
+        ocpp = OcppConfig(300),
         configSource = ConfigSource.database,
     )
     private val renamed = base.copy(devices = base.devices.copy(solar = listOf(base.devices.solar[0].copy(name = "Shed"))))

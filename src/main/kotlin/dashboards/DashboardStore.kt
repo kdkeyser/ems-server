@@ -1,6 +1,6 @@
 package io.konektis.dashboards
 
-import io.konektis.ocpp.db.dbQuery
+import io.konektis.db.dbQuery
 import io.konektis.users.Users
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

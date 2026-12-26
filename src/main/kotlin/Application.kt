@@ -5,6 +5,7 @@ import io.klogging.Level
 import io.klogging.config.loggingConfiguration
 import io.klogging.rendering.RENDER_SIMPLE
 import io.klogging.sending.STDOUT
+import io.konektis.cardata.CarDataService
 import io.konektis.devices.World
 import io.konektis.config.ClickHouseConfig
 import io.konektis.config.ConfigReloader
@@ -148,6 +149,7 @@ class Main : Klogging {
                         component.historyRepository, config.clickhouse,
                         configService,
                         users, SessionService(database),
+                        component.carDataService,
                     )
                 }
                 server.start(wait = true)
@@ -163,6 +165,7 @@ fun Application.module(
     historyRepository: HistoryRepository, clickhouse: ClickHouseConfig,
     configService: io.konektis.config.ConfigService,
     users: UserService, sessions: SessionService,
+    car: CarDataService,
 ) {
     install(ContentNegotiation) { json() }
     configureSecurity(users, sessions)
@@ -174,7 +177,7 @@ fun Application.module(
     configureOcppServer(ocppService)
     configureChargerSetupApi(ocppService)
     configureHistoryAuthenticated(clickhouse, historyRepository)
-    configureConfigApi(configService)
+    configureConfigApi(configService, car)
     configureWebApp()
     configureMonitoring()
 }

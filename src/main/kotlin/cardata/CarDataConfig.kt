@@ -1,5 +1,6 @@
 package io.konektis.cardata
 
+import io.konektis.config.Car
 import kotlinx.serialization.Serializable
 
 /**
@@ -24,3 +25,12 @@ data class CarDataConfig(
         return this
     }
 }
+
+fun Car.toCarDataConfig() = CarDataConfig(
+    enabled = enabled,
+    clientId = clientId,
+    vin = vin,
+    socDescriptor = CarDataEndpoints.SOC_DESCRIPTOR,
+    brokerHost = brokerHost,
+    brokerPort = brokerPort,
+)

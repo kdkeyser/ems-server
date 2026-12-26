@@ -4,6 +4,8 @@ import io.ktor.http.*
 import io.ktor.server.application.*
 import io.konektis.ApiError
 import io.konektis.RefusedException
+import io.konektis.cardata.CarDataService
+import io.konektis.cardata.CarState
 import io.konektis.explainingRefusals
 import io.konektis.receiveBody
 import io.konektis.signedIn
@@ -41,7 +43,7 @@ private data class ErrorBody(val error: ApiError, val message: String)
  * are rejected (409). A successful mutation in `database` mode hot-reloads the live device graph
  * (Phase 3): `ConfigService.update` publishes on `configFlow`, which rebuilds and swaps the `World`.
  */
-fun Application.configureConfigApi(configService: ConfigService) {
+fun Application.configureConfigApi(configService: ConfigService, car: CarDataService? = null) {
     val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     // Derived from the @Serializable config model; stable for the process lifetime, so build once.
     val schemaJson = json.encodeToString(ConfigSchemaBuilder.build())
@@ -83,6 +85,16 @@ fun Application.configureConfigApi(configService: ConfigService) {
                         val candidate = receiveBody<Config>()
                         applyChange { candidate }
                     }
+                }
+
+                // How the connection to the car is doing, including the approval BMW asks for.
+                get("/car-state") {
+                    val state = car?.stateFlow?.value ?: CarState.Off
+                    call.respondText(json.encodeToString<CarState>(state), ContentType.Application.Json)
+                }
+                post("/car-state/retry") {
+                    car?.retry()
+                    call.respond(HttpStatusCode.NoContent)
                 }
 
                 get("/grid") { call.respondText(json.encodeToString(current().grid), ContentType.Application.Json) }

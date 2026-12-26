@@ -1,5 +1,7 @@
 package io.konektis
 
+import io.konektis.cardata.CarFailure
+import io.konektis.cardata.CarState
 import io.konektis.config.ValidationCode
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.ocpp.ChargePointStatus
@@ -7,6 +9,7 @@ import io.konektis.users.Permission
 import io.konektis.users.Role
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.descriptors.elementNames
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +40,7 @@ class WireNamesTest {
 
     private fun phoneNames(file: String, enum: String) = Regex("\\b[A-Z]\\w*").findAll(phone(file, enum)).map { it.value }.toSet()
 
+    @OptIn(ExperimentalSerializationApi::class)
     @Test fun `the web app knows every value the server sends`() {
         assertEquals(ApiError.entries.map { it.name }.toSet(), web("errorCodes"))
         assertEquals(names(ValidationCode.serializer()), web("validationCodes"))
@@ -47,6 +51,8 @@ class WireNamesTest {
         assertEquals(names(DeviceCategory.serializer()), web("deviceCategories"))
         assertEquals(names(ChargerConnection.serializer()), web("chargerConnections"))
         assertEquals(ChargePointStatus.entries.map { it.name }.toSet(), web("connectorStatuses"))
+        assertEquals(names(CarFailure.serializer()), web("carFailures"))
+        assertEquals(CarState.serializer().descriptor.getElementDescriptor(1).elementNames.toSet(), web("carStates"))
     }
 
     @Test fun `the phone app knows every value the server sends`() {

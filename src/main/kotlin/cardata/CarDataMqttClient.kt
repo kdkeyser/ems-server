@@ -5,9 +5,13 @@ import com.hivemq.client.mqtt.MqttGlobalPublishFilter
 import com.hivemq.client.mqtt.datatypes.MqttQos
 import io.klogging.Klogging
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -23,15 +27,21 @@ import kotlin.time.Duration.Companion.seconds
 class CarDataMqttClient(
     private val config: CarDataConfig,
     private val auth: CarDataAuth,
+    private val report: (CarState) -> Unit = {},
     private val reconnectBackoff: Duration = 10.seconds,
-) : Klogging {
+) : Klogging, CarConnection {
 
-    /** Connect, subscribe, and feed each message to [onMessage]; reconnects forever on drop/expiry. */
-    suspend fun run(onMessage: suspend (String) -> Unit) {
+    /** Connect, subscribe, and feed each message to [onMessage]; reconnects on drop/expiry.
+     *  Ends only with a [CarLoginException], when trying again needs a person. */
+    override suspend fun run(onMessage: suspend (String) -> Unit) {
         while (true) {
             try {
                 connectAndCollect(onMessage)
+            } catch (e: CarLoginException) {
+                throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive() // closed on purpose
+                report(CarState.Connecting)
                 logger.warn(e, "BMW CarData MQTT error: ${e.message}; reconnecting")
                 delay(reconnectBackoff)
             }
@@ -49,17 +59,18 @@ class CarDataMqttClient(
             .serverHost(config.brokerHost)
             .serverPort(config.brokerPort)
             .sslWithDefaultConfig()
-            .buildBlocking()
+            .buildAsync()
 
+        val connecting = client.connectWith()
+            .simpleAuth()
+                .username(gcid)
+                .password(idToken.toByteArray())
+                .applySimpleAuth()
+            .cleanStart(true)
+            .keepAlive(30)
+            .send()
         try {
-            client.connectWith()
-                .simpleAuth()
-                    .username(gcid)
-                    .password(idToken.toByteArray())
-                    .applySimpleAuth()
-                .cleanStart(true)
-                .keepAlive(30)
-                .send()
+            connecting.wait()
 
             logger.info("BMW CarData MQTT connected, subscribed to $topic")
 
@@ -67,10 +78,12 @@ class CarDataMqttClient(
                 .topicFilter(topic)
                 .qos(MqttQos.AT_MOST_ONCE)
                 .send()
+                .wait()
+            report(CarState.Connected)
 
             // Reconnect before the ID token expires so the next connect uses a fresh one.
             // publishes.next() is blocking; runInterruptible lets coroutine cancellation unblock it.
-            client.publishes(MqttGlobalPublishFilter.SUBSCRIBED).use { publishes ->
+            client.toBlocking().publishes(MqttGlobalPublishFilter.SUBSCRIBED).use { publishes ->
                 withTimeoutOrNull(SESSION_TTL) {
                     while (true) {
                         val publish = runInterruptible(Dispatchers.IO) { publishes.receive() }
@@ -79,8 +92,15 @@ class CarDataMqttClient(
                 }
             }
         } finally {
-            runCatching { client.disconnect() }
+            // Also when we stop waiting before BMW answered, or that connection would stay open unused.
+            connecting.whenComplete { _, _ -> client.disconnect() }
         }
+    }
+
+    private suspend fun <T> CompletableFuture<T>.wait(): T = try {
+        runInterruptible(Dispatchers.IO) { get() }
+    } catch (e: ExecutionException) {
+        throw e.cause ?: e
     }
 
     companion object {

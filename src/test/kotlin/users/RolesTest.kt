@@ -87,6 +87,8 @@ class RolesTest {
         Endpoint(HttpMethod.Get, "/api/config"),
         Endpoint(HttpMethod.Get, "/api/config/schema"),
         Endpoint(HttpMethod.Get, "/api/config/grid"),
+        Endpoint(HttpMethod.Get, "/api/config/car-state"),
+        Endpoint(HttpMethod.Post, "/api/config/car-state/retry"),
         Endpoint(HttpMethod.Get, "/api/config/settings"),
         Endpoint(HttpMethod.Get, "/api/config/devices"),
         Endpoint(HttpMethod.Get, "/api/config/devices/solar"),

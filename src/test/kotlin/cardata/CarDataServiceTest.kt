@@ -1,11 +1,18 @@
 package io.konektis.cardata
 
-import io.mockk.coEvery
-import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import kotlin.test.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CarDataServiceTest {
     private class FakeStore(var saved: CarBattery? = null, val broken: Boolean = false) : CarBatteryStore {
         override fun init() {}
@@ -19,12 +26,21 @@ class CarDataServiceTest {
     private val now = Instant.parse("2026-12-25T12:00:00Z")
     private val store = FakeStore()
 
+    private val config = CarDataConfig(enabled = true, clientId = "cid", vin = "WBA1", socDescriptor = "soc.desc")
+    private val cars = MutableStateFlow(config)
+
     private fun service(
-        store: CarBatteryStore = this.store, enabled: Boolean = true, auth: CarDataAuth = mockk(relaxed = true),
-    ) = CarDataService(
-        CarDataConfig(enabled = enabled, clientId = "cid", vin = "WBA1", socDescriptor = "soc.desc"),
-        store, auth, mockk(relaxed = true), now = { now },
-    )
+        store: CarBatteryStore = this.store, enabled: Boolean = true,
+        connect: (CarDataConfig, (CarState) -> Unit) -> CarConnection = { _, _ -> CarConnection { awaitCancellation() } },
+    ) = CarDataService(cars.also { it.value = config.copy(enabled = enabled) }, store, connect, now = { now })
+
+    /** Runs the service in the background of this test. */
+    private fun TestScope.started(service: CarDataService) = service.also {
+        backgroundScope.launch { it.start() }
+        runCurrent()
+    }
+
+    private suspend fun CarDataService.onMessage(payload: String) = onMessage(payload, config)
 
     private fun message(soc: Int, time: String?) =
         """{"vin":"WBA1","data":{"soc.desc":{"value":$soc${time?.let { ""","timestamp":"$it"""" } ?: ""}}}}"""
@@ -70,25 +86,145 @@ class CarDataServiceTest {
     @Test
     fun `a restart brings back the last level, even while BMW is unreachable`() = runTest {
         val last = CarBattery(64, Instant.parse("2026-12-24T09:00:00Z"))
-        val auth = mockk<CarDataAuth>()
-        coEvery { auth.ensureAuthorized() } throws IllegalStateException("BMW unreachable")
-        val svc = service(FakeStore(last), auth = auth)
-        svc.start()
+        val svc = started(service(FakeStore(last)) { _, _ -> CarConnection { error("BMW unreachable") } })
         assertEquals(last, svc.batteryFlow.value)
     }
 
     @Test
     fun `without CarData there is no level`() = runTest {
-        val svc = service(FakeStore(CarBattery(64, now)), enabled = false)
-        svc.start()
+        val svc = started(service(FakeStore(CarBattery(64, now)), enabled = false))
         assertNull(svc.batteryFlow.value)
     }
 
     @Test
     fun `a database failure does not stop the live level`() = runTest {
-        val svc = service(FakeStore(broken = true))
-        svc.start()
+        val svc = started(service(FakeStore(broken = true)))
         svc.onMessage(message(64, null))
         assertEquals(64, svc.batteryFlow.value?.soc)
+    }
+
+    /** Records which connections were opened and closed, in order. */
+    private inner class Connections {
+        val log = mutableListOf<String>()
+        var report: (CarState) -> Unit = {}
+        var deliver: suspend (String) -> Unit = {}
+        var failWith: Exception? = null
+        fun open(car: CarDataConfig, report: (CarState) -> Unit) = CarConnection { onMessage ->
+            log += "open ${car.vin}"
+            this.report = report
+            deliver = onMessage
+            try {
+                failWith?.let { throw it }
+                awaitCancellation()
+            } finally {
+                log += "close ${car.vin}"
+            }
+        }
+    }
+
+    @Test
+    fun `changed settings close the connection and open a new one, the same settings don't`() = runTest {
+        val connections = Connections()
+        started(service(connect = connections::open))
+        cars.value = config.copy()
+        runCurrent()
+        assertEquals(listOf("open WBA1"), connections.log)
+        cars.value = config.copy(brokerPort = 9001)
+        runCurrent()
+        assertEquals(listOf("open WBA1", "close WBA1", "open WBA1"), connections.log)
+    }
+
+    @Test
+    fun `switching the car off disconnects and clears the level`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        connections.deliver(message(64, null))
+        cars.value = config.copy(enabled = false)
+        runCurrent()
+        assertEquals(listOf("open WBA1", "close WBA1"), connections.log)
+        assertNull(svc.batteryFlow.value)
+        assertEquals(CarState.Off, svc.stateFlow.value)
+    }
+
+    @Test
+    fun `another car never shows the previous one's level`() = runTest {
+        val levels = mutableMapOf("WBA2" to CarBattery(20, now))
+        val store = object : CarBatteryStore {
+            override fun init() {}
+            override suspend fun get(vin: String) = levels[vin]
+            override suspend fun save(vin: String, battery: CarBattery) { levels[vin] = battery }
+        }
+        val connections = Connections()
+        val svc = started(service(store, connect = connections::open))
+        val seen = mutableListOf<Int?>()
+        backgroundScope.launch { svc.batteryFlow.collect { seen += it?.soc } }
+        runCurrent()
+        connections.deliver(message(64, null))
+        runCurrent()
+        cars.value = config.copy(vin = "WBA3")
+        runCurrent()
+        assertNull(svc.batteryFlow.value, "nothing known about this car yet")
+        cars.value = config.copy(vin = "WBA2")
+        runCurrent()
+        assertEquals(20, svc.batteryFlow.value?.soc)
+        assertEquals(listOf(null, 64, null, 20), seen)
+        assertEquals(setOf("WBA1", "WBA2"), levels.keys)
+    }
+
+    @Test
+    fun `reconnecting the same car keeps its level`() = runTest {
+        val connections = Connections()
+        val svc = started(service(FakeStore(broken = true), connect = connections::open))
+        connections.deliver(message(64, null))
+        cars.value = config.copy(brokerPort = 9001)
+        runCurrent()
+        assertEquals(64, svc.batteryFlow.value?.soc)
+    }
+
+    @Test
+    fun `reports the connection's state, and why it stopped`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        assertEquals(CarState.Connecting, svc.stateFlow.value)
+        connections.report(CarState.Connected)
+        assertEquals(CarState.Connected, svc.stateFlow.value)
+        for ((failure, reason) in listOf(
+            CarLoginException(CarFailure.approval_expired, "too late") to CarFailure.approval_expired,
+            IllegalStateException("boom") to CarFailure.error,
+        )) {
+            connections.failWith = failure
+            cars.value = cars.value.copy(brokerPort = cars.value.brokerPort + 1)
+            runCurrent()
+            assertEquals(CarState.Failed(reason), svc.stateFlow.value)
+        }
+    }
+
+    @Test
+    fun `trying again only does something after a failure`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        svc.retry()
+        runCurrent()
+        assertEquals(listOf("open WBA1"), connections.log)
+        connections.failWith = CarLoginException(CarFailure.approval_expired, "too late")
+        cars.value = config.copy(brokerPort = 1)
+        runCurrent()
+        connections.failWith = null
+        svc.retry()
+        runCurrent()
+        assertEquals(CarState.Connecting, svc.stateFlow.value)
+        assertEquals("open WBA1", connections.log.last())
+    }
+
+    @Test
+    fun `a failing car never stops the control loop beside it`() = runTest {
+        var cycles = 0
+        val scope = launch {
+            launch { service(FakeStore(broken = true)) { _, _ -> error("can't even be created") }.start() }
+            launch { repeat(5) { delay(1_000); cycles++ } }
+        }
+        advanceTimeBy(6_000)
+        assertEquals(5, cycles)
+        scope.cancel()
     }
 }

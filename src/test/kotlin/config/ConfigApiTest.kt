@@ -1,5 +1,8 @@
 package io.konektis.config
 
+import io.konektis.cardata.CarDataService
+import io.konektis.cardata.CarFailure
+import io.konektis.cardata.CarState
 import io.konektis.users.testSecurity
 import io.konektis.ocpp.freshTestDb
 import io.ktor.client.request.*
@@ -9,6 +12,10 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.*
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.testing.*
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,11 +38,11 @@ class ConfigApiTest {
     private fun service(source: ConfigSource): ConfigService =
         ConfigService(baseConfig(source), ConfigStore(freshTestDb()).also { it.init() }).also { it.resolve() }
 
-    private fun ApplicationTestBuilder.installApi(service: ConfigService) {
+    private fun ApplicationTestBuilder.installApi(service: ConfigService, car: CarDataService? = null) {
         application {
             install(ContentNegotiation) { json() }
             testSecurity()
-            configureConfigApi(service)
+            configureConfigApi(service, car)
         }
     }
 
@@ -188,5 +195,18 @@ class ConfigApiTest {
         assertEquals(listOf("A/B"), put.config().config.devices.solar.map { it.name })
         val gone = client.delete("/api/config/devices/solar/A%2FB") { basicAuth("admin", "secret") }
         assertEquals(emptyList(), gone.config().config.devices.solar)
+    }
+
+    @Test
+    fun `tells how the car's connection is doing, and tries again on request`() = testApplication {
+        val state = MutableStateFlow<CarState>(CarState.ApprovalNeeded("https://bmw.example/", "AB-12", 1_000))
+        val car = mockk<CarDataService>(relaxed = true) { every { stateFlow } returns state }
+        installApi(service(ConfigSource.file), car)
+        suspend fun read() = client.get("/api/config/car-state") { basicAuth("admin", "secret") }.bodyAsText()
+        assertEquals("""{"type":"approval_needed","url":"https://bmw.example/","code":"AB-12","expiresAt":1000}""", read())
+        state.value = CarState.Failed(CarFailure.approval_expired)
+        assertEquals("""{"type":"failed","reason":"approval_expired"}""", read())
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/config/car-state/retry") { basicAuth("admin", "secret") }.status)
+        verify(exactly = 1) { car.retry() }
     }
 }

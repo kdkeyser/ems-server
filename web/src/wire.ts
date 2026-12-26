@@ -4,7 +4,7 @@
  */
 export const errorCodes = [
   'invalid_input',
-  'not_signed_in', 'invalid_credentials', 'forbidden', 'wrong_origin',
+  'not_signed_in', 'invalid_credentials', 'forbidden', 'wrong_origin', 'too_busy',
   'invalid_username', 'password_too_short', 'password_too_long', 'wrong_password',
   'username_taken', 'last_admin', 'cannot_remove_self', 'user_not_found',
   'no_charger', 'current_out_of_range', 'charger_not_found', 'charger_offline', 'charger_timed_out', 'charger_refused',

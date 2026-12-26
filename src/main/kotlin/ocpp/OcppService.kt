@@ -34,29 +34,30 @@ import kotlin.time.Duration.Companion.seconds
 /** A power sample plus the monotonic moment it arrived, for staleness checks. */
 data class PowerReading(val watts: Int, val at: ComparableTimeMark)
 
-class ConnectorState(
+/** What one connector last reported. Never changed, only replaced: the control loop reads it from other threads. */
+data class ConnectorState(
     val connectorId: Int,
-    var status: ChargePointStatus = ChargePointStatus.Available,
-    var errorCode: ChargePointErrorCode = ChargePointErrorCode.NoError,
-    var currentTransactionId: Int? = null,
-    var lastPower: PowerReading? = null,
+    val status: ChargePointStatus = ChargePointStatus.Available,
+    val currentTransactionId: Int? = null,
+    val lastPower: PowerReading? = null,
 )
 
-class ChargePointSession(
+/** One connection of a charge point. Written by its socket's thread and read by the control loop. */
+private class ChargePointSession(
     val chargePointId: String,
     val session: DefaultWebSocketSession,
-    var vendor: String? = null,
-    var model: String? = null,
-    var smartChargingSupported: Boolean = false,
-    var powerImportSeen: Boolean = false,
-    var registrationStatus: RegistrationStatus = RegistrationStatus.Pending,
-    val connectors: MutableMap<Int, ConnectorState> = ConcurrentHashMap(),
-    val activeTransactions: MutableMap<Int, ActiveTransaction> = ConcurrentHashMap(),
-)
+    @Volatile var vendor: String? = null,
+    @Volatile var model: String? = null,
+    @Volatile var smartChargingSupported: Boolean = false,
+    @Volatile var powerImportSeen: Boolean = false,
+    @Volatile var registrationStatus: RegistrationStatus = RegistrationStatus.Pending,
+) {
+    val connectors = ConcurrentHashMap<Int, ConnectorState>()
 
-data class ActiveTransaction(
-    val transactionId: Int, val connectorId: Int, val idTag: String, val startTime: Instant, val meterStart: Int,
-)
+    fun changeConnector(connectorId: Int, change: (ConnectorState) -> ConnectorState) {
+        connectors.compute(connectorId) { id, state -> change(state ?: ConnectorState(id)) }
+    }
+}
 
 // ---- Serializable view models pushed to the webpage ----
 
@@ -99,7 +100,11 @@ class OcppService(
     private val _stateFlow = MutableStateFlow(OcppState(emptyList()))
     val stateFlow: StateFlow<OcppState> = _stateFlow.asStateFlow()
 
-    val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
+    /**
+     * Reads what chargers really send: unknown fields are skipped, and an unknown value in a field with a
+     * default becomes that default. Writes what the OCPP schema allows: no nulls.
+     */
+    val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
 
     fun initStores() {
         chargePoints.init(); idTags.init(); transactions.init()
@@ -108,8 +113,6 @@ class OcppService(
         // keeps working even when acceptUnknownIdTags is turned off.
         runBlocking { if (idTags.get(EMS_ID_TAG) == null) idTags.put(EMS_ID_TAG, AuthorizationStatus.Accepted) }
     }
-
-    fun getSession(id: String): ChargePointSession? = sessions[id]
 
     suspend fun registerSession(chargePointId: String, session: DefaultWebSocketSession) {
         // Restore persisted facts: a charge point reconnecting without a fresh BootNotification
@@ -147,7 +150,7 @@ class OcppService(
     suspend fun handleBootNotification(chargePointId: String, request: BootNotificationRequest): BootNotificationResponse {
         logger.info("BootNotification $chargePointId vendor=${request.chargePointVendor} model=${request.chargePointModel}")
         val known = chargePoints.get(chargePointId) != null
-        chargePoints.recordBoot(chargePointId, request.chargePointVendor, request.chargePointModel, request.firmwareVersion)
+        chargePoints.recordBoot(chargePointId, request.chargePointVendor, request.chargePointModel)
         val existing = chargePoints.get(chargePointId)
         val accepted = when {
             existing?.accepted == true -> true
@@ -168,15 +171,17 @@ class OcppService(
         return BootNotificationResponse(status, currentTimestamp(), config.heartbeatInterval)
     }
 
-    fun handleHeartbeat(chargePointId: String): HeartbeatResponse = HeartbeatResponse(currentTimestamp())
+    fun handleHeartbeat(): HeartbeatResponse = HeartbeatResponse(currentTimestamp())
 
-    suspend fun handleAuthorize(chargePointId: String, request: AuthorizeRequest): AuthorizeResponse =
+    suspend fun handleAuthorize(request: AuthorizeRequest): AuthorizeResponse =
         AuthorizeResponse(IdTagInfo(status = authorizeTag(request.idTag)))
 
     private suspend fun authorizeTag(idTag: String): AuthorizationStatus {
         if (idTag.isBlank()) return AuthorizationStatus.Invalid
         val record = idTags.get(idTag)
         return when {
+            record != null && record.status == AuthorizationStatus.Accepted && record.expiresAt?.isBefore(Instant.now()) == true ->
+                AuthorizationStatus.Expired
             record != null -> record.status
             config.acceptUnknownIdTags -> AuthorizationStatus.Accepted
             else -> AuthorizationStatus.Invalid
@@ -189,13 +194,10 @@ class OcppService(
         // Per OCPP 1.6 a transactionId is always returned, but a non-Accepted idTagInfo means the
         // charge point must not deliver energy — so don't track it as a live charging session either.
         if (auth == AuthorizationStatus.Accepted) {
-            sessions[chargePointId]?.let { s ->
-                s.activeTransactions[transactionId] =
-                    ActiveTransaction(transactionId, request.connectorId, request.idTag, Instant.now(), request.meterStart)
-                s.connectors.getOrPut(request.connectorId) { ConnectorState(request.connectorId) }.apply {
-                    currentTransactionId = transactionId
-                    status = ChargePointStatus.Charging
-                }
+            // Stored now, not at the stop: the stop may arrive on another connection, or after a restart.
+            transactions.start(transactionId, chargePointId, request.connectorId, request.idTag, request.meterStart, System.currentTimeMillis())
+            sessions[chargePointId]?.changeConnector(request.connectorId) {
+                it.copy(currentTransactionId = transactionId, status = ChargePointStatus.Charging)
             }
             recomputeState()
         }
@@ -203,83 +205,55 @@ class OcppService(
     }
 
     suspend fun handleStopTransaction(chargePointId: String, request: StopTransactionRequest): StopTransactionResponse {
-        val s = sessions[chargePointId]
-        val tx = s?.activeTransactions?.remove(request.transactionId)
         // Clear the connector's live transaction whether or not we recorded its start: a transaction
-        // recovered from MeterValues (server restarted mid-charge) has no ActiveTransaction entry but
-        // still set currentTransactionId, and must be cleared so a fresh session can start later.
-        val connectorId = tx?.connectorId
-            ?: s?.connectors?.values?.firstOrNull { it.currentTransactionId == request.transactionId }?.connectorId
-        if (connectorId != null) {
-            s?.connectors?.get(connectorId)?.apply { currentTransactionId = null; status = ChargePointStatus.Available }
+        // recovered from MeterValues (one we never issued) still set currentTransactionId, and must be
+        // cleared so a fresh session can start later.
+        sessions[chargePointId]?.let { s ->
+            s.connectors.values.filter { it.currentTransactionId == request.transactionId }.forEach { connector ->
+                s.changeConnector(connector.connectorId) { it.copy(currentTransactionId = null, status = ChargePointStatus.Available) }
+            }
         }
-        if (tx != null) {
-            transactions.record(
-                transactionId = tx.transactionId, chargePointId = chargePointId, connectorId = tx.connectorId,
-                idTag = tx.idTag, meterStart = tx.meterStart, meterStop = request.meterStop,
-                startTime = tx.startTime.toEpochMilli(), stopTime = Instant.now().toEpochMilli(),
-                stopReason = request.reason,
-            )
-        }
+        if (!transactions.stop(request.transactionId, chargePointId, request.meterStop, System.currentTimeMillis(), request.reason))
+            logger.info("StopTransaction {tx} from {cp}: its start was never recorded", request.transactionId, chargePointId)
         recomputeState()
         return StopTransactionResponse(IdTagInfo(status = AuthorizationStatus.Accepted))
     }
 
-    suspend fun handleStatusNotification(chargePointId: String, request: StatusNotificationRequest): StatusNotificationResponse {
-        sessions[chargePointId]?.connectors?.getOrPut(request.connectorId) { ConnectorState(request.connectorId) }?.apply {
-            status = request.status; errorCode = request.errorCode
-        }
+    suspend fun handleStatusNotification(chargePointId: String, request: StatusNotificationRequest): EmptyResponse {
+        sessions[chargePointId]?.changeConnector(request.connectorId) { it.copy(status = request.status) }
         recomputeState()
-        return StatusNotificationResponse()
+        return EmptyResponse
     }
 
-    suspend fun handleMeterValues(chargePointId: String, request: MeterValuesRequest): MeterValuesResponse {
+    suspend fun handleMeterValues(chargePointId: String, request: MeterValuesRequest): EmptyResponse {
         val s = sessions[chargePointId]
-        val connector = s?.connectors?.getOrPut(request.connectorId) { ConnectorState(request.connectorId) }
-
+        val powerW = activePowerW(request)
         // Recover a transaction the charger never re-announced: when it was already running while this
         // server (re)started or the socket reconnected, StartTransaction is not replayed, but MeterValues
         // still carry the id. Without this, currentTransactionId stays null and the EMS keeps (uselessly)
         // retrying RemoteStartTransaction — rejected by the charger — while the car charges fine.
-        request.transactionId?.let { txId ->
-            if (connector != null && connector.currentTransactionId != txId) connector.currentTransactionId = txId
-            // A recovered (charger-issued) id may be at/above our counter; bump it so the next
-            // StartTransaction cannot hand out a duplicate id.
-            transactionIdCounter.updateAndGet { maxOf(it, txId + 1) }
+        s?.changeConnector(request.connectorId) {
+            it.copy(
+                currentTransactionId = request.transactionId ?: it.currentTransactionId,
+                lastPower = powerW?.let { watts -> PowerReading(watts, GlobalTimeSource.source.markNow()) } ?: it.lastPower,
+            )
         }
+        // A recovered (charger-issued) id may be at/above our counter; bump it so the next
+        // StartTransaction cannot hand out a duplicate id.
+        request.transactionId?.let { txId -> transactionIdCounter.updateAndGet { maxOf(it, txId + 1) } }
 
-        val powerW = extractActivePowerW(request)
-        if (powerW != null) {
-            connector?.lastPower = PowerReading(powerW, GlobalTimeSource.source.markNow())
-            if (s != null && !s.powerImportSeen) {
-                s.powerImportSeen = true
-                chargePoints.setPowerImportSeen(chargePointId, true)
-            }
+        if (powerW != null && s != null && !s.powerImportSeen) {
+            s.powerImportSeen = true
+            chargePoints.setPowerImportSeen(chargePointId, true)
         }
         recomputeState()
-        return MeterValuesResponse()
+        return EmptyResponse
     }
 
-    /** Pull Power.Active.Import (W) from the sampled values, if present. */
-    private fun extractActivePowerW(request: MeterValuesRequest): Int? {
-        for (mv in request.meterValue) for (sv in mv.sampledValue) {
-            if (sv.measurand == Measurand.PowerActiveImport) {
-                val v = sv.value.toDoubleOrNull() ?: continue
-                val watts = if (sv.unit == UnitOfMeasure.kW) v * 1000 else v
-                return watts.toInt()
-            }
-        }
-        return null
-    }
-
-    suspend fun handleDataTransfer(chargePointId: String, request: DataTransferRequest): DataTransferResponse =
-        DataTransferResponse(status = DataTransferStatus.Accepted, data = null)
+    /** We know no vendor's own messages. */
+    fun handleDataTransfer(): DataTransferResponse = DataTransferResponse(DataTransferStatus.UnknownVendorId)
 
     suspend fun recentTransactions(limit: Int): List<TransactionRecord> = transactions.recent(limit)
-
-    /** Latest active-power reading (W) for a connector, or null until one arrives. */
-    fun latestPowerW(chargePointId: String, connectorId: Int): Int? =
-        latestPowerReading(chargePointId, connectorId)?.watts
 
     /** Latest active-power reading with its arrival time, for staleness checks. */
     fun latestPowerReading(chargePointId: String, connectorId: Int): PowerReading? =
@@ -313,7 +287,8 @@ class OcppService(
     val acceptsUnknownIdTags: Boolean get() = config.acceptUnknownIdTags
 
     suspend fun listIdTags() = idTags.all()
-    suspend fun putIdTag(idTag: String, status: AuthorizationStatus) = idTags.put(idTag, status)
+    /** [expiresAt]: from then on the tag is answered as expired. */
+    suspend fun putIdTag(idTag: String, status: AuthorizationStatus, expiresAt: Instant? = null) = idTags.put(idTag, status, expiresAt)
     suspend fun deleteIdTag(idTag: String) = idTags.delete(idTag)
 
     /** Update SmartCharging support from a GetConfiguration reply (SupportedFeatureProfiles). */
@@ -397,12 +372,17 @@ class OcppService(
 
     // ---- Outbound command helpers ----
 
-    private suspend fun sendCommand(
-        chargePointId: String, action: OutboundAction, payload: JsonObject, success: Set<String> = setOf("Accepted"),
+    private inline fun <reified T> body(request: T): JsonObject = json.encodeToJsonElement(request).jsonObject
+
+    /** An answer without a status we know counts as a refusal. */
+    private suspend inline fun <reified T> sendCommand(
+        chargePointId: String, action: OutboundAction, request: T, success: Set<CommandStatus> = setOf(CommandStatus.Accepted),
     ): CommandResult =
-        when (val result = sendCall(chargePointId, action, payload)) {
-            is CallResult.Answered ->
-                if (result.payload["status"]?.jsonPrimitive?.content in success) CommandResult.Accepted else CommandResult.Refused
+        when (val result = sendCall(chargePointId, action, body(request))) {
+            is CallResult.Answered -> {
+                val status = runCatching { json.decodeFromJsonElement<CommandResponse>(result.payload).status }.getOrNull()
+                if (status in success) CommandResult.Accepted else CommandResult.Refused
+            }
             is CallResult.Failed -> CommandResult.Refused
             CallResult.NotConnected -> CommandResult.NotConnected
             CallResult.TimedOut -> CommandResult.TimedOut
@@ -420,52 +400,34 @@ class OcppService(
                 chargingSchedulePeriod = listOf(ChargingSchedulePeriod(startPeriod = 0, limit = limit)),
             ),
         )
-        val payload = json.encodeToJsonElement(SetChargingProfileRequest(connectorId, profile)).jsonObject
-        return sendCommand(chargePointId, OutboundAction.SetChargingProfile, payload)
+        return sendCommand(chargePointId, OutboundAction.SetChargingProfile, SetChargingProfileRequest(connectorId, profile))
     }
 
     /**
      * Clear charging profiles on a connector (or all of them when [connectorId] is null). Used to
      * unstick a charger left at a 0 A limit.
      */
-    suspend fun clearChargingProfile(chargePointId: String, connectorId: Int? = null): CommandResult {
-        val payload = buildJsonObject {
-            if (connectorId != null) put("connectorId", connectorId)
-        }
+    suspend fun clearChargingProfile(chargePointId: String, connectorId: Int? = null): CommandResult = sendCommand(
+        chargePointId, OutboundAction.ClearChargingProfile, ClearChargingProfileRequest(connectorId),
         // "Unknown" means there was no limit to clear.
-        return sendCommand(chargePointId, OutboundAction.ClearChargingProfile, payload, success = setOf("Accepted", "Unknown"))
-    }
+        success = setOf(CommandStatus.Accepted, CommandStatus.Unknown),
+    )
 
-    suspend fun getConfiguration(chargePointId: String, keys: List<String>? = null): GetConfigurationResponse? {
-        val payload = json.encodeToJsonElement(GetConfigurationRequest(keys)).jsonObject
-        return when (val result = sendCall(chargePointId, OutboundAction.GetConfiguration, payload)) {
+    /** Null when the charge point did not answer, or not with something we can read. */
+    private suspend fun getConfiguration(chargePointId: String, keys: List<String>): GetConfigurationResponse? =
+        when (val result = sendCall(chargePointId, OutboundAction.GetConfiguration, body(GetConfigurationRequest(keys)))) {
             is CallResult.Answered -> runCatching { json.decodeFromJsonElement<GetConfigurationResponse>(result.payload) }.getOrNull()
             is CallResult.Failed, CallResult.NotConnected, CallResult.TimedOut -> null
         }
-    }
 
-    suspend fun remoteStart(chargePointId: String, idTag: String, connectorId: Int? = null): CommandResult {
-        val payload = json.encodeToJsonElement(RemoteStartTransactionRequest(idTag = idTag, connectorId = connectorId)).jsonObject
-        return sendCommand(chargePointId, OutboundAction.RemoteStartTransaction, payload)
-    }
+    suspend fun remoteStart(chargePointId: String, idTag: String, connectorId: Int? = null): CommandResult =
+        sendCommand(chargePointId, OutboundAction.RemoteStartTransaction, RemoteStartTransactionRequest(connectorId, idTag))
 
-    suspend fun remoteStop(chargePointId: String, transactionId: Int): CommandResult {
-        val payload = json.encodeToJsonElement(RemoteStopTransactionRequest(transactionId)).jsonObject
-        return sendCommand(chargePointId, OutboundAction.RemoteStopTransaction, payload)
-    }
+    suspend fun remoteStop(chargePointId: String, transactionId: Int): CommandResult =
+        sendCommand(chargePointId, OutboundAction.RemoteStopTransaction, RemoteStopTransactionRequest(transactionId))
 
-    suspend fun reset(chargePointId: String, type: ResetType): CommandResult {
-        val payload = json.encodeToJsonElement(ResetRequest(type)).jsonObject
-        return sendCommand(chargePointId, OutboundAction.Reset, payload)
-    }
-
-    suspend fun triggerMessage(chargePointId: String, requestedMessage: String, connectorId: Int? = null): CommandResult {
-        val payload = buildJsonObject {
-            put("requestedMessage", requestedMessage)
-            if (connectorId != null) put("connectorId", connectorId)
-        }
-        return sendCommand(chargePointId, OutboundAction.TriggerMessage, payload)
-    }
+    suspend fun reset(chargePointId: String, type: ResetType): CommandResult =
+        sendCommand(chargePointId, OutboundAction.Reset, ResetRequest(type))
 
     private fun currentTimestamp(): String =
         Instant.now().atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
@@ -475,3 +437,17 @@ class OcppService(
         const val EMS_ID_TAG = "EMS"
     }
 }
+
+/**
+ * Power.Active.Import in W, from the first reading that has it: the total when the charge point gives
+ * one, otherwise its phases added up.
+ */
+internal fun activePowerW(request: MeterValuesRequest): Int? = request.meterValue.firstNotNullOfOrNull { reading ->
+    val samples = reading.sampledValue.filter { it.measurand == Measurand.PowerActiveImport }.mapNotNull { sample ->
+        sample.value.toDoubleOrNull()?.let { sample.phase to if (sample.unit == UnitOfMeasure.kW) it * 1000 else it }
+    }
+    val total = samples.firstOrNull { (phase, _) -> phase == null }?.second
+    // L1 and L1-N name the same conductor: count each once.
+    val phases = samples.filter { (phase, _) -> phase?.line != null }.distinctBy { (phase, _) -> phase?.line }
+    total ?: phases.takeIf { it.isNotEmpty() }?.sumOf { it.second }
+}?.toInt()

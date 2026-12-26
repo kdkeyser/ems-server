@@ -187,6 +187,7 @@ const en = {
     invalid_input: 'Something in this form is not valid.',
     not_signed_in: 'You are signed out. Please sign in again.',
     wrong_origin: 'This page was opened from an address the server does not accept.',
+    too_busy: 'The server is checking too many passwords at once. Try again in a moment.',
     unknown: 'Something went wrong. Please try again.',
   } satisfies Record<ErrorCode, string>,
 };
@@ -378,6 +379,7 @@ const nl: Texts = {
     invalid_input: 'Iets in dit formulier klopt niet.',
     not_signed_in: 'Je bent afgemeld. Meld je opnieuw aan.',
     wrong_origin: 'Deze pagina is geopend via een adres dat de server niet aanvaardt.',
+    too_busy: 'De server controleert te veel wachtwoorden tegelijk. Probeer het zo meteen opnieuw.',
     unknown: 'Er ging iets mis. Probeer het opnieuw.',
   },
 };

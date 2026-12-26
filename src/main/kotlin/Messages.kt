@@ -67,10 +67,6 @@ sealed class ClientMessage {
     data class SetMode(val mode: ManagerMode) : ClientMessage()
 }
 
-fun deserializeMessage(json: String): Message {
-    return Json.decodeFromString<Message>(json)
-}
-
 fun deserializeClientMessage(json: String): ClientMessage {
     return Json.decodeFromString<ClientMessage>(json)
 }

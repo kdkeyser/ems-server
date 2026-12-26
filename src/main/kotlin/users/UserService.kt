@@ -10,6 +10,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -40,6 +41,7 @@ enum class UserError(val explanation: String) {
     CannotRemoveSelf("you can't remove yourself"),
     LastAdmin("the last admin can't be removed"),
     NotFound("user not found"),
+    TooBusy("too many passwords are being checked, try again in a moment"),
 }
 
 class UserException(val error: UserError) : Exception(error.explanation)
@@ -65,7 +67,10 @@ class UserService(
     suspend fun find(username: String): User? =
         dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull()?.let(::toUser) }
 
-    /** The user these credentials belong to, or null after a delay that slows down guessing. */
+    /**
+     * The user these credentials belong to, or null after a delay that slows down guessing.
+     * Throws [UserError.TooBusy] when too many passwords are being checked: that says nothing about these.
+     */
     suspend fun verify(username: String, password: String): User? {
         val row = dbQuery(db) { Users.selectAll().where { Users.usernameKey eq keyOf(username) }.singleOrNull() }
         val matches = password.length <= MAX_PASSWORD_LENGTH &&
@@ -110,11 +115,11 @@ class UserService(
         endAccess(id)
     }
 
-    /** Ends all of the user's access, except the web session [keepSession] (a token hash). */
-    suspend fun setPassword(id: Int, password: String, keepSession: String? = null) = replacePassword(id, password, keepSession)
+    /** Ends all of the user's access, except the web session [keepSession]. */
+    suspend fun setPassword(id: Int, password: String, keepSession: SessionHash? = null) = replacePassword(id, password, keepSession)
 
     /** Only when the password is still the one of [basedOn], if given. */
-    private suspend fun replacePassword(id: Int, password: String, keepSession: String?, basedOn: User? = null) {
+    private suspend fun replacePassword(id: Int, password: String, keepSession: SessionHash?, basedOn: User? = null) {
         checkPassword(password)
         val hash = hasher.hash(password)
         changes.withLock {
@@ -125,17 +130,14 @@ class UserService(
                     it[passwordHash] = hash
                     it[credentialVersion] = user.credentialVersion + 1
                 }
-                UserSessions.selectAll().where { UserSessions.userId eq id }
-                    .map { it[UserSessions.tokenHash] }
-                    .filter { it != keepSession }
-                    .forEach { token -> UserSessions.deleteWhere { tokenHash eq token } }
+                UserSessions.deleteWhere { (userId eq id) and (tokenHash neq (keepSession?.hex ?: "")) }
             }
         }
         logger.info("Password changed for user id $id")
         endAccess(id)
     }
 
-    suspend fun changeOwnPassword(id: Int, current: String, new: String, keepSession: String? = null) {
+    suspend fun changeOwnPassword(id: Int, current: String, new: String, keepSession: SessionHash? = null) {
         val user = dbQuery(db) { findById(id) } ?: throw UserException(UserError.NotFound)
         val verified = verify(user.username, current) ?: throw UserException(UserError.WrongPassword)
         replacePassword(id, new, keepSession, basedOn = verified)
@@ -159,14 +161,15 @@ class UserService(
                 val key = keyOf(name)
                 if (!Users.selectAll().where { Users.usernameKey eq key }.empty())
                     throw UserException(UserError.UsernameTaken)
-                val id = Users.insert {
+                val created = System.currentTimeMillis()
+                val row = Users.insert {
                     it[Users.username] = name
                     it[usernameKey] = key
                     it[passwordHash] = hash
                     it[Users.role] = role
-                    it[createdAt] = System.currentTimeMillis()
-                }[Users.id]
-                findById(id)!!
+                    it[createdAt] = created
+                }
+                User(row[Users.id], name, role, created, row[Users.credentialVersion])
             }
         }
         logger.info("User ${user.username} added as ${role.name}")

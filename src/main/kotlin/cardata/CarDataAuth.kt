@@ -8,7 +8,9 @@ import io.ktor.http.parameters
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.*
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
@@ -24,31 +26,39 @@ data class TokenResponse(
     val idToken: String, val refreshToken: String?, val expiresInSeconds: Int, val gcid: String?,
 )
 
-private val authJson = Json { ignoreUnknownKeys = true }
+private val authJson = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+@Serializable
+private data class DeviceCodeBody(
+    @SerialName("device_code") val deviceCode: String,
+    @SerialName("user_code") val userCode: String,
+    @SerialName("verification_uri") val uri: String? = null,
+    /** With the code filled in. */
+    @SerialName("verification_uri_complete") val completeUri: String? = null,
+    val interval: Int = 5,
+    @SerialName("expires_in") val expiresIn: Int = 600,
+)
+
+/** What the token endpoint answers: a token, or an [error]. */
+@Serializable
+private data class TokenBody(
+    val error: String? = null,
+    @SerialName("id_token") val idToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    @SerialName("expires_in") val expiresIn: Int = 3600,
+    val gcid: String? = null,
+)
 
 fun parseDeviceCodeResponse(body: String): DeviceCodeResponse? = runCatching {
-    val o = authJson.parseToJsonElement(body).jsonObject
-    DeviceCodeResponse(
-        deviceCode = o["device_code"]!!.jsonPrimitive.content,
-        userCode = o["user_code"]!!.jsonPrimitive.content,
-        verificationUri = (o["verification_uri_complete"] ?: o["verification_uri"])!!.jsonPrimitive.content,
-        intervalSeconds = o["interval"]?.jsonPrimitive?.intOrNull ?: 5,
-        expiresInSeconds = o["expires_in"]?.jsonPrimitive?.intOrNull ?: 600,
-    )
+    val answer = authJson.decodeFromString<DeviceCodeBody>(body)
+    DeviceCodeResponse(answer.deviceCode, answer.userCode, answer.completeUri ?: answer.uri ?: return null, answer.interval, answer.expiresIn)
 }.getOrNull()
 
 /** Parse a token endpoint success body. Returns null for error bodies (e.g. authorization_pending). */
-fun parseTokenResponse(body: String): TokenResponse? = runCatching {
-    val o = authJson.parseToJsonElement(body).jsonObject
-    if (o["error"] != null) return null
-    val idToken = o["id_token"]?.jsonPrimitive?.content ?: return null
-    TokenResponse(
-        idToken = idToken,
-        refreshToken = o["refresh_token"]?.jsonPrimitive?.content,
-        expiresInSeconds = o["expires_in"]?.jsonPrimitive?.intOrNull ?: 3600,
-        gcid = o["gcid"]?.jsonPrimitive?.content,
-    )
-}.getOrNull()
+fun parseTokenResponse(body: String): TokenResponse? {
+    val answer = runCatching { authJson.decodeFromString<TokenBody>(body) }.getOrNull()?.takeIf { it.error == null }
+    return answer?.idToken?.let { TokenResponse(it, answer.refreshToken, answer.expiresIn, answer.gcid) }
+}
 
 /**
  * True when a refresh was refused for good, so only a new approval helps. BMW answers `invalid_request`
@@ -60,8 +70,7 @@ fun isLoginRefused(status: Int, body: String): Boolean {
     return error == "invalid_grant" || error == "invalid_request"
 }
 
-private fun errorOf(body: String): String? =
-    runCatching { authJson.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+private fun errorOf(body: String): String? = runCatching { authJson.decodeFromString<TokenBody>(body).error }.getOrNull()
 
 /** BMW understood the request and won't have it, as opposed to an outage or a rate limit. */
 private fun isRefusal(status: Int) = status in 400..499 && status != 408 && status != 429

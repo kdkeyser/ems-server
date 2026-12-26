@@ -44,4 +44,17 @@ class PasswordHasherTest {
         List(10) { async { slow.hash("x") } }.awaitAll()
         assertEquals(2, peak.get())
     }
+
+    @Test fun `refuses more work than its queue holds, and takes work again when there is room`() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val slow = PasswordHasher(iterations = 1, maxPending = 3) { _, _, _ -> release.await(); ByteArray(32) }
+        val queued = List(3) { async(kotlinx.coroutines.Dispatchers.Default) { slow.hash("x") } }
+        while (slow.pending < 3) kotlinx.coroutines.delay(5)
+        assertEquals(UserError.TooBusy, assertFailsWith<UserException> { slow.hash("x") }.error)
+        assertEquals(UserError.TooBusy, assertFailsWith<UserException> { slow.verify("x", slow.unknownUserHash) }.error)
+        release.countDown()
+        queued.awaitAll()
+        slow.hash("x")
+        assertEquals(0, slow.pending)
+    }
 }

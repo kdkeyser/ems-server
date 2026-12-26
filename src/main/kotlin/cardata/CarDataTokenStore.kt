@@ -33,18 +33,10 @@ class SqlCarDataTokenStore(private val db: Database) : CarDataTokenStore {
     }
 
     override suspend fun save(clientId: String, refreshToken: String, gcid: String?) = dbQuery(db) {
-        val exists = CarDataTokens.selectAll().where { CarDataTokens.clientId eq clientId }.any()
-        if (exists) {
-            CarDataTokens.update({ CarDataTokens.clientId eq clientId }) {
-                it[CarDataTokens.refreshToken] = refreshToken
-                it[CarDataTokens.gcid] = gcid
-            }
-        } else {
-            CarDataTokens.insert {
-                it[CarDataTokens.clientId] = clientId
-                it[CarDataTokens.refreshToken] = refreshToken
-                it[CarDataTokens.gcid] = gcid
-            }
+        CarDataTokens.upsert {
+            it[CarDataTokens.clientId] = clientId
+            it[CarDataTokens.refreshToken] = refreshToken
+            it[CarDataTokens.gcid] = gcid
         }
         Unit
     }

@@ -15,22 +15,28 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.server.testing.*
 import io.ktor.websocket.*
 import io.mockk.mockk
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.*
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class SocketsAuthTest {
     private val accounts = TestAccounts()
     private lateinit var energyManager: EnergyManager
 
-    private fun phone(users: UserService = accounts.users, test: suspend DefaultClientWebSocketSession.() -> Unit) = testApplication {
+    private fun phone(
+        users: UserService = accounts.users, loginWithin: Duration = 10.seconds, test: suspend DefaultClientWebSocketSession.() -> Unit,
+    ) = testApplication {
         application {
             energyManager = EnergyManager(
                 World(mockk(relaxed = true), null, emptyMap(), null, null),
                 mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(),
             )
-            configureSockets(energyManager, users)
+            configureSockets(energyManager, users, loginWithin)
         }
         createClient { install(ClientWebSockets) }.webSocket("/ws") { withTimeout(5_000) { test() } }
     }
@@ -101,6 +107,61 @@ class SocketsAuthTest {
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertClosed()
         assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
+    }
+
+    @Test fun `a connection that does not log in is closed`() = phone(loginWithin = 100.milliseconds) {
+        assertClosed()
+    }
+
+    @Test fun `a connection that logged in stays open`() = phone(loginWithin = 100.milliseconds) {
+        login("family", "family-pw")
+        awaitType("CarStateUpdate")
+        kotlinx.coroutines.delay(300)
+        sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":false}}""")
+        energyManager.awaitCharging(false)
+    }
+
+    @Test fun `logging in again on the same connection changes who it is`() = phone {
+        login("admin", "secret")
+        awaitType("CarStateUpdate")
+        login("family", "family-pw")
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false}""", awaitType("Authenticated"))
+        awaitType("CarStateUpdate")
+        sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
+        assertContains(awaitType("ModeUpdate"), "AUTO")
+        assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
+        // The first login no longer counts: its end leaves the connection alone, the second one's closes it.
+        accounts.users.setPassword(accounts.admin.id, "another-password")
+        sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":false}}""")
+        energyManager.awaitCharging(false)
+        accounts.users.setPassword(accounts.family.id, "another-password")
+        awaitType("Unauthorized")
+        assertClosed()
+    }
+
+    @Test fun `a wrong second login ends the connection`() = phone {
+        login("admin", "secret")
+        awaitType("CarStateUpdate")
+        login("admin", "wrong")
+        awaitType("Unauthorized")
+        assertClosed()
+    }
+
+    /** Not "Unauthorized": the app would take that for a wrong password. */
+    @Test fun `a login while too many are being checked is asked to come back later`() {
+        val release = CountDownLatch(1)
+        val db = freshTestDb()
+        TestAccounts(db)
+        val hasher = PasswordHasher(iterations = 1, maxPending = 1) { _, _, _ -> release.await(5, TimeUnit.SECONDS); ByteArray(32) }
+        val busy = UserService(db, hasher, failureDelayMs = 0)
+        phone(busy) {
+            val first = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { busy.verify("admin", "x") }
+            while (hasher.pending == 0) kotlinx.coroutines.delay(5)
+            login("family", "family-pw")
+            assertEquals(CloseReason.Codes.TRY_AGAIN_LATER.code, closeReason.await()?.code)
+            release.countDown()
+            first.await()
+        }
     }
 
     @Test fun `removing a user ends their open connection`() = phone {

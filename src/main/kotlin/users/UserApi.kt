@@ -9,6 +9,7 @@ import io.konektis.ApiError
 import io.konektis.RefusedException
 import io.konektis.respondError
 import io.konektis.signedInOnWeb
+import io.konektis.webPrincipal
 import io.konektis.withPermission
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -50,7 +51,7 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
 
             signedInOnWeb {
                 post("/logout") {
-                    call.emsPrincipal().sessionHash?.let { sessions.end(it) }
+                    sessions.end(call.webPrincipal().session)
                     call.clearSessionCookie()
                     call.respond(HttpStatusCode.NoContent)
                 }
@@ -58,8 +59,8 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
                 put("/me/password") {
                     call.handlingErrors {
                         val body = receiveBody<OwnPasswordBody>()
-                        val me = emsPrincipal()
-                        users.changeOwnPassword(me.user.id, body.current, body.password, me.sessionHash)
+                        val me = webPrincipal()
+                        users.changeOwnPassword(me.user.id, body.current, body.password, me.session)
                         respond(HttpStatusCode.NoContent)
                     }
                 }
@@ -81,7 +82,7 @@ fun Application.configureUserApi(users: UserService, sessions: SessionService) {
                     put("/users/{id}/password") {
                         call.handlingErrors {
                             // Only keeps the admin's own session: other users' hashes never match it.
-                            users.setPassword(userId(), receiveBody<PasswordBody>().password, emsPrincipal().sessionHash)
+                            users.setPassword(userId(), receiveBody<PasswordBody>().password, webPrincipal().session)
                             respond(HttpStatusCode.NoContent)
                         }
                     }
@@ -110,4 +111,5 @@ private fun UserError.toApiError(): ApiError = when (this) {
     UserError.CannotRemoveSelf -> ApiError.cannot_remove_self
     UserError.LastAdmin -> ApiError.last_admin
     UserError.NotFound -> ApiError.user_not_found
+    UserError.TooBusy -> ApiError.too_busy
 }

@@ -1,5 +1,6 @@
 package io.konektis.users
 
+import io.konektis.configureSecurity
 import io.konektis.emsPrincipal
 import io.konektis.signedIn
 import io.ktor.client.HttpClient
@@ -15,6 +16,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.async
 import kotlin.test.*
 
 private const val DAY = 24 * 60 * 60 * 1000L
@@ -81,9 +83,30 @@ class UserApiTest {
 
     @Test fun `the database never holds the session token itself`() = api {
         val token = browser().login("admin", "secret").setCookie().single().value
-        assertNull(accounts.sessions.use(accounts.sessions.hashOf(token)))
+        assertNull(accounts.sessions.use(accounts.sessions.hashOf(token).hex))
         assertNotNull(accounts.sessions.use(token))
         Unit
+    }
+
+    @Test fun `a login while too many are being checked is told so`() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val hasher = PasswordHasher(iterations = 1, maxPending = 1) { _, _, _ -> release.await(5, java.util.concurrent.TimeUnit.SECONDS); ByteArray(32) }
+        val busy = UserService(io.konektis.ocpp.freshTestDb(), hasher, failureDelayMs = 0).also { it.init() }
+        testApplication {
+            application {
+                install(ContentNegotiation) { json() }
+                configureSecurity(busy, accounts.sessions)
+                configureUserApi(busy, accounts.sessions)
+                routing { signedIn { get("/old-page") { call.respondText("ok") } } }
+            }
+            val first = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { busy.verify("admin", "x") }
+            while (hasher.pending == 0) kotlinx.coroutines.delay(5)
+            assertError(HttpStatusCode.ServiceUnavailable, "too_busy", browser().login("admin", "secret"))
+            // A script is asked for its password again, which it sends again.
+            assertEquals(HttpStatusCode.Unauthorized, client.get("/old-page") { basicAuth("admin", "secret") }.status)
+            release.countDown()
+            first.await()
+        }
     }
 
     @Test fun `logout ends only this session`() = api {

@@ -2,11 +2,14 @@ package io.konektis.ocpp
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.JsonObject
 
-/**
- * OCPP 1.6J Message Types
+/*
+ * The part of OCPP 1.6J this server uses. Fields we never read are left out and ignored when a charge
+ * point sends them. A value we don't know in a field with a default is read as that default, so one
+ * vendor-specific sample can't make a whole message unreadable (see OcppService.json).
  */
+
 enum class MessageType(val value: Int) {
     CALL(2),
     CALL_RESULT(3),
@@ -35,18 +38,12 @@ enum class InboundAction {
 
 /** What we ask a charge point. */
 enum class OutboundAction {
-    // Core Profile
     GetConfiguration,
     RemoteStartTransaction,
     RemoteStopTransaction,
     Reset,
-
-    // Smart Charging Profile
     ClearChargingProfile,
     SetChargingProfile,
-
-    // Remote Trigger Profile
-    TriggerMessage,
 }
 
 /** How a call to a charge point ended. */
@@ -61,421 +58,155 @@ sealed interface CallResult {
 /** How a command ended: calls whose answer is only a `status`. */
 enum class CommandResult { Accepted, Refused, NotConnected, TimedOut }
 
-/**
- * OCPP Error Codes
- */
-enum class ErrorCode {
-    NotImplemented,
-    NotSupported,
-    InternalError,
-    ProtocolError,
-    SecurityError,
-    FormationViolation,
-    PropertyConstraintViolation,
-    OccurenceConstraintViolation,
-    TypeConstraintViolation,
-    GenericError
-}
+/** The statuses a charge point answers our commands with. `Unknown`: there was no charging profile to clear. */
+enum class CommandStatus { Accepted, Rejected, NotSupported, Unknown }
 
-// ============================================================================
-// Core Profile Messages
-// ============================================================================
+/** The answer to a command. A status outside [CommandStatus] is read as none, and counts as a refusal. */
+@Serializable
+data class CommandResponse(val status: CommandStatus? = null)
+
+/** The error codes we answer with. */
+enum class ErrorCode { NotSupported, InternalError, SecurityError }
+
+/** The answer to messages that need none. */
+@Serializable
+data object EmptyResponse
+
+// ---- From the charge point ----
 
 @Serializable
-data class BootNotificationRequest(
-    val chargePointVendor: String,
-    val chargePointModel: String,
-    val chargePointSerialNumber: String? = null,
-    val chargeBoxSerialNumber: String? = null,
-    val firmwareVersion: String? = null,
-    val iccid: String? = null,
-    val imsi: String? = null,
-    val meterType: String? = null,
-    val meterSerialNumber: String? = null
-)
+data class BootNotificationRequest(val chargePointVendor: String, val chargePointModel: String)
 
 @Serializable
-data class BootNotificationResponse(
-    val status: RegistrationStatus,
-    val currentTime: String,
-    val interval: Int
-)
+data class BootNotificationResponse(val status: RegistrationStatus, val currentTime: String, val interval: Int)
 
-enum class RegistrationStatus {
-    Accepted,
-    Pending,
-    Rejected
-}
+enum class RegistrationStatus { Accepted, Pending }
 
 @Serializable
-data class HeartbeatResponse(
-    val currentTime: String
-)
+data class HeartbeatResponse(val currentTime: String)
 
 @Serializable
-data class AuthorizeRequest(
-    val idTag: String
-)
+data class AuthorizeRequest(val idTag: String)
 
 @Serializable
-data class AuthorizeResponse(
-    val idTagInfo: IdTagInfo
-)
+data class AuthorizeResponse(val idTagInfo: IdTagInfo)
 
 @Serializable
-data class IdTagInfo(
-    val status: AuthorizationStatus,
-    val expiryDate: String? = null,
-    val parentIdTag: String? = null
-)
+data class IdTagInfo(val status: AuthorizationStatus)
 
-enum class AuthorizationStatus {
-    Accepted,
-    Blocked,
-    Expired,
-    Invalid,
-    ConcurrentTx
-}
+enum class AuthorizationStatus { Accepted, Blocked, Expired, Invalid, ConcurrentTx }
 
 @Serializable
-data class StartTransactionRequest(
-    val connectorId: Int,
-    val idTag: String,
-    val meterStart: Int,
-    val timestamp: String,
-    val reservationId: Int? = null
-)
+data class StartTransactionRequest(val connectorId: Int, val idTag: String, val meterStart: Int)
 
 @Serializable
-data class StartTransactionResponse(
-    val transactionId: Int,
-    val idTagInfo: IdTagInfo
-)
+data class StartTransactionResponse(val transactionId: Int, val idTagInfo: IdTagInfo)
 
 @Serializable
-data class StopTransactionRequest(
-    val transactionId: Int,
-    val timestamp: String,
-    val meterStop: Int,
-    val idTag: String? = null,
-    val reason: Reason? = null,
-    val transactionData: List<MeterValue>? = null
-)
+data class StopTransactionRequest(val transactionId: Int, val meterStop: Int, val reason: Reason? = null)
 
 @Serializable
-data class StopTransactionResponse(
-    val idTagInfo: IdTagInfo? = null
-)
+data class StopTransactionResponse(val idTagInfo: IdTagInfo)
 
 enum class Reason {
-    EmergencyStop,
-    EVDisconnected,
-    HardReset,
-    Local,
-    Other,
-    PowerLoss,
-    Reboot,
-    Remote,
-    SoftReset,
-    UnlockCommand,
-    DeAuthorized
+    EmergencyStop, EVDisconnected, HardReset, Local, Other, PowerLoss, Reboot, Remote, SoftReset, UnlockCommand, DeAuthorized,
 }
 
 @Serializable
-data class StatusNotificationRequest(
-    val connectorId: Int,
-    val errorCode: ChargePointErrorCode,
-    val status: ChargePointStatus,
-    val timestamp: String? = null,
-    val info: String? = null,
-    val vendorId: String? = null,
-    val vendorErrorCode: String? = null
-)
+data class StatusNotificationRequest(val connectorId: Int, val status: ChargePointStatus)
 
-@Serializable
-data class StatusNotificationResponse(
-    val dummy: String? = null // Empty response
-)
-
+/** Also shown by the web app (WireNamesTest). */
 enum class ChargePointStatus {
-    Available,
-    Preparing,
-    Charging,
-    SuspendedEVSE,
-    SuspendedEV,
-    Finishing,
-    Reserved,
-    Unavailable,
-    Faulted
-}
-
-enum class ChargePointErrorCode {
-    ConnectorLockFailure,
-    EVCommunicationError,
-    GroundFailure,
-    HighTemperature,
-    InternalError,
-    LocalListConflict,
-    NoError,
-    OtherError,
-    OverCurrentFailure,
-    PowerMeterFailure,
-    PowerSwitchFailure,
-    ReaderFailure,
-    ResetFailure,
-    UnderVoltage,
-    OverVoltage,
-    WeakSignal
+    Available, Preparing, Charging, SuspendedEVSE, SuspendedEV, Finishing, Reserved, Unavailable, Faulted,
 }
 
 @Serializable
-data class MeterValuesRequest(
-    val connectorId: Int,
-    val transactionId: Int? = null,
-    val meterValue: List<MeterValue>
-)
+data class MeterValuesRequest(val connectorId: Int, val transactionId: Int? = null, val meterValue: List<MeterValue>)
 
 @Serializable
-data class MeterValuesResponse(
-    val dummy: String? = null // Empty response
-)
+data class MeterValue(val sampledValue: List<SampledValue>)
 
-@Serializable
-data class MeterValue(
-    val timestamp: String,
-    val sampledValue: List<SampledValue>
-)
-
+/** Without a [measurand] OCPP means the energy register; without a [unit], Wh. Neither is power. */
 @Serializable
 data class SampledValue(
     val value: String,
-    val context: ReadingContext? = null,
-    val format: ValueFormat? = null,
     val measurand: Measurand? = null,
     val phase: Phase? = null,
-    val location: Location? = null,
-    val unit: UnitOfMeasure? = null
+    val unit: UnitOfMeasure? = null,
 )
 
+/** Only power is read. Every other measurand, standard or a vendor's own, is read as none. */
 @Serializable
-enum class ReadingContext {
-    @SerialName("Interruption.Begin") InterruptionBegin,
-    @SerialName("Interruption.End") InterruptionEnd,
-    @SerialName("Sample.Clock") SampleClock,
-    @SerialName("Sample.Periodic") SamplePeriodic,
-    @SerialName("Transaction.Begin") TransactionBegin,
-    @SerialName("Transaction.End") TransactionEnd,
-    Trigger,
-    Other,
+enum class Measurand {
+    @SerialName("Power.Active.Import") PowerActiveImport,
 }
 
-enum class ValueFormat {
-    Raw,
-    SignedData
+/** [line]: the phase conductor a per-phase power sample belongs to; null for neutral and between two phases. */
+@Serializable
+enum class Phase(val line: Int?) {
+    L1(1), L2(2), L3(3), N(null),
+    @SerialName("L1-N") L1N(1),
+    @SerialName("L2-N") L2N(2),
+    @SerialName("L3-N") L3N(3),
+    @SerialName("L1-L2") L1L2(null),
+    @SerialName("L2-L3") L2L3(null),
+    @SerialName("L3-L1") L3L1(null),
 }
 
-/**
- * OCPP measurands. The wire form uses dotted names (e.g. "Power.Active.Import"), but a dot is an
- * illegal JVM field identifier, so the constants get legal names and carry the wire value as both a
- * @SerialName (for (de)serialisation) and a [wire] property (for matching in code via [wire]).
- */
-@Serializable
-enum class Measurand(val wire: String) {
-    @SerialName("Energy.Active.Export.Register") EnergyActiveExportRegister("Energy.Active.Export.Register"),
-    @SerialName("Energy.Active.Import.Register") EnergyActiveImportRegister("Energy.Active.Import.Register"),
-    @SerialName("Energy.Reactive.Export.Register") EnergyReactiveExportRegister("Energy.Reactive.Export.Register"),
-    @SerialName("Energy.Reactive.Import.Register") EnergyReactiveImportRegister("Energy.Reactive.Import.Register"),
-    @SerialName("Energy.Active.Export.Interval") EnergyActiveExportInterval("Energy.Active.Export.Interval"),
-    @SerialName("Energy.Active.Import.Interval") EnergyActiveImportInterval("Energy.Active.Import.Interval"),
-    @SerialName("Energy.Reactive.Export.Interval") EnergyReactiveExportInterval("Energy.Reactive.Export.Interval"),
-    @SerialName("Energy.Reactive.Import.Interval") EnergyReactiveImportInterval("Energy.Reactive.Import.Interval"),
-    @SerialName("Power.Active.Export") PowerActiveExport("Power.Active.Export"),
-    @SerialName("Power.Active.Import") PowerActiveImport("Power.Active.Import"),
-    @SerialName("Power.Offered") PowerOffered("Power.Offered"),
-    @SerialName("Power.Reactive.Export") PowerReactiveExport("Power.Reactive.Export"),
-    @SerialName("Power.Reactive.Import") PowerReactiveImport("Power.Reactive.Import"),
-    @SerialName("Power.Factor") PowerFactor("Power.Factor"),
-    @SerialName("Current.Import") CurrentImport("Current.Import"),
-    @SerialName("Current.Export") CurrentExport("Current.Export"),
-    @SerialName("Current.Offered") CurrentOffered("Current.Offered"),
-    @SerialName("Voltage") Voltage("Voltage"),
-    @SerialName("Frequency") Frequency("Frequency"),
-    @SerialName("Temperature") Temperature("Temperature"),
-    @SerialName("SoC") SoC("SoC"),
-    @SerialName("RPM") RPM("RPM"),
-}
+/** The units power comes in. Any other unit is read as none, which for power means W. */
+enum class UnitOfMeasure { W, kW }
 
 @Serializable
-enum class Phase {
-    L1,
-    L2,
-    L3,
-    N,
-    @SerialName("L1-N") L1N,
-    @SerialName("L2-N") L2N,
-    @SerialName("L3-N") L3N,
-    @SerialName("L1-L2") L1L2,
-    @SerialName("L2-L3") L2L3,
-    @SerialName("L3-L1") L3L1,
-}
+data class DataTransferResponse(val status: DataTransferStatus)
 
-enum class Location {
-    Cable,
-    EV,
-    Inlet,
-    Outlet,
-    Body
-}
+enum class DataTransferStatus { UnknownVendorId }
 
-enum class UnitOfMeasure {
-    Wh,
-    kWh,
-    varh,
-    kvarh,
-    W,
-    kW,
-    VA,
-    kVA,
-    `var`,
-    kvar,
-    A,
-    V,
-    K,
-    Celcius,
-    Celsius,
-    Fahrenheit,
-    Percent
-}
+// ---- To the charge point ----
 
 @Serializable
-data class DataTransferRequest(
-    val vendorId: String,
-    val messageId: String? = null,
-    val data: String? = null
-)
+data class GetConfigurationRequest(val key: List<String>? = null)
 
 @Serializable
-data class DataTransferResponse(
-    val status: DataTransferStatus,
-    val data: String? = null
-)
-
-enum class DataTransferStatus {
-    Accepted,
-    Rejected,
-    UnknownMessageId,
-    UnknownVendorId
-}
-
-// ============================================================================
-// Central System Initiated Messages
-// ============================================================================
+data class GetConfigurationResponse(val configurationKey: List<ConfigurationKey>? = null)
 
 @Serializable
-data class GetConfigurationRequest(
-    val key: List<String>? = null
-)
+data class ConfigurationKey(val key: String, val value: String? = null)
 
 @Serializable
-data class GetConfigurationResponse(
-    val configurationKey: List<ConfigurationKey>? = null,
-    val unknownKey: List<String>? = null
-)
+data class RemoteStartTransactionRequest(val connectorId: Int? = null, val idTag: String)
 
 @Serializable
-data class ConfigurationKey(
-    val key: String,
-    val readonly: Boolean,
-    val value: String? = null
-)
+data class RemoteStopTransactionRequest(val transactionId: Int)
 
 @Serializable
-data class RemoteStartTransactionRequest(
-    val connectorId: Int? = null,
-    val idTag: String,
-    val chargingProfile: ChargingProfile? = null
-)
+data class ResetRequest(val type: ResetType)
 
-@Serializable
-data class RemoteStopTransactionRequest(
-    val transactionId: Int
-)
-
-@Serializable
-data class ResetRequest(
-    val type: ResetType
-)
-
-enum class ResetType {
-    Hard,
-    Soft
-}
-
-// ============================================================================
-// Smart Charging Profile
-// ============================================================================
+enum class ResetType { Hard, Soft }
 
 @Serializable
 data class ChargingProfile(
     val chargingProfileId: Int,
-    val transactionId: Int? = null,
     val stackLevel: Int,
     val chargingProfilePurpose: ChargingProfilePurposeType,
     val chargingProfileKind: ChargingProfileKindType,
-    val recurrencyKind: RecurrencyKindType? = null,
-    val validFrom: String? = null,
-    val validTo: String? = null,
-    val chargingSchedule: ChargingSchedule
+    val chargingSchedule: ChargingSchedule,
 )
 
 @Serializable
-data class ChargingSchedule(
-    val duration: Int? = null,
-    val startSchedule: String? = null,
-    val chargingRateUnit: ChargingRateUnitType,
-    val chargingSchedulePeriod: List<ChargingSchedulePeriod>,
-    val minChargingRate: Double? = null
-)
+data class ChargingSchedule(val chargingRateUnit: ChargingRateUnitType, val chargingSchedulePeriod: List<ChargingSchedulePeriod>)
 
 @Serializable
-data class ChargingSchedulePeriod(
-    val startPeriod: Int,
-    val limit: Double,
-    val numberPhases: Int? = null
-)
+data class ChargingSchedulePeriod(val startPeriod: Int, val limit: Double)
 
-enum class ChargingProfilePurposeType {
-    ChargePointMaxProfile,
-    TxDefaultProfile,
-    TxProfile
-}
+enum class ChargingProfilePurposeType { ChargePointMaxProfile, TxDefaultProfile, TxProfile }
 
-enum class ChargingProfileKindType {
-    Absolute,
-    Recurring,
-    Relative
-}
+enum class ChargingProfileKindType { Absolute, Recurring, Relative }
 
-enum class RecurrencyKindType {
-    Daily,
-    Weekly
-}
-
-enum class ChargingRateUnitType {
-    W,
-    A
-}
+enum class ChargingRateUnitType { W, A }
 
 @Serializable
-data class SetChargingProfileRequest(
-    val connectorId: Int,
-    val csChargingProfiles: ChargingProfile
-)
+data class SetChargingProfileRequest(val connectorId: Int, val csChargingProfiles: ChargingProfile)
 
+/** Without a [connectorId]: every profile of the charge point. */
 @Serializable
-data class ClearChargingProfileRequest(
-    val id: Int? = null,
-    val connectorId: Int? = null,
-    val chargingProfilePurpose: ChargingProfilePurposeType? = null,
-    val stackLevel: Int? = null
-)
+data class ClearChargingProfileRequest(val connectorId: Int? = null)

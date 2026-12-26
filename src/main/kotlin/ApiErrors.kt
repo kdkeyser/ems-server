@@ -18,6 +18,8 @@ enum class ApiError(val status: HttpStatusCode) {
     invalid_credentials(HttpStatusCode.Unauthorized),
     forbidden(HttpStatusCode.Forbidden),
     wrong_origin(HttpStatusCode.Forbidden),
+    /** Too many passwords are being checked at once; the same request works a moment later. */
+    too_busy(HttpStatusCode.ServiceUnavailable),
 
     invalid_username(HttpStatusCode.UnprocessableEntity),
     password_too_short(HttpStatusCode.UnprocessableEntity),

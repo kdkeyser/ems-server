@@ -4,19 +4,17 @@ import io.konektis.ChargerMode
 import io.konektis.ManagerMode
 import io.konektis.ocpp.AuthorizationStatus
 import io.konektis.ocpp.Reason
-import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.jdbc.*
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.time.Instant
 
-@Serializable
 data class ChargePointRecord(
     val chargePointId: String,
     val accepted: Boolean,
     val vendor: String?,
     val model: String?,
-    val firmware: String?,
     val smartChargingSupported: Boolean,
     val powerImportSeen: Boolean,
 )
@@ -29,7 +27,6 @@ class ChargePointStore(private val db: Database) {
         accepted = r[OcppChargePoints.accepted],
         vendor = r[OcppChargePoints.vendor],
         model = r[OcppChargePoints.model],
-        firmware = r[OcppChargePoints.firmware],
         smartChargingSupported = r[OcppChargePoints.smartChargingSupported],
         powerImportSeen = r[OcppChargePoints.powerImportSeen],
     )
@@ -43,15 +40,13 @@ class ChargePointStore(private val db: Database) {
         OcppChargePoints.selectAll().map(::row)
     }
 
-    suspend fun recordBoot(id: String, vendor: String?, model: String?, firmware: String?) = dbQuery(db) {
+    suspend fun recordBoot(id: String, vendor: String?, model: String?) = dbQuery(db) {
         val exists = OcppChargePoints.selectAll()
             .where { OcppChargePoints.chargePointId eq id }.any()
         if (exists) {
             OcppChargePoints.update({ OcppChargePoints.chargePointId eq id }) {
                 it[OcppChargePoints.vendor] = vendor
                 it[OcppChargePoints.model] = model
-                it[OcppChargePoints.firmware] = firmware
-                it[lastBootAt] = System.currentTimeMillis()
             }
         } else {
             OcppChargePoints.insert {
@@ -59,8 +54,6 @@ class ChargePointStore(private val db: Database) {
                 it[accepted] = false
                 it[OcppChargePoints.vendor] = vendor
                 it[OcppChargePoints.model] = model
-                it[OcppChargePoints.firmware] = firmware
-                it[lastBootAt] = System.currentTimeMillis()
             }
         }
         Unit
@@ -82,35 +75,32 @@ class ChargePointStore(private val db: Database) {
     }
 }
 
-@Serializable
-data class IdTagRecord(val idTag: String, val status: AuthorizationStatus, val expiryDate: String?)
+/** [expiresAt]: from then on the tag no longer lets anyone charge. */
+data class IdTagRecord(val idTag: String, val status: AuthorizationStatus, val expiresAt: Instant?)
 
 /** A status this version doesn't know must not let anyone charge. */
 private fun storedStatus(name: String) = AuthorizationStatus.entries.find { it.name == name } ?: AuthorizationStatus.Invalid
 
+/** Nor must an expiry date that can't be read: it counts as long past. */
+private fun storedExpiry(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrDefault(Instant.EPOCH) }
+
 class IdTagStore(private val db: Database) {
     fun init() = transaction(db) { SchemaUtils.create(OcppIdTags) }
 
+    private fun row(r: ResultRow) =
+        IdTagRecord(r[OcppIdTags.idTag], storedStatus(r[OcppIdTags.status]), storedExpiry(r[OcppIdTags.expiryDate]))
+
     suspend fun get(idTag: String): IdTagRecord? = dbQuery(db) {
-        OcppIdTags.selectAll().where { OcppIdTags.idTag eq idTag }.singleOrNull()?.let {
-            IdTagRecord(it[OcppIdTags.idTag], storedStatus(it[OcppIdTags.status]), it[OcppIdTags.expiryDate])
-        }
+        OcppIdTags.selectAll().where { OcppIdTags.idTag eq idTag }.singleOrNull()?.let(::row)
     }
 
-    suspend fun all(): List<IdTagRecord> = dbQuery(db) {
-        OcppIdTags.selectAll().map { IdTagRecord(it[OcppIdTags.idTag], storedStatus(it[OcppIdTags.status]), it[OcppIdTags.expiryDate]) }
-    }
+    suspend fun all(): List<IdTagRecord> = dbQuery(db) { OcppIdTags.selectAll().map(::row) }
 
-    suspend fun put(idTag: String, status: AuthorizationStatus, expiryDate: String? = null) = dbQuery(db) {
-        val exists = OcppIdTags.selectAll().where { OcppIdTags.idTag eq idTag }.any()
-        if (exists) {
-            OcppIdTags.update({ OcppIdTags.idTag eq idTag }) {
-                it[OcppIdTags.status] = status.name; it[OcppIdTags.expiryDate] = expiryDate
-            }
-        } else {
-            OcppIdTags.insert {
-                it[OcppIdTags.idTag] = idTag; it[OcppIdTags.status] = status.name; it[OcppIdTags.expiryDate] = expiryDate
-            }
+    suspend fun put(idTag: String, status: AuthorizationStatus, expiresAt: Instant? = null) = dbQuery(db) {
+        OcppIdTags.upsert {
+            it[OcppIdTags.idTag] = idTag
+            it[OcppIdTags.status] = status.name
+            it[expiryDate] = expiresAt?.toString()
         }
         Unit
     }
@@ -148,20 +138,11 @@ class SqlControlStore(private val db: Database) : ControlStore {
     }
 
     override suspend fun put(id: String, mode: ChargerMode, fixedAmps: Int, charging: Boolean) = dbQuery(db) {
-        val exists = OcppChargerControl.selectAll().where { OcppChargerControl.chargePointId eq id }.any()
-        if (exists) {
-            OcppChargerControl.update({ OcppChargerControl.chargePointId eq id }) {
-                it[OcppChargerControl.mode] = mode.name
-                it[OcppChargerControl.fixedAmps] = fixedAmps
-                it[OcppChargerControl.charging] = charging
-            }
-        } else {
-            OcppChargerControl.insert {
-                it[chargePointId] = id
-                it[OcppChargerControl.mode] = mode.name
-                it[OcppChargerControl.fixedAmps] = fixedAmps
-                it[OcppChargerControl.charging] = charging
-            }
+        OcppChargerControl.upsert {
+            it[chargePointId] = id
+            it[OcppChargerControl.mode] = mode.name
+            it[OcppChargerControl.fixedAmps] = fixedAmps
+            it[OcppChargerControl.charging] = charging
         }
         Unit
     }
@@ -172,8 +153,7 @@ class SqlControlStore(private val db: Database) : ControlStore {
     }
 
     override suspend fun putMode(mode: ManagerMode) = dbQuery(db) {
-        val updated = EmsMode.update({ EmsMode.id eq MODE_ROW }) { it[EmsMode.mode] = mode.name }
-        if (updated == 0) EmsMode.insert {
+        EmsMode.upsert {
             it[id] = MODE_ROW
             it[EmsMode.mode] = mode.name
         }
@@ -183,7 +163,7 @@ class SqlControlStore(private val db: Database) : ControlStore {
     private companion object { const val MODE_ROW = 1 }
 }
 
-@Serializable
+/** A charging session. Without [stopTime] it is still running, or the charge point never told us that it stopped. */
 data class TransactionRecord(
     val transactionId: Int, val chargePointId: String, val connectorId: Int, val idTag: String?,
     val meterStart: Int, val meterStop: Int?, val startTime: Long, val stopTime: Long?, val stopReason: Reason?,
@@ -192,23 +172,43 @@ data class TransactionRecord(
 class TransactionStore(private val db: Database) {
     fun init() = transaction(db) { SchemaUtils.create(OcppTransactions) }
 
-    suspend fun record(
-        transactionId: Int, chargePointId: String, connectorId: Int, idTag: String?,
-        meterStart: Int, meterStop: Int?, startTime: Long, stopTime: Long?, stopReason: Reason?,
-    ) = dbQuery(db) {
-        OcppTransactions.insert {
-            it[OcppTransactions.transactionId] = transactionId
-            it[OcppTransactions.chargePointId] = chargePointId
-            it[OcppTransactions.connectorId] = connectorId
-            it[OcppTransactions.idTag] = idTag
-            it[OcppTransactions.meterStart] = meterStart
-            it[OcppTransactions.meterStop] = meterStop
-            it[OcppTransactions.startTime] = startTime
-            it[OcppTransactions.stopTime] = stopTime
-            it[OcppTransactions.stopReason] = stopReason?.name
+    /** Also ends what was still running on that connector. */
+    suspend fun start(transactionId: Int, chargePointId: String, connectorId: Int, idTag: String?, meterStart: Int, startTime: Long) =
+        dbQuery(db) {
+            // A session on this connector whose stop never reached us is over by now. The connector's meter
+            // counted nothing else since, unless the charger starts every session from zero.
+            val unstopped = (OcppTransactions.chargePointId eq chargePointId) and (OcppTransactions.connectorId eq connectorId) and
+                OcppTransactions.stopTime.isNull()
+            OcppTransactions.selectAll().where { unstopped }.map { it[OcppTransactions.id] to it[OcppTransactions.meterStart] }
+                .forEach { (row, startedAt) ->
+                    OcppTransactions.update({ OcppTransactions.id eq row }) {
+                        it[meterStop] = meterStart.takeIf { now -> now >= startedAt }
+                        it[stopTime] = startTime
+                    }
+                }
+            OcppTransactions.insert {
+                it[OcppTransactions.transactionId] = transactionId
+                it[OcppTransactions.chargePointId] = chargePointId
+                it[OcppTransactions.connectorId] = connectorId
+                it[OcppTransactions.idTag] = idTag
+                it[OcppTransactions.meterStart] = meterStart
+                it[OcppTransactions.startTime] = startTime
+            }
+            Unit
         }
-        Unit
-    }
+
+    /** False when this charge point has no running session with that number. */
+    suspend fun stop(transactionId: Int, chargePointId: String, meterStop: Int, stopTime: Long, stopReason: Reason?): Boolean =
+        dbQuery(db) {
+            OcppTransactions.update({
+                (OcppTransactions.transactionId eq transactionId) and (OcppTransactions.chargePointId eq chargePointId) and
+                    OcppTransactions.stopTime.isNull()
+            }) {
+                it[OcppTransactions.meterStop] = meterStop
+                it[OcppTransactions.stopTime] = stopTime
+                it[OcppTransactions.stopReason] = stopReason?.name
+            } > 0
+        }
 
     fun maxTransactionId(): Int = transaction(db) {
         OcppTransactions.selectAll().maxOfOrNull { it[OcppTransactions.transactionId] } ?: 0

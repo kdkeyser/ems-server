@@ -19,7 +19,7 @@ class MessagesTest {
     fun `CarStateUpdate round-trips with the agreed discriminator`() {
         val text = Json.encodeToString(Message.CarStateUpdate(73) as Message)
         assertTrue(text.contains("\"type\":\"CarStateUpdate\""), "unexpected discriminator: $text")
-        assertEquals(Message.CarStateUpdate(73), deserializeMessage(text))
+        assertEquals(Message.CarStateUpdate(73), Json.decodeFromString<Message>(text))
     }
 
     @Test
@@ -31,6 +31,6 @@ class MessagesTest {
     @Test
     fun `CarStateUpdate allows a null soc`() {
         val text = Json.encodeToString(Message.CarStateUpdate(null) as Message)
-        assertEquals(Message.CarStateUpdate(null), deserializeMessage(text))
+        assertEquals(Message.CarStateUpdate(null), Json.decodeFromString<Message>(text))
     }
 }

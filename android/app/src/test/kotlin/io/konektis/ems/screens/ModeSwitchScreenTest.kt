@@ -77,6 +77,23 @@ class ModeSwitchScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `turning the phone keeps the open tab`() {
+        open(admin = false)
+        compose.onNodeWithText(text(R.string.tab_charger)).performClick()
+        turnPhone()
+        compose.onNodeWithText(text(R.string.charger_start)).assertExists()
+    }
+
+    @Test
+    fun `turning the phone keeps the question about manual open`() {
+        open(admin = true)
+        switch.performClick()
+        turnPhone()
+        compose.onNodeWithText(text(R.string.manual_dialog_title)).assertIsDisplayed()
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
     fun `an admin confirms before switching to manual`() {
         open(admin = true)
         switch.assertIsEnabled().performClick()

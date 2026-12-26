@@ -1,5 +1,6 @@
 package io.konektis.ems.screens
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,8 @@ import kotlin.time.Duration.Companion.seconds
 
 class ChargerScreenTest : ScreenTest() {
     private val sent = mutableListOf<ChargerControl>()
+    /** Runs once the old screen is gone, before the new one is drawn. */
+    private var whileAway: () -> Unit = {}
     private var control by mutableStateOf<ChargerControl?>(null)
 
     private fun open(
@@ -45,7 +48,10 @@ class ChargerScreenTest : ScreenTest() {
             devices = emptyList(), totalSolarW = null, gridW = null, batteryW = null,
             batteryCharge = null, chargerW = 0, heatpumpW = null, chargerConnection = connection,
         )
-        show { ChargerScreen(status, controlState, control, mode, carBattery, onSetCharging = { sent += it }) }
+        show {
+            DisposableEffect(Unit) { onDispose { whileAway() } }
+            ChargerScreen(status, controlState, control, mode, carBattery, onSetCharging = { sent += it })
+        }
     }
 
     private fun button(id: Int) = compose.onNodeWithText(text(id))
@@ -89,6 +95,39 @@ class ChargerScreenTest : ScreenTest() {
         assertEquals(emptyList(), sent)
         button(R.string.charger_start).performScrollTo().performClick()
         assertEquals(listOf(ChargerControl(ChargerMode.FIXED, 10, charging = true)), sent)
+    }
+
+    private fun chooseFixed(amps: Float) {
+        button(R.string.charger_mode_fixed).performClick()
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(16f, 6f..32f, 25)))
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(amps) }
+    }
+
+    @Test
+    fun `turning the phone keeps the chosen mode and current`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = false))
+        chooseFixed(20f)
+        turnPhone()
+        button(R.string.charger_start).performScrollTo().performClick()
+        assertEquals(listOf(ChargerControl(ChargerMode.FIXED, 20, charging = true)), sent)
+    }
+
+    @Test
+    fun `a choice from before someone else changed the charger is not brought back`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = false))
+        chooseFixed(20f)
+        whileAway = { control = ChargerControl(ChargerMode.SOLAR, 10, charging = false) }
+        turnPhone()
+        button(R.string.charger_start).performScrollTo().performClick()
+        assertEquals(listOf(ChargerControl(ChargerMode.SOLAR, 10, charging = true)), sent)
+    }
+
+    @Test
+    fun `turning the phone keeps the progress of starting`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = false))
+        button(R.string.charger_start).performScrollTo().performClick()
+        turnPhone()
+        button(R.string.charger_starting).assertIsNotEnabled()
     }
 
     @Test

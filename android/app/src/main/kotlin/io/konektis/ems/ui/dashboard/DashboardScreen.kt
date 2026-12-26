@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ fun DashboardScreen(
     val canChangeMode by vm.canChangeMode.collectAsState()
     val chargerControl by vm.chargerControl.collectAsState()
     val carBattery by vm.carBattery.collectAsState()
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     val statusBanner: Pair<Color, String>? = when (connectionState) {
         is ConnectionState.Connected -> null
@@ -155,7 +156,7 @@ private fun ModeCard(
     onSetMode: (ManagerMode) -> Unit,
 ) {
     val ems = LocalEmsColors.current
-    var confirmManual by remember { mutableStateOf(false) }
+    var confirmManual by rememberSaveable { mutableStateOf(false) }
 
     Card(
         modifier = Modifier

@@ -25,9 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +94,18 @@ fun ChargerScreen(
     }
 }
 
+/**
+ * Keeps a choice when Android rebuilds the screen, for example when the phone is turned, but only while
+ * the server still reports the same [situation]: a newer one goes before an older choice.
+ */
+private fun <T : Any> savedFor(situation: String) = Saver<MutableState<T>, ArrayList<Any>>(
+    save = { arrayListOf(situation, it.value) },
+    restore = { (savedSituation, value) ->
+        @Suppress("UNCHECKED_CAST")
+        if (savedSituation == situation) mutableStateOf(value as T) else null
+    },
+)
+
 @Composable
 private fun ChargerControls(
     control: ChargerControl,
@@ -102,13 +116,13 @@ private fun ChargerControls(
     val sessionActive = control.charging
     // EMS MANUAL makes solar surplus meaningless -> force Fixed.
     val solarAllowed = mode != ManagerMode.MANUAL
-    var selectedMode by remember(control, mode) {
+    var selectedMode by rememberSaveable(control, mode, saver = savedFor("$control $mode")) {
         mutableStateOf(if (control.mode == ChargerMode.SOLAR && solarAllowed) ChargerMode.SOLAR else ChargerMode.FIXED)
     }
-    var fixedAmps by remember(control) { mutableIntStateOf(control.fixedAmps.coerceIn(6, 32)) }
+    var fixedAmps by rememberSaveable(control, saver = savedFor("$control")) { mutableStateOf(control.fixedAmps.coerceIn(6, 32)) }
 
     /** The start or stop the server hasn't confirmed yet. */
-    var pending by remember { mutableStateOf<PendingChange?>(null) }
+    var pending by rememberSaveable { mutableStateOf<PendingChange?>(null) }
     // Clear pending once the server-echoed session reaches the pressed target.
     LaunchedEffect(sessionActive, pending) {
         if (pending?.charging == sessionActive) pending = null

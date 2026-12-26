@@ -42,7 +42,6 @@ import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.StatusState
-import io.konektis.ems.data.model.parseChargerConnection
 import io.konektis.ems.ui.theme.LocalEmsColors
 import kotlinx.coroutines.delay
 
@@ -58,8 +57,7 @@ fun ChargerScreen(
 ) {
     val ems = LocalEmsColors.current
     val chargerW = statusState?.chargerW
-    val connection = parseChargerConnection(statusState?.chargerConnection)
-    val uiState = chargerUiState(connection)
+    val uiState = chargerUiState(statusState?.chargerConnection)
     val isAuthenticated = controlState is ControlState.Authenticated
 
     Column(
@@ -109,11 +107,11 @@ private fun ChargerControls(
     }
     var fixedAmps by remember(control) { mutableIntStateOf(control.fixedAmps.coerceIn(6, 32)) }
 
-    // pending: true = starting, false = stopping, null = settled.
-    var pending by remember { mutableStateOf<Boolean?>(null) }
+    /** The start or stop the server hasn't confirmed yet. */
+    var pending by remember { mutableStateOf<PendingChange?>(null) }
     // Clear pending once the server-echoed session reaches the pressed target.
     LaunchedEffect(sessionActive, pending) {
-        if (pending != null && pending == sessionActive) pending = null
+        if (pending?.charging == sessionActive) pending = null
     }
     // Safety timeout so the spinner can't hang if the session never flips.
     LaunchedEffect(pending) {
@@ -189,7 +187,7 @@ private fun ChargerControls(
     Button(
         onClick = {
             val target = !sessionActive
-            pending = target
+            pending = if (target) PendingChange.STARTING else PendingChange.STOPPING
             onSetCharging(ChargerControl(mode = selectedMode, fixedAmps = fixedAmps, charging = target))
         },
         enabled = btn.enabled,

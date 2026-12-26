@@ -86,6 +86,11 @@ All `power: Int` fields in `EMSState` and `Update` use: **negative = producing/e
   `Role.permissions()` is the only mapping. **Every user must be able to start and stop charging.**
   `/status-ws` is a deliberately open, read-only feed for the phone app; the web app uses `/api/live`,
   which needs a session and a page of our own (Origin check). A new WebSocket for the web needs both too. `RolesTest` pins the rest.
+- **Cases are types, not strings**: use a sealed type where cases carry data and an enum where they don't,
+  and a `when` without `else` (in TypeScript a union with a `switch` or `Record`), so that the compiler
+  shows every place a new case touches. Convert text at the edge, where it comes in, and say there what
+  an unknown value means. Names that cross to the web or phone app are compared by `WireNamesTest`; the
+  JSON itself is pinned by `WireFormatTest`, because installed phone apps read it.
 - **Web app pages**: a new route in `web/src/App.tsx` must also be listed in `PAGES` in `WebApp.kt`.
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.

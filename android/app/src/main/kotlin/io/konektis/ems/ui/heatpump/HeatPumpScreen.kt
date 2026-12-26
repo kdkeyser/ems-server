@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.components.EmsIcons
@@ -21,7 +22,7 @@ import io.konektis.ems.ui.theme.LocalEmsColors
 @Composable
 fun HeatPumpScreen(state: StatusState?, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
-    val device = state?.devices?.firstOrNull { it.category.lowercase() in setOf("heatpump", "heat_pump") }
+    val device = state?.devices?.firstOrNull { it.category == DeviceCategory.HEAT_PUMP }
     val health = device?.health
     val online = health is DeviceHealth.Online
     val powerW = (health as? DeviceHealth.Online)?.powerW ?: state?.heatpumpW

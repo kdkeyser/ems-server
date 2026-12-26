@@ -2,6 +2,7 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText,
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { errorText, texts } from './i18n';
 import { useAction } from './session';
+import type { ErrorCode } from './wire';
 
 type PasswordFieldProps = { label: string; value: string; onChange: (value: string) => void; isNew?: boolean; autoFocus?: boolean };
 
@@ -32,7 +33,7 @@ export function PasswordField({ label, value, onChange, isNew = false, autoFocus
   );
 }
 
-export function ErrorAlert({ code }: { code?: string }) {
+export function ErrorAlert({ code }: { code?: ErrorCode }) {
   return code ? <Alert severity="error">{errorText(code)}</Alert> : null;
 }
 

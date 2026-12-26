@@ -1,0 +1,43 @@
+/**
+ * The fixed values the server sends. A new one must be added here before the server's tests pass
+ * (WireNamesTest), and then the compiler points out every text and page that must handle it.
+ */
+export const errorCodes = [
+  'invalid_input',
+  'not_signed_in', 'invalid_credentials', 'forbidden', 'wrong_origin',
+  'invalid_username', 'password_too_short', 'password_too_long', 'wrong_password',
+  'username_taken', 'last_admin', 'cannot_remove_self', 'user_not_found',
+  'no_charger', 'current_out_of_range', 'charger_not_found', 'charger_offline', 'charger_timed_out', 'charger_refused',
+  'invalid_id_tag', 'reserved_id_tag',
+  'device_not_found', 'config_read_only',
+] as const;
+/** `unreachable` and `unknown` are the web app's own. */
+export type ErrorCode = (typeof errorCodes)[number] | 'unreachable' | 'unknown';
+export const toErrorCode = (code: unknown): ErrorCode => errorCodes.find((known) => known === code) ?? 'unknown';
+
+/** What can be wrong with one field of the configuration. */
+export const validationCodes = ['required', 'only_one', 'duplicate_name', 'bad_range'] as const;
+export type ValidationCode = (typeof validationCodes)[number];
+
+export const roles = ['admin', 'user'] as const;
+export type Role = (typeof roles)[number];
+
+export const permissions = ['MANAGE_USERS', 'MANAGE_SETUP', 'CHANGE_MODE'] as const;
+export type Permission = (typeof permissions)[number];
+
+export const managerModes = ['AUTO', 'MANUAL'] as const;
+export type ManagerMode = (typeof managerModes)[number];
+
+export const chargerModes = ['SOLAR', 'FIXED'] as const;
+export type ChargerMode = (typeof chargerModes)[number];
+
+export const deviceCategories = ['solar', 'grid', 'battery', 'charger', 'heatpump'] as const;
+export type DeviceCategory = (typeof deviceCategories)[number];
+
+export const chargerConnections = ['NotConnected', 'Connected', 'Charging', 'Unknown'] as const;
+export type ChargerConnection = (typeof chargerConnections)[number];
+
+export const connectorStatuses = [
+  'Available', 'Preparing', 'Charging', 'SuspendedEVSE', 'SuspendedEV', 'Finishing', 'Reserved', 'Unavailable', 'Faulted',
+] as const;
+export type ConnectorStatus = (typeof connectorStatuses)[number];

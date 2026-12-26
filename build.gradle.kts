@@ -130,6 +130,8 @@ configurations.all {
 }
 
 tasks.withType<Test> {
+    // Compared with the server by WireNamesTest.
+    inputs.files("web/src/wire.ts", fileTree("android/app/src/main/kotlin/io/konektis/ems/data/model"))
     // MockK/ByteBuddy must self-attach to instrument final classes on JDK 21+; allow it explicitly.
     jvmArgs("-XX:+EnableDynamicAgentLoading", "-Dnet.bytebuddy.experimental=true")
 }

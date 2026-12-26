@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
@@ -34,7 +35,7 @@ class ChargerScreenTest : ScreenTest() {
 
     private fun open(
         initial: ChargerControl?,
-        connection: String = "Connected",
+        connection: ChargerConnection = ChargerConnection.Connected,
         mode: ManagerMode = ManagerMode.AUTO,
         controlState: ControlState = ControlState.Authenticated,
         carBattery: CarBattery? = null,
@@ -62,7 +63,7 @@ class ChargerScreenTest : ScreenTest() {
 
     @Test
     fun `stopping sends stop`() {
-        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true), connection = "Charging")
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true), connection = ChargerConnection.Charging)
         button(R.string.charger_stop).performScrollTo().performClick()
         assertEquals(listOf(ChargerControl(ChargerMode.SOLAR, 16, charging = false)), sent)
         button(R.string.charger_stopping).assertIsNotEnabled()
@@ -70,7 +71,7 @@ class ChargerScreenTest : ScreenTest() {
 
     @Test
     fun `fixed power and its current apply to a running session at once`() {
-        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true), connection = "Charging")
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true), connection = ChargerConnection.Charging)
         button(R.string.charger_mode_fixed).performClick()
         compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(16f, 6f..32f, 25)))
             .performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
@@ -101,7 +102,7 @@ class ChargerScreenTest : ScreenTest() {
 
     @Test
     fun `without a car there is nothing to start`() {
-        open(ChargerControl(charging = false), connection = "NotConnected")
+        open(ChargerControl(charging = false), connection = ChargerConnection.NotConnected)
         button(R.string.charger_status_no_car).assertExists()
         button(R.string.charger_start).assertDoesNotExist()
     }
@@ -110,14 +111,14 @@ class ChargerScreenTest : ScreenTest() {
 
     @Test
     fun `the car battery shows with its age when the car is away`() {
-        open(ChargerControl(), connection = "NotConnected", carBattery = measured(3.hours + 1.minutes))
+        open(ChargerControl(), connection = ChargerConnection.NotConnected, carBattery = measured(3.hours + 1.minutes))
         compose.onNodeWithText("Car battery: 64% (3 hours ago)").assertExists()
     }
 
     @Test
     @Config(qualifiers = "nl-w411dp-h891dp")
     fun `the car battery age in Dutch`() {
-        open(ChargerControl(), connection = "NotConnected", carBattery = measured(49.hours))
+        open(ChargerControl(), connection = ChargerConnection.NotConnected, carBattery = measured(49.hours))
         compose.onNodeWithText("Accuniveau auto: 64% (2 dagen geleden)").assertExists()
     }
 

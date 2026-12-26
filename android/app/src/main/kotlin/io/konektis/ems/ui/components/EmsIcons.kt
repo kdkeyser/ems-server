@@ -3,12 +3,14 @@ package io.konektis.ems.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.DeviceUnknown
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SolarPower
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.konektis.ems.data.model.DeviceCategory
 
 /** Central mapping of energy nodes/devices to Material vector icons (no emoji). */
 object EmsIcons {
@@ -20,14 +22,14 @@ object EmsIcons {
     val HeatPump: ImageVector = Icons.Filled.Thermostat
     val Car: ImageVector = Icons.Filled.DirectionsCar
     val Charging: ImageVector = Icons.Filled.Bolt
+    val UnknownDevice: ImageVector = Icons.Filled.DeviceUnknown
 }
 
-/** Maps a device's `category` string (from StatusState) to an icon; falls back to Bolt. */
-fun iconForCategory(category: String): ImageVector = when (category.lowercase()) {
-    "solar" -> EmsIcons.Solar
-    "grid" -> EmsIcons.Grid
-    "battery" -> EmsIcons.Battery
-    "charger", "car_charger" -> EmsIcons.Charger
-    "heatpump", "heat_pump" -> EmsIcons.HeatPump
-    else -> EmsIcons.Grid
+fun iconForCategory(category: DeviceCategory): ImageVector = when (category) {
+    DeviceCategory.SOLAR -> EmsIcons.Solar
+    DeviceCategory.GRID -> EmsIcons.Grid
+    DeviceCategory.BATTERY -> EmsIcons.Battery
+    DeviceCategory.CHARGER -> EmsIcons.Charger
+    DeviceCategory.HEAT_PUMP -> EmsIcons.HeatPump
+    DeviceCategory.UNKNOWN -> EmsIcons.UnknownDevice
 }

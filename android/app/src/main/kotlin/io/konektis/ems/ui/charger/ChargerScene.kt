@@ -69,10 +69,12 @@ data class ChargerButtonState(val label: ChargerButtonLabel, val enabled: Boolea
 fun liveChargingUpdate(sessionActive: Boolean, mode: ChargerMode, fixedAmps: Int): ChargerControl? =
     if (sessionActive) ChargerControl(mode = mode, fixedAmps = fixedAmps, charging = true) else null
 
-/** pending: true = starting, false = stopping, null = settled. */
-fun chargerButtonState(sessionActive: Boolean, pending: Boolean?): ChargerButtonState = when (pending) {
-    true -> ChargerButtonState(ChargerButtonLabel.STARTING, enabled = false, stopStyle = false)
-    false -> ChargerButtonState(ChargerButtonLabel.STOPPING, enabled = false, stopStyle = true)
+/** A start or stop on its way; [charging] is what the session becomes. */
+enum class PendingChange(val charging: Boolean) { STARTING(true), STOPPING(false) }
+
+fun chargerButtonState(sessionActive: Boolean, pending: PendingChange?): ChargerButtonState = when (pending) {
+    PendingChange.STARTING -> ChargerButtonState(ChargerButtonLabel.STARTING, enabled = false, stopStyle = false)
+    PendingChange.STOPPING -> ChargerButtonState(ChargerButtonLabel.STOPPING, enabled = false, stopStyle = true)
     null -> if (sessionActive) ChargerButtonState(ChargerButtonLabel.STOP, enabled = true, stopStyle = true)
             else ChargerButtonState(ChargerButtonLabel.START, enabled = true, stopStyle = false)
 }
@@ -145,20 +147,19 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, sessionActive: Boolean,
     val isCharging = uiState == ChargerUiState.CHARGING
     val online = uiState != ChargerUiState.NO_CAR &&
         (uiState != ChargerUiState.CONTROLS_FALLBACK || chargerW != null)
-    val value = when {
-        uiState == ChargerUiState.NO_CAR -> stringResource(R.string.charger_value_no_car)
-        isCharging && chargerW != null -> formatWatts(chargerW)
-        isCharging -> stringResource(R.string.charger_charging)
-        uiState == ChargerUiState.CONNECTED_IDLE && sessionActive -> stringResource(R.string.charger_value_ready)
-        uiState == ChargerUiState.CONTROLS_FALLBACK && chargerW != null -> formatWatts(chargerW)
-        else -> stringResource(R.string.charger_value_idle)
+    val value = when (uiState) {
+        ChargerUiState.NO_CAR -> stringResource(R.string.charger_value_no_car)
+        ChargerUiState.CONNECTED_IDLE -> stringResource(if (sessionActive) R.string.charger_value_ready else R.string.charger_value_idle)
+        ChargerUiState.CHARGING -> if (chargerW != null) formatWatts(chargerW) else stringResource(R.string.charger_charging)
+        ChargerUiState.CONTROLS_FALLBACK -> if (chargerW != null) formatWatts(chargerW) else stringResource(R.string.charger_value_idle)
     }
-    val statusText = when {
-        uiState == ChargerUiState.NO_CAR -> stringResource(R.string.charger_status_no_car)
-        isCharging -> stringResource(R.string.charger_charging)
-        uiState == ChargerUiState.CONNECTED_IDLE && sessionActive -> stringResource(R.string.charger_status_session_not_drawing)
-        uiState == ChargerUiState.CONTROLS_FALLBACK -> if (chargerW != null) stringResource(R.string.charger_status_online) else stringResource(R.string.charger_status_unavailable)
-        else -> stringResource(R.string.charger_status_connected_idle)
+    val statusText = when (uiState) {
+        ChargerUiState.NO_CAR -> stringResource(R.string.charger_status_no_car)
+        ChargerUiState.CONNECTED_IDLE ->
+            stringResource(if (sessionActive) R.string.charger_status_session_not_drawing else R.string.charger_status_connected_idle)
+        ChargerUiState.CHARGING -> stringResource(R.string.charger_charging)
+        ChargerUiState.CONTROLS_FALLBACK ->
+            stringResource(if (chargerW != null) R.string.charger_status_online else R.string.charger_status_unavailable)
     }
     Card(modifier = modifier.fillMaxWidth()) {
         Column(

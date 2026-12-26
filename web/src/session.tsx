@@ -1,5 +1,6 @@
 import { createContext, useContext, useRef, useState } from 'react';
 import { ApiError, type Me } from './api';
+import type { ErrorCode } from './wire';
 
 export type Session = { me: Me; signedOut: () => void };
 
@@ -19,7 +20,7 @@ export function useAction() {
   const session = useContext(SessionContext);
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<ErrorCode>();
 
   async function run(action: () => Promise<void>) {
     if (running.current) return;
@@ -29,7 +30,7 @@ export function useAction() {
     try {
       await action();
     } catch (e) {
-      const { status, code } = e instanceof ApiError ? e : { status: 0, code: 'unknown' };
+      const { status, code } = e instanceof ApiError ? e : { status: 0, code: 'unknown' as const };
       if (status === 401 && session) session.signedOut();
       else setError(code);
     } finally {

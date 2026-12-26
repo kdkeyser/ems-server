@@ -1,3 +1,5 @@
+import type { ErrorCode } from './wire';
+
 const en = {
   signIn: 'Sign in',
   signOut: 'Sign out',
@@ -107,18 +109,25 @@ const en = {
     password_too_short: 'The password needs at least 8 characters.',
     password_too_long: 'That password is too long.',
     wrong_password: 'The current password is wrong.',
-    not_found: 'That user no longer exists.',
+    user_not_found: 'That user no longer exists.',
     last_admin: "The last admin can't be removed.",
     cannot_remove_self: "You can't remove yourself.",
     forbidden: "You're not allowed to do that.",
     current_out_of_range: 'That current is outside what the charger allows.',
     no_charger: 'No charger is configured.',
     charger_not_found: 'That charger is no longer known.',
-    charger_unreachable: 'The charger did not carry this out. It may be offline, or it refused.',
+    charger_offline: 'The charger is not connected.',
+    charger_timed_out: 'The charger did not answer. Please try again.',
+    charger_refused: 'The charger refused to do this.',
     invalid_id_tag: 'An idTag has 1 to 20 characters.',
     reserved_id_tag: 'The EMS uses this idTag itself.',
+    device_not_found: 'That device no longer exists.',
+    config_read_only: 'The configuration cannot be changed here.',
+    invalid_input: 'Something in this form is not valid.',
+    not_signed_in: 'You are signed out. Please sign in again.',
+    wrong_origin: 'This page was opened from an address the server does not accept.',
     unknown: 'Something went wrong. Please try again.',
-  } as Record<string, string>,
+  } satisfies Record<ErrorCode, string>,
 };
 
 type Texts = typeof en;
@@ -232,16 +241,23 @@ const nl: Texts = {
     password_too_short: 'Het wachtwoord moet minstens 8 tekens hebben.',
     password_too_long: 'Dat wachtwoord is te lang.',
     wrong_password: 'Het huidige wachtwoord is verkeerd.',
-    not_found: 'Die gebruiker bestaat niet meer.',
+    user_not_found: 'Die gebruiker bestaat niet meer.',
     last_admin: 'De laatste beheerder kan niet verwijderd worden.',
     cannot_remove_self: 'Je kunt jezelf niet verwijderen.',
     forbidden: 'Dat mag je niet doen.',
     current_out_of_range: 'Die stroom valt buiten wat de lader toelaat.',
     no_charger: 'Er is geen lader ingesteld.',
     charger_not_found: 'Die lader is niet meer bekend.',
-    charger_unreachable: 'De lader heeft dit niet uitgevoerd. Hij is misschien offline, of weigerde het.',
+    charger_offline: 'De lader is niet verbonden.',
+    charger_timed_out: 'De lader heeft niet geantwoord. Probeer het opnieuw.',
+    charger_refused: 'De lader weigerde dit.',
     invalid_id_tag: 'Een idTag heeft 1 tot 20 tekens.',
     reserved_id_tag: 'De EMS gebruikt deze idTag zelf.',
+    device_not_found: 'Dat apparaat bestaat niet meer.',
+    config_read_only: 'De configuratie kan hier niet gewijzigd worden.',
+    invalid_input: 'Iets in dit formulier klopt niet.',
+    not_signed_in: 'Je bent afgemeld. Meld je opnieuw aan.',
+    wrong_origin: 'Deze pagina is geopend via een adres dat de server niet aanvaardt.',
     unknown: 'Er ging iets mis. Probeer het opnieuw.',
   },
 };
@@ -251,4 +267,4 @@ export const language = () => (navigator.language.toLowerCase().startsWith('nl')
 /** The texts in the browser's language: Dutch, or English for everyone else. */
 export const texts = (): Texts => (language() === 'nl' ? nl : en);
 
-export const errorText = (code: string): string => texts().errors[code] ?? texts().errors.unknown;
+export const errorText = (code: ErrorCode): string => texts().errors[code];

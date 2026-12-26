@@ -1,6 +1,6 @@
 import '@fontsource-variable/roboto';
 import { Alert, AppBar, Button, Container, createTheme, CssBaseline, Menu, MenuItem, ThemeProvider, Toolbar, useMediaQuery } from '@mui/material';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { api, ApiError, type Me } from './api';
 import { errorText, language, texts } from './i18n';
@@ -10,6 +10,7 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { SessionContext } from './session';
+import type { ErrorCode } from './wire';
 
 const theme = createTheme({
   cssVariables: true,
@@ -17,7 +18,7 @@ const theme = createTheme({
   typography: { fontFamily: '"Roboto Variable", sans-serif', button: { textTransform: 'none' } },
 });
 
-type State = { kind: 'loading' | 'signedOut' } | { kind: 'signedIn'; me: Me } | { kind: 'failed'; code: string };
+type State = { kind: 'loading' | 'signedOut' } | { kind: 'signedIn'; me: Me } | { kind: 'failed'; code: ErrorCode };
 
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -35,18 +36,25 @@ export function App() {
     void load();
   }, [load]);
 
-  return (
-    <ThemeProvider theme={theme}>
-      <CssBaseline />
-      {state.kind === 'failed' && (
+  const page = (): ReactElement | null => {
+    switch (state.kind) {
+      case 'loading': return null;
+      case 'signedOut': return <LoginPage onSignedIn={(me) => setState({ kind: 'signedIn', me })} />;
+      case 'signedIn': return <SignedIn me={state.me} signedOut={() => setState({ kind: 'signedOut' })} />;
+      case 'failed': return (
         <Container maxWidth="sm" sx={{ py: 4 }}>
           <Alert severity="error" action={<Button color="inherit" onClick={() => void load()}>{texts().tryAgain}</Button>}>
             {errorText(state.code)}
           </Alert>
         </Container>
-      )}
-      {state.kind === 'signedOut' && <LoginPage onSignedIn={(me) => setState({ kind: 'signedIn', me })} />}
-      {state.kind === 'signedIn' && <SignedIn me={state.me} signedOut={() => setState({ kind: 'signedOut' })} />}
+      );
+    }
+  };
+
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      {page()}
     </ThemeProvider>
   );
 }

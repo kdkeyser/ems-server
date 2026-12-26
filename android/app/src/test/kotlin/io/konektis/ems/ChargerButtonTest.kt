@@ -1,6 +1,7 @@
 package io.konektis.ems
 
 import io.konektis.ems.ui.charger.ChargerButtonLabel
+import io.konektis.ems.ui.charger.PendingChange
 import io.konektis.ems.ui.charger.chargerButtonState
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,9 +17,9 @@ class ChargerButtonTest {
     }
 
     @Test fun `pending disables the button and shows progress label`() {
-        val starting = chargerButtonState(sessionActive = false, pending = true)
+        val starting = chargerButtonState(sessionActive = false, pending = PendingChange.STARTING)
         assertEquals(ChargerButtonLabel.STARTING, starting.label); assertFalse(starting.enabled); assertFalse(starting.stopStyle)
-        val stopping = chargerButtonState(sessionActive = true, pending = false)
+        val stopping = chargerButtonState(sessionActive = true, pending = PendingChange.STOPPING)
         assertEquals(ChargerButtonLabel.STOPPING, stopping.label); assertFalse(stopping.enabled); assertTrue(stopping.stopStyle)
     }
 }

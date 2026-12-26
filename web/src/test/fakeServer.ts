@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { Charger, ChargingSession } from '../api';
+import type { ErrorCode } from '../wire';
 import { fakeLive } from './fakeLive';
 
 type Account = { id: number; username: string; role: 'admin' | 'user'; password: string; createdAt: number };
@@ -25,7 +26,7 @@ export function fakeServer(signedInAs?: string) {
     /** Whether the live feed reports a change right after it was requested. */
     confirms: true,
     /** Refuses this call with this error. */
-    refuse: undefined as { call: string; status: number; code: string } | undefined,
+    refuse: undefined as { call: string; status: number; code: ErrorCode } | undefined,
     offline: false,
     /** Answers this call once, then nothing: the connection dropped. */
     offlineAfter: (call: string) => { lastCall = call; },
@@ -36,7 +37,7 @@ export function fakeServer(signedInAs?: string) {
 
   const reply = (status: number, body?: unknown) =>
     new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-  const error = (status: number, code: string) => reply(status, { error: code });
+  const error = (status: number, code: ErrorCode) => reply(status, { error: code });
 
   vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
     const call = `${init.method ?? 'GET'} ${path}`;
@@ -95,7 +96,7 @@ export function fakeServer(signedInAs?: string) {
     }
     const id = Number(path.split('/')[3]);
     const target = server.accounts.find((a) => a.id === id);
-    if (!target) return error(404, 'not_found');
+    if (!target) return error(404, 'user_not_found');
     if (init.method === 'DELETE') { server.accounts = server.accounts.filter((a) => a !== target); return reply(204); }
     target.password = body.password;
     return reply(204);

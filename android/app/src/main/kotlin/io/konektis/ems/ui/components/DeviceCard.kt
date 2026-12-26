@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
 import io.konektis.ems.ui.theme.LocalEmsColors
@@ -26,7 +27,7 @@ fun DeviceCard(device: DeviceStatus, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val health = device.health
     val online = health is DeviceHealth.Online
-    val positiveIsConsumption = device.category.lowercase() != "solar"
+    val positiveIsConsumption = device.category != DeviceCategory.SOLAR
 
     Card(
         modifier = modifier
@@ -41,7 +42,7 @@ fun DeviceCard(device: DeviceStatus, modifier: Modifier = Modifier) {
         ) {
             IconTile(
                 icon = iconForCategory(device.category),
-                contentDescription = device.category,
+                contentDescription = device.category.wire,
                 size = 40.dp,
                 cornerRadius = 12.dp,
             )

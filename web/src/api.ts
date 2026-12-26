@@ -1,7 +1,6 @@
-import type { ChargerControl, ManagerMode } from './live';
+import type { ChargerControl } from './live';
+import { toErrorCode, type ConnectorStatus, type ErrorCode, type ManagerMode, type Permission, type Role } from './wire';
 
-export type Role = 'admin' | 'user';
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETUP' | 'CHANGE_MODE';
 export type Me = { id: number; username: string; role: Role; permissions: Permission[] };
 export type User = { id: number; username: string; role: Role; createdAt: number };
 
@@ -13,15 +12,15 @@ export type Charger = {
   online: boolean;
   smartChargingSupported: boolean;
   powerReadable: boolean;
-  connectors: { connectorId: number; status: string; powerW: number | null }[];
+  connectors: { connectorId: number; status: ConnectorStatus; powerW: number | null }[];
 };
 /** With `acceptsUnknown`, idTags outside the list may charge as well. */
 export type IdTags = { idTags: string[]; acceptsUnknown: boolean };
 export type ChargingSession = { id: number; chargerId: string; idTag: string | null; startedAt: number; stoppedAt: number | null; energyWh: number | null };
 
-/** A refusal by the server; `code` is one of its stable error codes. */
+/** A refusal by the server; the web app has a text for each `code`. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: ErrorCode) {
     super(code);
   }
 }
@@ -38,8 +37,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, 'unreachable');
   }
   if (!response.ok) {
-    const { error } = await response.json().catch(() => ({ error: 'unknown' }));
-    throw new ApiError(response.status, error);
+    const body = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, toErrorCode(body?.error));
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }

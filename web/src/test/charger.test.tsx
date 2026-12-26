@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fakeServer } from './fakeServer';
 import { language, open, row } from './helpers';
+import type { ConnectorStatus } from '../wire';
 
 async function setup(prepare: (server: ReturnType<typeof fakeServer>) => void = () => {}) {
   const server = fakeServer('Koen');
@@ -44,12 +45,12 @@ describe('chargers', () => {
 
   test.each([['Reset', 'reset'], ['Clear limits', 'clear-profiles']])('%s asks first, and explains a failure', async (label, path) => {
     const call = `POST /api/chargers/CP1/${path}`;
-    const { server, user } = await setup((s) => { s.refuse = { call, status: 502, code: 'charger_unreachable' }; });
+    const { server, user } = await setup((s) => { s.refuse = { call, status: 502, code: 'charger_refused' }; });
     await user.click(within(await row('CP1')).getByRole('button', { name: label }));
     expect(server.count(call)).toBe(0);
     const dialog = within(screen.getByRole('dialog'));
     await user.click(dialog.getByRole('button', { name: label }));
-    expect(await dialog.findByText(/did not carry this out/)).toBeTruthy();
+    expect(await dialog.findByText(/refused to do this/)).toBeTruthy();
     server.refuse = undefined;
     await user.click(dialog.getByRole('button', { name: label }));
     await closed();
@@ -64,7 +65,7 @@ describe('chargers', () => {
   test('a charger can not put anything but text on the page', async () => {
     const evil = '<img src=x onerror=alert(1)>/../..';
     const { server, user } = await setup((s) => {
-      s.chargers = [{ ...s.chargers[0]!, id: evil, vendor: '<script>alert(1)</script>', connectors: [{ connectorId: 1, status: '<b>x</b>', powerW: null }] }];
+      s.chargers = [{ ...s.chargers[0]!, id: evil, vendor: '<script>alert(1)</script>', connectors: [{ connectorId: 1, status: '<b>x</b>' as ConnectorStatus, powerW: null }] }];
       s.idTags = [evil];
       s.sessions = [{ id: 1, chargerId: evil, idTag: evil, startedAt: 0, stoppedAt: 1, energyWh: 1 }];
     });

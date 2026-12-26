@@ -2,7 +2,6 @@ package io.konektis.config
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /** The kinds of device that can be configured. Names double as path segments and JSON keys of the API. */
@@ -32,8 +31,6 @@ class KindOfDevice<T>(
     private val get: (Devices) -> List<T>,
     private val with: Devices.(List<T>) -> Devices,
 ) {
-    fun list(devices: Devices, json: Json): String = json.encodeToString(ListSerializer(serializer), get(devices))
-
     fun add(body: String): (Devices) -> Devices {
         val new = Json.decodeFromString(serializer, body)
         return { it.with(get(it) + new) }

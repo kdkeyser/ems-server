@@ -1,6 +1,6 @@
 package io.konektis.devices.charger
 
-import io.konektis.devices.DeviceUpdate
+import io.konektis.devices.Device
 import io.konektis.devices.Watt
 import kotlinx.serialization.Serializable
 
@@ -13,11 +13,6 @@ data class ChargerState(
     val connection: ChargerConnection = ChargerConnection.Unknown
 )
 
-interface Charger {
-    suspend fun update()
-    suspend fun getState(): DeviceUpdate<ChargerState>?
+interface Charger : Device<ChargerState> {
     suspend fun apply(cmd: ChargerCommand)
-
-    /** Ends the connection for good; called when the configuration replaces this driver. */
-    fun close() {}
 }

@@ -13,23 +13,19 @@ import kotlin.time.TestTimeSource
 
 class SurplusPriorityStrategyTest {
 
-    // gain = 1.0 (deadbeat: full correction per tick), deadband = 50 W (the production defaults).
+    // Deadbeat: one full correction per tick, with a deadband of 50 W.
     private val strategy = SurplusPriorityStrategy()
     private val time = TestTimeSource()
 
     private fun snapshot(
         gridPower: Int = 0,       // negative=export, positive=import
-        solarPower: Int = 0,
         chargerPower: Int = 0,
         batteryPower: Int = 0,
-        batteryCharge: UShort = 50u,
         chargerMinAmps: Int = 6,
         chargerMaxAmps: Int = 32,
         chargerOverride: ChargerCommand? = null
     ) = WorldSnapshot(
         gridPower = Watt(gridPower),
-        solarPower = Watt(solarPower),
-        batteryCharge = batteryCharge,
         batteryPower = Watt(batteryPower),
         chargerPower = Watt(chargerPower),
         chargerMinAmps = chargerMinAmps,
@@ -49,7 +45,7 @@ class SurplusPriorityStrategyTest {
         // Battery balances the MEASURED grid: target = batteryPower - gridPower = 0 - (-2000) = +2000W.
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -2000, chargerPower = 2000))
         assertEquals(ChargerCommand.Charge(Ampere(17)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(2000)), decisions.batteryCommand)
+        assertEquals(Watt(2000), decisions.batteryPower)
     }
 
     @Test
@@ -58,7 +54,7 @@ class SurplusPriorityStrategyTest {
         // Battery balances the MEASURED grid: target = 0 - 500 = -500W (discharge to cover the import).
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = 500, chargerPower = 3000))
         assertEquals(ChargerCommand.Charge(Ampere(10)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(-500)), decisions.batteryCommand)
+        assertEquals(Watt(-500), decisions.batteryPower)
     }
 
     @Test
@@ -67,7 +63,7 @@ class SurplusPriorityStrategyTest {
         // (the difference is imported). Battery balances the measured grid: 0 - (-200) = +200W.
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -200, chargerPower = 0, chargerMinAmps = 6))
         assertEquals(ChargerCommand.Charge(Ampere(6)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(200)), decisions.batteryCommand)
+        assertEquals(Watt(200), decisions.batteryPower)
     }
 
     @Test
@@ -76,7 +72,7 @@ class SurplusPriorityStrategyTest {
         // Battery balances the measured grid: 0 - 1500 = -1500W (discharge).
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = 1500, chargerPower = 0))
         assertEquals(ChargerCommand.Charge(Ampere(6)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(-1500)), decisions.batteryCommand)
+        assertEquals(Watt(-1500), decisions.batteryPower)
     }
 
     @Test
@@ -85,7 +81,7 @@ class SurplusPriorityStrategyTest {
         // Battery balances the MEASURED grid: target = 0 - (-10000) = +10000W.
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -10000, chargerPower = 6000, chargerMaxAmps = 32))
         assertEquals(ChargerCommand.Charge(Ampere(32)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(10000)), decisions.batteryCommand)
+        assertEquals(Watt(10000), decisions.batteryPower)
     }
 
     @Test
@@ -94,7 +90,7 @@ class SurplusPriorityStrategyTest {
         // Surplus maps to 2A < 6A, but the active solar session floors the charger at 6A min.
         val decisions = activeSessionStrategy().decide(snapshot(gridPower = -40, chargerPower = 0, batteryPower = 500))
         assertEquals(ChargerCommand.Charge(Ampere(6)), decisions.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(500)), decisions.batteryCommand)
+        assertEquals(Watt(500), decisions.batteryPower)
     }
 
     @Test
@@ -108,7 +104,7 @@ class SurplusPriorityStrategyTest {
     @Test
     fun `deficit discharges battery to cover it in one step`() {
         val decisions = strategy.decide(snapshot(gridPower = 1500))
-        assertEquals(BatteryCommand.SetPower(Watt(-1500)), decisions.batteryCommand)
+        assertEquals(Watt(-1500), decisions.batteryPower)
     }
 
     @Test
@@ -117,29 +113,29 @@ class SurplusPriorityStrategyTest {
         // 500W (available = -2000 + 1500 = -500), so the battery should ease to -500W, not stay at
         // -2000W feeding the grid. Deadbeat lands that in one tick.
         val decisions = strategy.decide(snapshot(gridPower = -1500, chargerPower = 0, batteryPower = -2000))
-        assertEquals(BatteryCommand.SetPower(Watt(-500)), decisions.batteryCommand)
+        assertEquals(Watt(-500), decisions.batteryPower)
     }
 
     @Test
     fun `degraded importing grid discharges to cover the deficit`() {
         // currentBattery=200 (charging), grid=+600 importing -> target = 200 - 600 = -400
-        assertEquals(Watt(-400), strategy.decideDegraded(Watt(600), Watt(200)))
+        assertEquals(Watt(-400), balanceGrid(Watt(600), Watt(200)))
     }
 
     @Test
     fun `degraded exporting grid charges the surplus`() {
         // currentBattery=200, grid=-500 exporting -> target = 200 - (-500) = 700
-        assertEquals(Watt(700), strategy.decideDegraded(Watt(-500), Watt(200)))
+        assertEquals(Watt(700), balanceGrid(Watt(-500), Watt(200)))
     }
 
     @Test
     fun `degraded balanced grid within deadband holds current battery power`() {
-        assertEquals(Watt(300), strategy.decideDegraded(Watt(0), Watt(300)))
+        assertEquals(Watt(300), balanceGrid(Watt(0), Watt(300)))
     }
 
     @Test
     fun `degraded small imbalance within deadband holds current battery power`() {
-        assertEquals(Watt(300), strategy.decideDegraded(Watt(40), Watt(300)))
+        assertEquals(Watt(300), balanceGrid(Watt(40), Watt(300)))
     }
 
     @Test
@@ -148,7 +144,7 @@ class SurplusPriorityStrategyTest {
         // Battery balances the MEASURED grid: target = 0 - (-2000) = +2000W (independent of the override).
         val d = strategy.decide(snapshot(gridPower = -2000, chargerPower = 0, chargerOverride = ChargerCommand.Charge(Ampere(5))))
         assertEquals(ChargerCommand.Charge(Ampere(5)), d.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(2000)), d.batteryCommand)
+        assertEquals(Watt(2000), d.batteryPower)
     }
 
     @Test
@@ -159,7 +155,7 @@ class SurplusPriorityStrategyTest {
         // target = 0 - (-2000) = +2000W (charge), soaking the surplus the car won't take.
         val d = strategy.decide(snapshot(gridPower = -2000, chargerPower = 1000, chargerOverride = ChargerCommand.Charge(Ampere(16))))
         assertEquals(ChargerCommand.Charge(Ampere(16)), d.chargerCommand)
-        assertEquals(BatteryCommand.SetPower(Watt(2000)), d.batteryCommand)
+        assertEquals(Watt(2000), d.batteryPower)
     }
 
     @Test

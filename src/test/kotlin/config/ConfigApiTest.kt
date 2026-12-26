@@ -116,9 +116,7 @@ class ConfigApiTest {
     fun `POST a second battery fails validation with 422`() = testApplication {
         val svc = service(ConfigSource.database)
         // First battery is fine.
-        svc.update(baseConfig(ConfigSource.database).copy(
-            devices = Devices(battery = listOf(Battery(BatteryType.SMA_Sunny_Boy_Storage, "A", "1.1.1.1")))
-        ))
+        svc.update { it.copy(devices = Devices(battery = listOf(Battery(BatteryType.SMA_Sunny_Boy_Storage, "A", "1.1.1.1")))) }
         installApi(svc)
         val resp = client.post("/api/config/devices/battery") {
             basicAuth("admin", "secret")
@@ -137,7 +135,6 @@ class ConfigApiTest {
         val solar = json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1"))
         val settings = json.encodeToString(Settings(OcppConfig(true, 300, 60), StrategyType.SurplusPriority, 5_000))
         val writes = listOf(
-            Triple(HttpMethod.Put, "", json.encodeToString(baseConfig(ConfigSource.file))),
             Triple(HttpMethod.Put, "/grid", json.encodeToString(Grid(GridMeterType.P1HomeWizard, "10.0.0.9"))),
             Triple(HttpMethod.Put, "/settings", settings),
             Triple(HttpMethod.Post, "/devices/solar", solar),

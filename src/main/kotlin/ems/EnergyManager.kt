@@ -86,7 +86,10 @@ class EnergyManager(
     private val chargerKey: String?
         get() = config.devices.charger.firstOrNull()?.let { it.chargePointId ?: it.name }
 
-    /** The whole amps the configured charger may be set to, or null without a charger. */
+    /**
+     * The whole amps the configured charger may be set to, or null without a charger. The only place that
+     * rounds the configured limits: a minimum of 6.5 A is 7 A, a maximum of 15.5 A is 15 A.
+     */
     val chargerAmps: AmpRange?
         get() = config.devices.charger.firstOrNull()?.chargingCurrent?.let {
             val min = ceil(it.min).toInt()
@@ -94,7 +97,7 @@ class EnergyManager(
         }
 
     private fun defaultControl() =
-        ChargerControl(ChargerMode.SOLAR, config.devices.charger.firstOrNull()?.chargingCurrent?.max?.toInt() ?: 16, true)
+        ChargerControl(ChargerMode.SOLAR, chargerAmps?.max ?: 16, true)
 
     private val _chargerControlFlow = MutableStateFlow(defaultControl())
     val chargerControlFlow: StateFlow<ChargerControl> = _chargerControlFlow.asStateFlow()
@@ -227,16 +230,14 @@ class EnergyManager(
         val batteryOnly = Readings.BatteryOnly(Watt(grid), Watt(battery))
         val charger = state.chargerPower ?: return batteryOnly
         // Missing only for the moment between saving a configuration without charger and applying it.
-        val limits = config.devices.charger.firstOrNull()?.chargingCurrent ?: return batteryOnly
+        val limits = chargerAmps ?: return batteryOnly
         return Readings.Full(
             WorldSnapshot(
                 gridPower = Watt(grid),
-                solarPower = Watt(state.solarPower ?: 0),
-                batteryCharge = (state.batteryCharge ?: 0).toUShort(),
                 batteryPower = Watt(battery),
                 chargerPower = Watt(charger),
-                chargerMinAmps = limits.min.toInt(),
-                chargerMaxAmps = limits.max.toInt(),
+                chargerMinAmps = limits.min,
+                chargerMaxAmps = limits.max,
             )
         )
     }
@@ -262,21 +263,20 @@ class EnergyManager(
                 val decisions = strategy.decide(snapshot.copy(chargerOverride = override))
                 logger.debug(
                     "control: grid=${snapshot.gridPower.value}W battery=${snapshot.batteryPower.value}W " +
-                        "charger=$override -> ${decisions.batteryCommand} (target >0 = charge, <0 = discharge)"
+                        "charger=$override -> target=${decisions.batteryPower.value}W (>0 = charge, <0 = discharge)"
                 )
-                applyDecisions(decisions)
+                applyChargerCommand(decisions.chargerCommand)
+                setBatteryPower(decisions.batteryPower)
             }
             // Steer the battery only.
             is Readings.BatteryOnly -> {
                 blind.reset()
-                val target = strategy.decideDegraded(readings.gridPower, readings.batteryPower)
+                val target = balanceGrid(readings.gridPower, readings.batteryPower)
                 logger.debug(
                     "control(degraded): grid=${readings.gridPower.value}W battery=${readings.batteryPower.value}W " +
                         "-> target=${target.value}W (>0 = charge, <0 = discharge)"
                 )
-                world.battery?.let { battery ->
-                    runCatchingLog("set battery") { battery.setChargingPower(target) }
-                }
+                setBatteryPower(target)
                 commandChargerWithoutSurplus(override)
             }
         }
@@ -327,7 +327,7 @@ class EnergyManager(
 
     /** Max charger amps from config, or null if no charger is configured. */
     private fun configMaxAmps(): Int? =
-        if (world.charger != null) config.devices.charger.firstOrNull()?.chargingCurrent?.max?.toInt() else null
+        if (world.charger != null) chargerAmps?.max else null
 
     /**
      * Effective forced charger command, or null to let the strategy compute the solar surplus.
@@ -352,27 +352,9 @@ class EnergyManager(
         }
     }
 
-    private suspend fun applyDecisions(decisions: ControlDecisions) {
-        decisions.chargerCommand?.let { cmd ->
-            world.charger?.let { charger ->
-                try {
-                    charger.apply(cmd)
-                } catch (e: Exception) {
-                    logger.error("Failed to apply charger command", e)
-                }
-            }
-        }
-        decisions.batteryCommand?.let { cmd ->
-            world.battery?.let { battery ->
-                try {
-                    when (cmd) {
-                        is BatteryCommand.SetPower -> battery.setChargingPower(cmd.power)
-                        BatteryCommand.ReleaseToInverter -> battery.releaseToInverter()
-                    }
-                } catch (e: Exception) {
-                    logger.error("Failed to apply battery command", e)
-                }
-            }
+    private suspend fun setBatteryPower(target: Watt) {
+        world.battery?.let { battery ->
+            runCatchingLog("set battery") { battery.setChargingPower(target) }
         }
     }
 

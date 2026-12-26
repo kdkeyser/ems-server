@@ -83,9 +83,6 @@ class ConfigService(
     @Synchronized
     fun versioned(): Pair<Int, Config> = version to current()
 
-    /** Replaces the whole config. */
-    fun update(candidate: Config): Config = update { candidate }
-
     companion object {
         val DEFAULT_JSON = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     }

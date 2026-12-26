@@ -10,7 +10,6 @@ import io.konektis.devices.World
 import io.konektis.config.ClickHouseConfig
 import io.konektis.config.ConfigReloader
 import io.konektis.config.ConfigService
-import io.konektis.config.ConfigSource
 import io.konektis.config.ConfigStore
 import io.konektis.config.configureConfigApi
 import io.konektis.config.externalConfigFile
@@ -43,7 +42,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.system.exitProcess
 
 suspend fun main(args: Array<String>) {
@@ -104,7 +102,7 @@ class Main : Klogging {
         }
 
         // Create the DI component
-        val component = AppComponent::class.create(config, configService)
+        val component = AppComponent::class.create(config, configService, database)
 
         val dataCollector = component.dataCollector
         val energyManager = component.energyManager

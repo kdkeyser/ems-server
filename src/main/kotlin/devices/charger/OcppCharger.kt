@@ -11,6 +11,8 @@ import io.konektis.ocpp.OcppService
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Maps an OCPP connector status to the app-facing ChargerConnection. */
 internal fun chargerConnectionFrom(status: ChargePointStatus?): ChargerConnection = when (status) {
@@ -43,7 +45,8 @@ class OcppCharger(
     private val idTag: String = OcppService.EMS_ID_TAG,
     private val meterStaleAfter: Duration = 90.seconds,
     private val profileRefresh: Duration = 60.seconds,
-    private val startRetryBackoff: Duration = 30.seconds,
+    private val retryBackoff: Duration = 30.seconds,
+    private val time: TimeSource = GlobalTimeSource.source,
 ) : Charger, Klogging {
 
     // Last profile the charge point ACCEPTED, to avoid re-sending an identical limit every
@@ -51,7 +54,9 @@ class OcppCharger(
     // anyway so a charger that lost its profile (e.g. rebooted) recovers within a minute.
     private var lastProfileAmps: Int? = null
     private var lastProfileAt: ComparableTimeMark? = null
-    private var lastStartAttemptAt: ComparableTimeMark? = null
+    private var lastStartAttemptAt: TimeMark? = null
+    /** The transaction that was last asked to stop, and when. */
+    private var lastStopAttempt: Pair<Int, TimeMark>? = null
 
     override suspend fun update() {
         // No polling: the charger pushes MeterValues. update() is a no-op so getState() stays cheap.
@@ -87,6 +92,7 @@ class OcppCharger(
                 ensureTransactionStopped()
             }
             is ChargerCommand.Charge -> {
+                lastStopAttempt = null // a stop after this is a new request, and goes out at once
                 ensureTransactionStarted()
                 if (!service.isPowerControlCapable(chargePointId)) {
                     logger.debug { "OcppCharger $chargePointId: SmartCharging unsupported, skipping setChargingProfile" }
@@ -116,8 +122,8 @@ class OcppCharger(
         if (connection != ChargerConnection.Connected && connection != ChargerConnection.Charging) return
         // One attempt per backoff window: a charger that rejects RemoteStart (car full, local
         // auth, ...) must not be hammered every 5 s tick.
-        if (lastStartAttemptAt?.let { it.elapsedNow() < startRetryBackoff } == true) return
-        lastStartAttemptAt = GlobalTimeSource.source.markNow()
+        if (lastStartAttemptAt?.let { it.elapsedNow() < retryBackoff } == true) return
+        lastStartAttemptAt = time.markNow()
         logger.info { "OcppCharger $chargePointId: car connected, no transaction open — RemoteStartTransaction" }
         val result = service.remoteStart(chargePointId, idTag, connectorId)
         if (result != CommandResult.Accepted) logger.warn { "OcppCharger $chargePointId: RemoteStartTransaction not accepted ($result)" }
@@ -126,6 +132,10 @@ class OcppCharger(
     /** Stop the open transaction when charging is no longer wanted. Idempotent across ticks. */
     private suspend fun ensureTransactionStopped() {
         val txId = service.activeTransactionId(chargePointId, connectorId) ?: return
+        // One attempt per backoff window, as for RemoteStart: a charger that refuses, or that takes a while
+        // to end the transaction it accepted to stop, must not be asked again every 5 s tick.
+        if (lastStopAttempt?.let { (id, at) -> id == txId && at.elapsedNow() < retryBackoff } == true) return
+        lastStopAttempt = txId to time.markNow()
         logger.info { "OcppCharger $chargePointId: charging off — RemoteStopTransaction($txId)" }
         val result = service.remoteStop(chargePointId, txId)
         if (result != CommandResult.Accepted) logger.warn { "OcppCharger $chargePointId: RemoteStopTransaction($txId) not accepted ($result)" }

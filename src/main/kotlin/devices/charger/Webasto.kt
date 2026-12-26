@@ -3,7 +3,6 @@ package io.konektis.devices.charger
 import com.digitalpetri.modbus.pdu.ReadInputRegistersRequest
 import com.digitalpetri.modbus.pdu.WriteSingleRegisterRequest
 import io.klogging.Klogging
-import io.klogging.NoCoLogging
 import io.konektis.GlobalTimeSource
 import io.konektis.ModbusTCPClient
 import io.konektis.devices.DeviceUpdate
@@ -59,10 +58,8 @@ class Webasto(val host: String, port: Int = 502, private val keepAliveEvery: Dur
 
     private suspend fun setMaxCurrent(maxCurrent: Int) {
         client.withClient { client ->
-
             client.writeSingleRegister(1, WriteSingleRegisterRequest(MODBUS_REGISTER_MAX_CURRENT_CHARGING, maxCurrent))
         }
-
     }
 
     private suspend fun getCurrentPowerUsage(): Int {

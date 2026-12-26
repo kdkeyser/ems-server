@@ -2,10 +2,7 @@ package io.konektis.ems
 
 import io.konektis.GlobalTimeSource
 import io.konektis.devices.Ampere
-import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerCommand
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -20,17 +17,10 @@ private const val VOLTAGE = 230 // single-phase installation; the only amps<->wa
 /**
  * Surplus cascade: charger -> battery. What the full battery leaves over may be stored as heat: [HeatStorage].
  *
- * The battery soaks up whatever grid imbalance the charger didn't. Because the battery's own power
- * cancels against its contribution to the grid reading, one full correction per tick (deadbeat,
- * [gain] = 1) lands the right setpoint immediately:
+ * The battery soaks up whatever grid imbalance the charger didn't ([balanceGrid]). Because the battery's
+ * own power cancels against its contribution to the grid reading, one full correction per tick
+ * (deadbeat) lands the right setpoint immediately:
  *     target = solar - houseLoad - heatpump - charger
- *
- * That fast, full correction matters. A damped gain < 1 leaves the loop sluggish: after the sun
- * drops it lingers for many ticks still *charging* into a deficit before it ramps down to discharge
- * (observed as "charging the battery while importing from the grid"). Keep [gain] = 1.
- *
- * [gridDeadbandW] ignores imbalances below meter/control noise so the battery doesn't chase a few
- * watts back and forth.
  *
  * Solar charging sessions are hysteresis-gated. Without it the min-amps floor means a plugged-in
  * car in solar mode charges at 6 A forever — all night, drained from the home battery. A session
@@ -44,11 +34,9 @@ private const val VOLTAGE = 230 // single-phase installation; the only amps<->wa
  * report instantly. They are not — the SMA smooths its reported power, and grid (P1/HTTP) and
  * battery (Modbus) are polled on independent loops — so on fast ramps the loop can still briefly
  * overshoot and discharge while exporting. Removing that residual needs synchronised sampling, not
- * a lower gain.
+ * a smaller correction.
  */
 class SurplusPriorityStrategy(
-    private val gain: Double = 1.0,
-    private val gridDeadbandW: Int = 50,
     private val startAfter: Duration = 60.seconds,
     private val stopAfter: Duration = 5.minutes,
     private val time: TimeSource = GlobalTimeSource.source,
@@ -83,13 +71,8 @@ class SurplusPriorityStrategy(
         // Battery balances the MEASURED grid, not the charger setpoint: the charger's real draw —
         // whatever the car actually takes — already shows up in gridPower. Feeding the commanded
         // setpoint forward instead parked the grid in steady-state export whenever the car drew less
-        // than commanded (e.g. car full). The battery's own-power deadbeat (gain 1) is unchanged.
-        val batteryTarget = batteryTarget(snapshot.batteryPower.value, snapshot.gridPower.value)
-
-        return ControlDecisions(
-            chargerCommand = chargerCommand,
-            batteryCommand = BatteryCommand.SetPower(batteryTarget),
-        )
+        // than commanded (e.g. car full).
+        return ControlDecisions(chargerCommand, balanceGrid(snapshot.gridPower, snapshot.batteryPower))
     }
 
     /**
@@ -105,17 +88,5 @@ class SurplusPriorityStrategy(
         }
         if (!sessionActive) return ChargerCommand.Stop
         return ChargerCommand.Charge(Ampere((available / VOLTAGE).coerceIn(minAmps, maxAmps)))
-    }
-
-    override fun decideDegraded(gridPower: Watt, batteryPower: Watt): Watt =
-        batteryTarget(batteryPower.value, gridPower.value)
-
-    /**
-     * New battery setpoint = current power minus the correction toward grid = 0, ignoring imbalances
-     * inside the deadband. Positive = charge, negative = discharge.
-     */
-    private fun batteryTarget(batteryPower: Int, gridImbalance: Int): Watt {
-        val error = if (abs(gridImbalance) <= gridDeadbandW) 0 else gridImbalance
-        return Watt(batteryPower - (gain * error).roundToInt())
     }
 }

@@ -23,7 +23,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -80,7 +79,7 @@ class WorldHotReloadTest {
     }
 
     private fun snapshot() = WorldSnapshot(
-        gridPower = Watt(-3000), solarPower = Watt(3000), batteryCharge = 50u, batteryPower = Watt(0),
+        gridPower = Watt(-3000), batteryPower = Watt(0),
         chargerPower = Watt(0), chargerMinAmps = 6, chargerMaxAmps = 16,
     )
 
@@ -96,7 +95,7 @@ class WorldHotReloadTest {
         assertIs<ChargerCommand.Charge>(strategy.decide(snapshot()).chargerCommand)
 
         type = StrategyType.SimpleGridCompensation
-        assertNull(strategy.decide(snapshot()).chargerCommand, "this one leaves the charger alone")
+        assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand, "this one doesn't charge on solar")
         type = StrategyType.SurplusPriority
         assertEquals(ChargerCommand.Stop, strategy.decide(snapshot()).chargerCommand, "starts without memory")
     }

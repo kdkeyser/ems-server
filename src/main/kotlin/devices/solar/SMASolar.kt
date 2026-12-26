@@ -12,11 +12,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.kotlincrypto.bitops.endian.Endian
 
-class SMASolar(private val host: String) : NoCoLogging, Solar {
-    private val client = ModbusTCPClient(host)
+class SMASolar(host: String, port: Int = 502) : NoCoLogging, Solar {
+    private val client = ModbusTCPClient(host, port)
     private var internalState: DeviceUpdate<SolarState>? = null
     private val mutex = Mutex()
-
 
     // SMA Sunny Boy Modbus: total AC power output, U32, unit W, unit-id 3
     private val MODBUS_INPUT_REGISTER_CURRENT_TOTAL_POWER = 30775
@@ -25,7 +24,6 @@ class SMASolar(private val host: String) : NoCoLogging, Solar {
         val result = client.withClient { client ->
             client.readInputRegisters(3, ReadInputRegistersRequest(MODBUS_INPUT_REGISTER_CURRENT_TOTAL_POWER, 2))
         }
-        val data = result.registers
         val power = Endian.Big.intFrom(result.registers,0)
         // SMA returns Int.MIN_VALUE when the inverter is off (no sunlight); treat as 0W.
         // NOTE: production is reported POSITIVE here — the documented exception to the

@@ -80,11 +80,11 @@ describe('solar power to spare', () => {
   test('is said by the color behind the drawing, and by a line below it', async () => {
     const { live } = await home();
     live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
-    expect(looks()).toEqual(['excess', '3.4 kW to spare']);
+    expect(looks()).toEqual(['excess', '3.4 kW of solar power to spare']);
     live.status({ spare: { type: 'known', watts: -400, level: 'balanced' } });
     expect(looks()).toEqual(['balanced', 'About as much solar power as use']);
     live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
-    expect(looks()).toEqual(['short', '1.8 kW short']);
+    expect(looks()).toEqual(['short', 'Using 1.8 kW more than solar']);
     live.status({ spare: { type: 'unknown' } });
     expect(looks()).toEqual(['unknown', 'Unknown whether there is solar power to spare']);
   });
@@ -109,9 +109,9 @@ describe('solar power to spare', () => {
     language('nl-BE');
     const { live } = await home();
     live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
-    expect(looks()[1]).toBe('3,4 kW over');
+    expect(looks()[1]).toBe('3,4 kW zonne-energie over');
     live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
-    expect(looks()[1]).toBe('1,8 kW te weinig');
+    expect(looks()[1]).toBe('1,8 kW meer verbruik dan zonne-energie');
   });
 });
 

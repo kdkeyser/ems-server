@@ -85,9 +85,9 @@
 
     <!-- overview -->
     <string name="overview_waiting">Wachten op gegevens…</string>
-    <string name="spare_excess">%1$s over</string>
+    <string name="spare_excess">%1$s zonne-energie over</string>
     <string name="spare_balanced">Ongeveer evenveel zonne-energie als verbruik</string>
-    <string name="spare_short">%1$s te weinig</string>
+    <string name="spare_short">%1$s meer verbruik dan zonne-energie</string>
     <string name="spare_unknown">Onbekend of er zonne-energie over is</string>
 
     <!-- settings -->

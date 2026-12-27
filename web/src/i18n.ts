@@ -61,9 +61,9 @@ const en = {
   heatPump: 'Heat pump',
   storingHeat: 'storing heat',
   spare: {
-    excess: (power: string) => `${power} to spare`,
+    excess: (power: string) => `${power} of solar power to spare`,
     balanced: () => 'About as much solar power as use',
-    short: (power: string) => `${power} short`,
+    short: (power: string) => `Using ${power} more than solar`,
   },
   spareUnknown: 'Unknown whether there is solar power to spare',
   house: 'House',
@@ -280,9 +280,9 @@ const nl: Texts = {
   heatPump: 'Warmtepomp',
   storingHeat: 'slaat warmte op',
   spare: {
-    excess: (power: string) => `${power} over`,
+    excess: (power: string) => `${power} zonne-energie over`,
     balanced: () => 'Ongeveer evenveel zonne-energie als verbruik',
-    short: (power: string) => `${power} te weinig`,
+    short: (power: string) => `${power} meer verbruik dan zonne-energie`,
   },
   spareUnknown: 'Onbekend of er zonne-energie over is',
   house: 'Thuis',

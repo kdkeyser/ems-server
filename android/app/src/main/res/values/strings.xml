@@ -87,9 +87,9 @@
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
-    <string name="spare_excess">%1$s to spare</string>
+    <string name="spare_excess">%1$s of solar power to spare</string>
     <string name="spare_balanced">About as much solar power as use</string>
-    <string name="spare_short">%1$s short</string>
+    <string name="spare_short">Using %1$s more than solar</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
 
     <!-- settings -->

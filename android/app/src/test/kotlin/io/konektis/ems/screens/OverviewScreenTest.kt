@@ -71,9 +71,9 @@ class OverviewScreenTest : ScreenTest() {
         var spare by mutableStateOf<Spare?>(null)
         show { OverviewScreen(with(spare), connected = true, onOpen = {}) }
         val colors = listOf(
-            Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW to spare",
+            Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW of solar power to spare",
             Spare.Known(-400, enough = false, SpareLevel.BALANCED) to "About as much solar power as use",
-            Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "1.8 kW short",
+            Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "Using 1.8 kW more than solar",
         ).map { (case, line) ->
             spare = case
             compose.waitForIdle()
@@ -90,7 +90,7 @@ class OverviewScreenTest : ScreenTest() {
 
     @Test fun `an answer from before the connection was lost is no longer advice`() {
         open(with(Spare.Known(2_400, enough = true, SpareLevel.EXCESS)), connected = false)
-        missing("2.4 kW to spare")
+        missing("2.4 kW of solar power to spare")
         shown("Unknown whether there is solar power to spare")
         shown("4.0 kW")
     }
@@ -104,7 +104,7 @@ class OverviewScreenTest : ScreenTest() {
     @Test @Config(qualifiers = "nl-w411dp-h891dp")
     fun `in Dutch`() {
         open(with(Spare.Known(-1_800, enough = false, SpareLevel.SHORT)))
-        shown("1.8 kW te weinig".replace(".", ","))
+        shown("1,8 kW meer verbruik dan zonne-energie")
         shown("Warmtepomp")
     }
 
@@ -175,8 +175,8 @@ class OverviewScreenTest : ScreenTest() {
     @Test @Config(qualifiers = "en-w320dp-h400dp", fontScale = 2f)
     fun `everything can be reached on a small phone with large text`() {
         open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true, SpareLevel.EXCESS)))
-        compose.onNodeWithText("2.4 kW to spare").assertIsNotDisplayed()
+        compose.onNodeWithText("2.4 kW of solar power to spare").assertIsNotDisplayed()
         compose.onRoot().performTouchInput { swipeUp() }
-        shown("2.4 kW to spare")
+        shown("2.4 kW of solar power to spare")
     }
 }

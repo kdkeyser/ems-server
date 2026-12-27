@@ -1,6 +1,8 @@
 package io.konektis.ems.data.ws
 
+import io.konektis.ems.data.model.Spare
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
 
 /**
  * The JSON codec for both WebSocket clients.
@@ -12,7 +14,11 @@ import kotlinx.serialization.json.Json
  * Unknown fields are skipped instead, so an older app degrades to "doesn't show the new data"
  * rather than "won't connect".
  */
-internal val WS_JSON = Json { ignoreUnknownKeys = true }
+internal val WS_JSON = Json {
+    ignoreUnknownKeys = true
+    // An answer that only a newer server gives must not cost the readings that come with it.
+    serializersModule = SerializersModule { polymorphicDefaultDeserializer(Spare::class) { Spare.Unknown.serializer() } }
+}
 
 /**
  * Null for a message this version of the app can't read: a kind of message or a value that a newer server

@@ -73,6 +73,11 @@ class EnergyManager(
     /** Whether the heat pump was asked to store heat. */
     val storingHeatFlow: StateFlow<Boolean> = _storingHeatFlow.asStateFlow()
 
+    private val sparePower = SparePower(time)
+    private val _spareFlow = MutableStateFlow<Spare?>(null)
+    /** Whether there is solar power to spare, for people who want to start a machine. Null without solar panels. */
+    val spareFlow: StateFlow<Spare?> = _spareFlow.asStateFlow()
+
     /**
      * Non-conflating tap of every tick for the history collector. Unlike [emsStateFlow] (a StateFlow
      * that drops values equal to the previous one), this emits on every tick so identical consecutive
@@ -165,6 +170,10 @@ class EnergyManager(
         val connected = emsState.chargerConnection != ChargerConnection.NotConnected
         val override = configMaxAmps()?.let { effectiveChargerCommand(it, connected) }
 
+        // Before anything is steered: it is about the moment of the readings.
+        _spareFlow.value = if (world.solar.isEmpty()) null.also { sparePower.reset() }
+            else sparePower.learn(spareNow(emsState, carOnSolar = override == null), Watt(config.spareFromWatts))
+
         when (mode) {
             ManagerMode.MANUAL -> {
                 // Every cycle: the driver writes only while the inverter may not be steering yet, so a
@@ -232,6 +241,20 @@ class EnergyManager(
         data object Blind : Readings
     }
 
+    /**
+     * Solar power minus what the house uses, without what can give way: the battery, stored heat, and a car on
+     * solar. Null when unknown. A charger or heat pump that can't be read counts as use.
+     */
+    private fun spareNow(state: EMSState, carOnSolar: Boolean): Watt? {
+        if (state.solarPower == null) return null
+        val grid = state.gridPower ?: return null
+        val battery = batteryPower(state) ?: return null
+        val car = state.chargerPower?.takeIf { carOnSolar } ?: Watt.ZERO
+        return battery + storedHeatPower(state) + car - grid
+    }
+
+    private fun storedHeatPower(state: EMSState): Watt = state.heatpumpPower?.takeIf { _storingHeatFlow.value } ?: Watt.ZERO
+
     /** Null when it can't be read. A house without a battery has nothing to read: its battery does nothing. */
     private fun batteryPower(state: EMSState): Watt? = if (world.battery == null) Watt.ZERO else state.batteryPower
 
@@ -247,7 +270,7 @@ class EnergyManager(
                 gridPower = grid,
                 batteryPower = battery,
                 chargerPower = charger,
-                storedHeatPower = state.heatpumpPower?.takeIf { _storingHeatFlow.value } ?: Watt.ZERO,
+                storedHeatPower = storedHeatPower(state),
                 chargerMinAmps = limits.min,
                 chargerMaxAmps = limits.max,
             )

@@ -74,7 +74,7 @@ class ConfigSchemaTest {
     }
 
     @Test fun `settings are described too`() {
-        assertEquals(setOf("ocpp", "strategy", "pollIntervalMs"), schema.settings.fields.map { it.name }.toSet())
+        assertEquals(setOf("ocpp", "strategy", "pollIntervalMs", "spareFromWatts"), schema.settings.fields.map { it.name }.toSet())
         assertEquals(listOf("SurplusPriority", "SimpleGridCompensation"), field(schema.settings, "strategy").enumValues)
         assertTrue(field(schema.settings, "ocpp").fields!!.any { it.name == "acceptUnknownIdTags" && it.type == FieldType.boolean })
     }

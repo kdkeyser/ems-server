@@ -43,6 +43,12 @@ class ModeSwitchScreenTest : ScreenTest() {
         show { DashboardScreen(vm, ConnectionState.Connected, onSettingsClick = {}) }
     }
 
+    /** The switch is on the Devices tab. */
+    private fun openDevices(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
+        open(admin, controlState)
+        openTab(R.string.tab_devices)
+    }
+
     private val switch get() = compose.onNode(isToggleable())
 
     private fun assertNoMode() {
@@ -53,20 +59,20 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `a normal user sees nothing about the mode`() {
-        open(admin = false)
+        openDevices(admin = false)
         assertNoMode()
         compose.onNodeWithText(text(R.string.sign_in_hint)).assertDoesNotExist()
     }
 
     @Test
     fun `nothing about the mode appears while a normal user connects or is disconnected`() {
-        open(admin = false, controlState = ControlState.Connecting)
+        openDevices(admin = false, controlState = ControlState.Connecting)
         assertNoMode()
     }
 
     @Test
     fun `an admin who loses the connection keeps the card, without a working switch`() {
-        open(admin = true, controlState = ControlState.Disconnected())
+        openDevices(admin = true, controlState = ControlState.Disconnected())
         compose.onNodeWithText(text(R.string.ems_mode_auto)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.conn_disconnected)).assertIsDisplayed()
         switch.assertIsNotEnabled()
@@ -75,7 +81,7 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Test
     fun `a normal user can still start charging`() {
         open(admin = false)
-        compose.onNodeWithText(text(R.string.tab_charger)).performClick()
+        openTab(R.string.tab_charger)
         compose.onNodeWithText(text(R.string.charger_start)).performClick()
         compose.waitForIdle()
         assertEquals<List<ClientMessage>>(listOf(ClientMessage.SetCharging(ChargerControl(charging = true))), sent)
@@ -84,14 +90,14 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Test
     fun `turning the phone keeps the open tab`() {
         open(admin = false)
-        compose.onNodeWithText(text(R.string.tab_charger)).performClick()
+        openTab(R.string.tab_charger)
         turnPhone()
         compose.onNodeWithText(text(R.string.charger_start)).assertExists()
     }
 
     @Test
     fun `turning the phone keeps the question about manual open`() {
-        open(admin = true)
+        openDevices(admin = true)
         switch.performClick()
         turnPhone()
         compose.onNodeWithText(text(R.string.manual_dialog_title)).assertIsDisplayed()
@@ -100,7 +106,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `the question about manual can't be confirmed once the connection is lost`() {
-        open(admin = true)
+        openDevices(admin = true)
         switch.performClick()
         connection.value = ControlState.Disconnected()
         compose.onNodeWithText(text(R.string.manual_dialog_confirm)).assertIsNotEnabled()
@@ -110,7 +116,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `an admin confirms before switching to manual`() {
-        open(admin = true)
+        openDevices(admin = true)
         switch.assertIsEnabled().performClick()
         assertEquals(emptyList(), sent)
         compose.onNodeWithText(text(R.string.manual_dialog_confirm)).performClick()
@@ -120,7 +126,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `cancelling the confirmation changes nothing`() {
-        open(admin = true)
+        openDevices(admin = true)
         switch.performClick()
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         compose.onNodeWithText(text(R.string.manual_dialog_title)).assertDoesNotExist()
@@ -131,7 +137,7 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Test
     fun `an admin goes back to automatic without a confirmation`() {
         mode.value = ManagerMode.MANUAL
-        open(admin = true)
+        openDevices(admin = true)
         switch.assertIsOff().performClick()
         compose.waitForIdle()
         assertEquals<List<ClientMessage>>(listOf(ClientMessage.SetMode(ManagerMode.AUTO)), sent)
@@ -150,5 +156,27 @@ class ModeSwitchScreenTest : ScreenTest() {
         open(admin = true, controlState = ControlState.Unauthenticated)
         compose.onNodeWithText("Meld je aan via Instellingen om de EMS te bedienen").assertIsDisplayed()
         assertNoMode()
+    }
+
+    @Test
+    fun `the first screen has no switch`() {
+        open(admin = true)
+        assertNoMode()
+        compose.onNodeWithText(text(R.string.overview_manual)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `in manual mode the first screen tells an admin, and leads to the switch`() {
+        mode.value = ManagerMode.MANUAL
+        open(admin = true)
+        compose.onNodeWithText(text(R.string.overview_manual)).assertIsDisplayed().performClick()
+        switch.assertIsOff()
+    }
+
+    @Test
+    fun `a normal user isn't told about manual mode`() {
+        mode.value = ManagerMode.MANUAL
+        open(admin = false)
+        compose.onNodeWithText(text(R.string.overview_manual)).assertDoesNotExist()
     }
 }

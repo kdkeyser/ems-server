@@ -10,6 +10,9 @@ export type DeviceStatus = {
   health: { type: 'online'; lastSeenAt: number; powerW: number } | { type: 'offline'; lastSeenAt?: number | null; lastError?: string | null };
 };
 
+/** Whether there is solar power to spare for starting a machine; see docs/power-to-spare.md. */
+export type Spare = { type: 'known'; watts: number; enough: boolean } | { type: 'unknown' };
+
 /** Solar is positive while producing; everywhere else positive is consuming and negative is producing. */
 export type Status = {
   devices: DeviceStatus[];
@@ -20,6 +23,8 @@ export type Status = {
   chargerW: number | null;
   heatpumpW: number | null;
   chargerConnection?: ChargerConnection | null;
+  /** Missing without solar panels. */
+  spare?: Spare | null;
 };
 
 /** What the server's /api/live sends; see LiveFeed.kt. */

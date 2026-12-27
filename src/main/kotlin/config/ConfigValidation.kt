@@ -27,6 +27,9 @@ private const val MAX_CALL_TIMEOUT_S = 30
 /** Below this, a compressor can't run; above it, no home has it left over. */
 private val STORE_FROM_WATTS = 500..20_000
 
+/** Below this, the answer would be yes on any grey day. */
+private val SPARE_FROM_WATTS = 100..20_000
+
 /** The most a home charger can deliver per phase. */
 private const val MAX_CHARGING_CURRENT = 63.0
 
@@ -55,6 +58,8 @@ fun Config.validate(): List<ValidationError> = structuralErrors() + buildList {
     }
     if (pollIntervalMs > MAX_POLL_INTERVAL_MS)
         add(ValidationError("pollIntervalMs", "must be at most $MAX_POLL_INTERVAL_MS ms", ValidationCode.bad_range))
+    if (spareFromWatts !in SPARE_FROM_WATTS)
+        add(ValidationError("spareFromWatts", "must be from ${SPARE_FROM_WATTS.first} to ${SPARE_FROM_WATTS.last} W", ValidationCode.bad_range))
     if (ocpp.heartbeatInterval < 1) add(ValidationError("ocpp.heartbeatInterval", "must be at least 1 s", ValidationCode.bad_range))
     if (ocpp.callTimeoutSeconds !in 1..MAX_CALL_TIMEOUT_S)
         add(ValidationError("ocpp.callTimeoutSeconds", "must be between 1 and $MAX_CALL_TIMEOUT_S s", ValidationCode.bad_range))

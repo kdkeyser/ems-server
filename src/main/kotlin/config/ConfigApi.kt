@@ -28,7 +28,9 @@ data class ConfigResponse(val source: ConfigSource, val version: Int, val config
 
 /** The editable behavioural settings, grouped for the `settings` sub-resource. */
 @Serializable
-data class Settings(val ocpp: OcppConfig, val strategy: StrategyType, val pollIntervalMs: Long)
+data class Settings(
+    val ocpp: OcppConfig, val strategy: StrategyType, val pollIntervalMs: Long, val spareFromWatts: Int = SPARE_FROM_WATTS_DEFAULT,
+)
 
 @Serializable
 private data class ErrorBody(val error: ApiError, val message: String)
@@ -101,7 +103,7 @@ fun Application.configureConfigApi(configService: ConfigService, car: CarDataSer
                     call.explainingRefusals {
                         // Like the devices: fields that no longer exist are ignored, so a page opened before an update still saves.
                         val s = readingInput { json.decodeFromString<Settings>(receiveText()) }
-                        applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs) }
+                        applyChange { it.copy(ocpp = s.ocpp, strategy = s.strategy, pollIntervalMs = s.pollIntervalMs, spareFromWatts = s.spareFromWatts) }
                     }
                 }
 

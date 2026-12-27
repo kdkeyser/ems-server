@@ -1,6 +1,9 @@
 package io.konektis.ems
 
+import io.konektis.ChargerControl
+import io.konektis.ChargerMode
 import io.konektis.GlobalTimeSource
+import io.konektis.ManagerMode
 import io.konektis.config.Charger as ChargerConfig
 import io.konektis.config.ChargerType
 import io.konektis.config.ChargingCurrent
@@ -11,6 +14,7 @@ import io.konektis.config.GridMeterType
 import io.konektis.config.HeatPump
 import io.konektis.config.HeatPumpType
 import io.konektis.config.OcppConfig
+import io.konektis.devices.Ampere
 import io.konektis.devices.DeviceUpdate
 import io.konektis.devices.Volt
 import io.konektis.devices.Watt
@@ -26,9 +30,12 @@ import io.konektis.devices.grid.GridState
 import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.smartConsumers.SmartConsumerState
+import io.konektis.devices.solar.Solar
+import io.konektis.devices.solar.SolarState
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -40,8 +47,12 @@ import kotlin.time.TestTimeSource
  * A house in which every device does what it is told and the grid meter shows the result, so that the parts
  * of the EMS react to each other. All in watts.
  */
-private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0) {
+private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0, solarPanels: Boolean = true) {
     var plugged = false
+    /** Devices that don't answer. */
+    var solarSilent = false
+    var chargerSilent = false
+    var heatPumpSilent = false
     /** What each device can really take. The EMS isn't told: it only sees what is used. */
     var batteryTakes = if (charge >= 100) 0 else 2_500
     var carTakes = 7_400
@@ -65,7 +76,8 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0) {
         },
         charger = object : Charger {
             override suspend fun update() {}
-            override suspend fun getState() = now(ChargerState(Watt(car), if (plugged) ChargerConnection.Connected else ChargerConnection.NotConnected))
+            override suspend fun getState() =
+                if (chargerSilent) null else now(ChargerState(Watt(car), if (plugged) ChargerConnection.Connected else ChargerConnection.NotConnected))
             override suspend fun apply(cmd: ChargerCommand) {
                 carAllowed = when (cmd) {
                     is ChargerCommand.Charge -> (cmd.current * Volt(230u)).value
@@ -73,10 +85,13 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0) {
                 }
             }
         },
-        solar = emptyMap(),
+        solar = if (!solarPanels) emptyMap() else mapOf("Roof" to object : Solar {
+            override suspend fun update() {}
+            override suspend fun getState() = if (solarSilent) null else now(SolarState(Watt(sun)))
+        }),
         heatPump = object : SmartConsumer {
             override suspend fun update() {}
-            override suspend fun getState() = now(SmartConsumerState(Watt(heat)))
+            override suspend fun getState() = if (heatPumpSilent) null else now(SmartConsumerState(Watt(heat)))
             override suspend fun setConsumeMode(consumeMode: ConsumeMode) {
                 heatAllowed = when (consumeMode) {
                     is ConsumeMode.StoreHeat -> consumeMode.limit.value
@@ -99,7 +114,9 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0) {
         ),
         ocpp = OcppConfig(300),
     )
-    private val ems = EnergyManager(world, config, SurplusPriorityStrategy(time = time), FakeControlStore(), heatStorage = HeatStorage(time), time = time)
+    val ems = EnergyManager(world, config, SurplusPriorityStrategy(time = time), FakeControlStore(), heatStorage = HeatStorage(time), time = time)
+
+    val spare get() = ems.spareFlow.value
 
     suspend fun pass(duration: Duration) = repeat((duration / 5.seconds).toInt()) { ems.tick(); time += 5.seconds }
 }
@@ -187,5 +204,63 @@ class SimulatedHouseTest {
         house.plugged = true
         house.pass(2.minutes)
         assertEquals(16 * 230, house.car)
+    }
+
+    // --- what is to spare for a washing machine ---
+
+    @Test fun `what goes into the battery is to spare`() = runTest {
+        val house = SimulatedHouse(sun = 4_000, charge = 50, base = 500)
+        house.pass(10.minutes)
+        assertEquals(Spare.Known(Watt(3_500), enough = true), house.spare)
+    }
+
+    @Test fun `so is what a car on solar takes`() = runTest {
+        val house = SimulatedHouse(sun = 5_000, charge = 50, base = 500).apply { plugged = true }
+        house.pass(10.minutes)
+        assertEquals(16 * 230, house.car)
+        assertEquals(Spare.Known(Watt(4_500), enough = true), house.spare)
+    }
+
+    @Test fun `what a car on a fixed current takes is not`() = runTest {
+        val house = SimulatedHouse(sun = 5_000, charge = 50, base = 500).apply { plugged = true }
+        house.ems.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(16), charging = true))
+        house.pass(10.minutes)
+        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), enough = false), house.spare)
+    }
+
+    @Test fun `nor when manual mode makes solar charging fixed`() = runTest {
+        val house = SimulatedHouse(sun = 5_000, charge = 50, base = 500).apply { plugged = true }
+        house.ems.setMode(ManagerMode.MANUAL)
+        house.pass(10.minutes)
+        assertEquals(16 * 230, house.car)
+        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), enough = false), house.spare)
+    }
+
+    @Test fun `stored heat is to spare`() = runTest {
+        val house = SimulatedHouse(sun = 4_000, charge = 100)
+        house.pass(20.minutes)
+        assertEquals(4_000, house.heat)
+        assertEquals(Spare.Known(Watt(4_000), enough = true), house.spare)
+    }
+
+    @Test fun `what comes out of the battery is not`() = runTest {
+        val house = SimulatedHouse(sun = 200, charge = 50, base = 900)
+        house.pass(10.minutes)
+        assertEquals(Spare.Known(Watt(-700), enough = false), house.spare)
+    }
+
+    @Test fun `it is known without the charger and the heat pump, but not without the sun`() = runTest {
+        val house = SimulatedHouse(sun = 4_000, charge = 50, base = 500).apply { chargerSilent = true; heatPumpSilent = true }
+        house.pass(10.minutes)
+        assertEquals(Spare.Known(Watt(3_500), enough = true), house.spare)
+        house.solarSilent = true
+        house.pass(1.minutes)
+        assertEquals(Spare.Unknown, house.spare)
+    }
+
+    @Test fun `a house without solar panels has nothing to say about it`() = runTest {
+        val house = SimulatedHouse(sun = 0, charge = 50, base = 500, solarPanels = false)
+        house.pass(10.minutes)
+        assertNull(house.spare)
     }
 }

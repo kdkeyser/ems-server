@@ -37,7 +37,9 @@ import io.konektis.ocpp.configureChargerSetupApi
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.runBlocking
@@ -132,10 +134,11 @@ class Main : Klogging {
                 launch { component.carDataService.start() }
                 launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
                 launch { logWriter.run() }
+                val status = withSpare(dataCollector.statusStateFlow, energyManager.spareFlow).stateIn(this, SharingStarted.Eagerly, null)
                 launch {
                     val server = embeddedServer(Netty, port = 8080) {
                         module(
-                            energyManager, dataCollector.statusStateFlow,
+                            energyManager, status,
                             component.ocppService,
                             component.historyRepository, config.clickhouse,
                             configService,

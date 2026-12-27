@@ -4,12 +4,14 @@ import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
+import io.konektis.ems.data.model.Spare
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.data.ws.WS_JSON
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StatusStateTest {
@@ -84,5 +86,14 @@ class StatusStateTest {
             chargerConnection = ChargerConnection.Connected
         )
         assertEquals(state, Json.decodeFromString<StatusState>(Json.encodeToString(state)))
+    }
+
+    @Test
+    fun `a server that knows nothing about power to spare is still understood`() {
+        fun read(more: String) = WS_JSON.decodeFromString<StatusState>(
+            """{"devices":[],"totalSolarW":null,"gridW":null,"batteryW":null,"batteryCharge":null,"chargerW":null,"heatpumpW":null$more}""")
+        assertNull(read("").spare)
+        assertEquals(Spare.Unknown, read(""","spare":{"type":"unknown"}""").spare)
+        assertEquals(Spare.Unknown, read(""","spare":{"type":"something newer","watts":5}""").spare, "the rest is still readable")
     }
 }

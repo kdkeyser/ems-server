@@ -9,7 +9,7 @@
     <string name="settings_title">Instellingen</string>
     <string name="tab_overview">Overzicht</string>
     <string name="tab_charger">Lader</string>
-    <string name="tab_heatpump">Warmtepomp</string>
+    <string name="tab_devices">Apparaten</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Verbinden…</string>
@@ -71,20 +71,25 @@
     <!-- device status -->
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
-    <string name="status_no_data">Geen gegevens</string>
-    <string name="heatpump_no_controls">Geen bediening beschikbaar — de server toont alleen de warmtepompstatus.</string>
 
     <!-- energy flow diagram -->
     <string name="flow_solar">Zon</string>
     <string name="flow_home">Thuis</string>
     <string name="flow_grid_export">Net · export</string>
     <string name="flow_grid_import">Net · import</string>
+    <string name="flow_charger">Lader</string>
+    <string name="flow_heatpump">Warmtepomp</string>
+    <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Batterij</string>
     <string name="flow_battery_soc">Batterij · %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Wachten op gegevens…</string>
-    <string name="overview_devices">APPARATEN</string>
+    <string name="overview_manual">De EMS staat in handmatige modus</string>
+    <string name="spare_enough">Goed moment om een toestel te starten</string>
+    <string name="spare_amount">%1$s zonne-energie over</string>
+    <string name="spare_not_enough">Niet genoeg zonne-energie over</string>
+    <string name="spare_unknown">Onbekend of er zonne-energie over is</string>
 
     <!-- settings -->
     <string name="settings_server">Serveradres</string>

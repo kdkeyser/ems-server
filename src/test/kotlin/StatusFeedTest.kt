@@ -1,6 +1,7 @@
 package io.konektis
 
 import io.konektis.devices.Watt
+import io.konektis.ems.Spare
 import io.ktor.server.application.*
 import io.ktor.server.testing.*
 import io.ktor.server.websocket.*
@@ -9,9 +10,10 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
 
@@ -61,6 +63,18 @@ class StatusFeedTest {
         wsClient.webSocket("/status-ws") {
             val result = runCatching { incoming.receive() }
             assertTrue(result.isFailure || result.getOrNull() is Frame.Close)
+        }
+    }
+
+    @Test
+    fun `the power to spare goes along, and is left out when there is nothing to say`() = testApplication {
+        val spare = MutableStateFlow<Spare?>(null)
+        installStatusFeed(withSpare(flowOf(StatusState(emptyList(), null, null, null, null, null, null)), spare))
+
+        createClient { install(ClientWebSockets) }.webSocket("/status-ws") {
+            assertFalse("spare" in (incoming.receive() as Frame.Text).readText())
+            spare.value = Spare.Unknown
+            assertTrue((incoming.receive() as Frame.Text).readText().endsWith(""","spare":{"type":"unknown"}}"""))
         }
     }
 }

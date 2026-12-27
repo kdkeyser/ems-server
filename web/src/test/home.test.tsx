@@ -73,6 +73,39 @@ describe('energy', () => {
   });
 });
 
+describe('a good moment to start a machine', () => {
+  const card = () => screen.queryByRole('group', { name: 'Solar power to spare' });
+
+  test('says so, with how much there is to spare', async () => {
+    const { live } = await home();
+    live.status({ spare: { type: 'known', watts: 2400, enough: true } });
+    expect(card()!.textContent).toBe('Good time to start a machine2.4 kW of solar power to spare');
+    const drawing = screen.getByRole('list', { name: 'Energy' });
+    expect(card()!.compareDocumentPosition(drawing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('says when there is not enough, or when it is unknown', async () => {
+    const { live } = await home();
+    live.status({ spare: { type: 'known', watts: 400, enough: false } });
+    expect(card()!.textContent).toBe('Not enough solar power to spare');
+    live.status({ spare: { type: 'unknown' } });
+    expect(card()!.textContent).toBe('Unknown whether there is solar power to spare');
+  });
+
+  test('says nothing in a house without solar panels', async () => {
+    const { live } = await home();
+    live.status({ spare: null });
+    expect(card()).toBeNull();
+  });
+
+  test('in Dutch', async () => {
+    language('nl-BE');
+    const { live } = await home();
+    live.status({ spare: { type: 'known', watts: 2400, enough: true } });
+    expect(screen.getByRole('group', { name: 'Zonne-energie over' }).textContent).toBe('Goed moment om een toestel te starten2,4 kW zonne-energie over');
+  });
+});
+
 describe('charging, as a normal user', () => {
   test('starts with the chosen mode and current', async () => {
     const { server, user } = await home();

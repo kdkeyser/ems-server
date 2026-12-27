@@ -10,6 +10,7 @@ import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
+import io.konektis.ems.data.model.Spare
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.data.ws.WS_JSON
 import kotlinx.serialization.encodeToString
@@ -56,5 +57,6 @@ class WireFramesTest {
         assertEquals(DeviceHealth.Offline(null, "error"), status.devices[4].health)
         assertEquals(listOf(900, -120, 300, 50, 0, null), status.run { listOf(totalSolarW, gridW, batteryW, batteryCharge, chargerW, heatpumpW) })
         assertEquals(ChargerConnection.NotConnected, status.chargerConnection)
+        assertEquals(Spare.Known(2400, enough = true), status.spare)
     }
 }

@@ -94,7 +94,7 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0) {
     private val config = Config(
         grid = GridConfig(GridMeterType.P1HomeWizard, "h"),
         devices = DevicesConfig(
-            charger = listOf(ChargerConfig(ChargerType.WebastoUnite, "c", "h", ChargingCurrent(6.0, 16.0))),
+            charger = listOf(ChargerConfig(ChargerType.OCPP, "c", ChargingCurrent(6.0, 16.0), "CP1")),
             heatPump = listOf(HeatPump(HeatPumpType.DaikinHomeHub, "hp", "h", storeSolarHeat = true, storeFromWatts = 2_000)),
         ),
         ocpp = OcppConfig(300),

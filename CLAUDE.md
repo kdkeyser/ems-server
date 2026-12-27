@@ -33,7 +33,7 @@ src/main/kotlin/
 │   ├── Devices.kt          # Shared types: Watt, Volt, Ampere, DeviceUpdate<T>
 │   ├── World.kt            # Holds all live device instances; built from Config
 │   ├── battery/            # Battery interface + SMABattery (Modbus TCP)
-│   ├── charger/            # Charger interface + Webasto (Modbus TCP) + OcppCharger (OCPP 1.6J)
+│   ├── charger/            # Charger interface + OcppCharger (OCPP 1.6J)
 │   ├── grid/               # Grid interface + P1Meter (HTTP JSON, HomeWizard)
 │   ├── smartConsumer/      # SmartConsumer interface + DaikinHeatpump (Modbus TCP)
 │   └── solar/              # Solar interface + SMASolar (Modbus TCP)
@@ -79,7 +79,6 @@ See [docs/adding-grafana-dashboards.md](docs/adding-grafana-dashboards.md) for t
 | P1Meter (HomeWizard) | HTTP GET /api/v1/data | JSON; `active_power_w` signed (negative=export) |
 | SMA Solar (Sunny Boy) | Modbus TCP port 502, unit 3 | Register 30775 = total AC power (U32, W) |
 | SMA Battery (Sunny Boy Storage) | Modbus TCP port 502, unit 3 | 30845=SoC%; 31393=charging W; 31395=discharging W; 40149=target power S32 (**inverted sign**: +=discharge, −=charge); 40151=control enable (802=on, 803=off) |
-| Webasto Unite | Modbus TCP port 502, unit 1 | 1020=current power W; 5004=max current A; 6000=keepalive (write 1 every <30s) |
 | Daikin HomeHub | Modbus TCP port 502, unit 1 | input 50=power (10 W units, ≥32765 = no value); holding 55=mode (0=normal, **1=FORCED OFF, never use**, 2=recommended on); 56=limit while storing heat (10 W units). See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) |
 | OCPP charger | WebSocket /ocpp/{id}, subprotocol ocpp1.6 | Charger dials in; power from MeterValues `Power.Active.Import`; throttle via SetChargingProfile (needs SmartCharging profile). See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) |
 
@@ -129,7 +128,6 @@ Power is a `Watt`, current an `Ampere` (`devices/Devices.kt`; plain numbers in J
 - **Password hashing** is slow on purpose and runs on two threads of its own, so a burst of logins can't
   delay the control loop. Don't move it to `Dispatchers.IO`.
 - **SMASolar**: when the inverter is off (no sunlight), Modbus register 30775 returns `Int.MIN_VALUE`. Treat as 0W.
-- **Webasto**: requires a Modbus keepalive write to register 6000 every <30 seconds or it drops remote control.
 - **SMABattery**: write 802 to register 40151 to enable Modbus power control *before* writing
   target power to register 40149. Register 40149 uses the **opposite sign of our Watt convention**:
   on this inverter a positive setpoint *discharges* and a negative one *charges*, so

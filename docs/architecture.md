@@ -44,7 +44,7 @@ drivers hand their devices back and close.
 | `Grid` | read only | `P1Meter` (HTTP) |
 | `Solar` | read only | `SMASolar` (Modbus) |
 | `Battery` | `setChargingPower`, `releaseToInverter` | `SMABattery` (Modbus) |
-| `Charger` | `apply(ChargerCommand)` | `Webasto` (Modbus), `OcppCharger` (OCPP 1.6J) |
+| `Charger` | `apply(ChargerCommand)` | `OcppCharger` (OCPP 1.6J) |
 | `SmartConsumer` | `setConsumeMode` | `DaikinHeatpump` (Modbus) |
 
 An OCPP charger dials in to `/ocpp/{id}`. `OcppService` keeps what it reports and sends it commands;

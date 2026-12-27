@@ -71,7 +71,7 @@ private fun heatpump(power: Int?): SmartConsumer = mockk<SmartConsumer>(relaxed 
 private fun config(current: ChargingCurrent = ChargingCurrent(6.0, 32.0)) = Config(
     grid = mockk(relaxed = true),
     devices = DevicesConfig(
-        charger = listOf(ChargerConfig(ChargerType.WebastoUnite, "c", "h", current))
+        charger = listOf(ChargerConfig(ChargerType.OCPP, "c", current, "CP1"))
     ),
     ocpp = mockk(relaxed = true),
     websocket = mockk(relaxed = true),
@@ -342,7 +342,7 @@ class EnergyManagerTest {
 
     @Test fun `loadControl restores persisted fixed amps`() = runTest {
         val store = FakeControlStore()
-        store.put("c", io.konektis.ChargerMode.FIXED, 10, true) // config() charger name is "c"
+        store.put("CP1", io.konektis.ChargerMode.FIXED, 10, true) // the charger in config()
         val ch = charger(0)
         val world = World(grid(0), ch, emptyMap(), heatpump(0), battery(0))
         val m = EnergyManager(world, config(), SurplusPriorityStrategy(), store)

@@ -15,7 +15,6 @@ import io.konektis.devices.Watt
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
 import io.konektis.devices.battery.SMABattery
-import io.konektis.devices.charger.Webasto
 import io.konektis.devices.grid.GridState
 import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
@@ -34,7 +33,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import io.konektis.devices.battery.Battery as BatteryDevice
 import io.konektis.devices.charger.Charger as ChargerDevice
 import io.konektis.devices.grid.Grid as GridDevice
@@ -146,19 +144,6 @@ class ConfigReloaderTest {
         assertNotSame(before, holder.current)
     }
 
-    @Test fun `a replaced Webasto stops its keepalive and closes its connection`() = runBlocking<Unit> {
-        FakeModbusDevice().use { device ->
-            val webasto = Webasto("127.0.0.1", device.port, keepAliveEvery = 50.milliseconds)
-            val holder = WorldHolder(world().copy(charger = webasto))
-            until("keepalives arrive") { device.events.count { it == "write 6000=1" } >= 3 }
-            reloader(holder) { world() }.apply(renamed)
-            until("the connection closes") { "closed" in device.events }
-            device.events.clear()
-            Thread.sleep(500)
-            assertTrue(device.events.isEmpty(), "still talking: ${device.events}")
-        }
-    }
-
     @Test fun `under 'battery only', solar charging stops, and users can still start and stop`() = runBlocking<Unit> {
         val sent = mutableListOf<ChargerCommand>()
         val charger = mockk<ChargerDevice>(relaxed = true)
@@ -192,7 +177,7 @@ class ConfigReloaderTest {
 
     @Test fun `a stopped charger stays stopped after it is renamed and the server restarts`() = runBlocking<Unit> {
         fun named(name: String) = base.copy(devices = base.devices.copy(
-            charger = listOf(Charger(ChargerType.WebastoUnite, name, host = "127.0.0.1", chargingCurrent = ChargingCurrent(6.0, 16.0)))))
+            charger = listOf(Charger(ChargerType.OCPP, name, ChargingCurrent(6.0, 16.0), "CP1"))))
         val store = FakeControlStore()
         var config = named("Garage")
         fun manager() = EnergyManager(WorldHolder(world()), { config }, ConfiguredStrategy { config.strategy }, store)

@@ -2,7 +2,7 @@ package io.konektis.devices
 
 import io.klogging.Klogging
 import io.konektis.config.BatteryType
-import io.konektis.config.ChargerLink
+import io.konektis.config.ChargerType
 import io.konektis.config.Config
 import io.konektis.config.GridMeterType
 import io.konektis.config.HeatPumpType
@@ -15,7 +15,6 @@ import io.konektis.devices.battery.Battery
 import io.konektis.devices.battery.SMABattery
 import io.konektis.devices.charger.Charger
 import io.konektis.devices.charger.OcppCharger
-import io.konektis.devices.charger.Webasto
 import io.konektis.devices.grid.Grid
 import io.konektis.devices.grid.P1Meter
 import io.konektis.devices.smartConsumers.ConsumeMode
@@ -86,9 +85,8 @@ data class World(
                 GridMeterType.P1HomeWizard -> P1Meter(config.grid.host)
             }
             val charger = config.devices.charger.firstOrNull()?.let {
-                when (val link = checkNotNull(it.link()) { "validated above" }) {
-                    is ChargerLink.Webasto -> Webasto(link.host)
-                    is ChargerLink.Ocpp -> OcppCharger(link.chargePointId, link.connectorId, ocppService)
+                when (it.type) {
+                    ChargerType.OCPP -> OcppCharger(it.chargePointId, it.connectorId, ocppService)
                 }
             }
             val solar = config.devices.solar.associate {

@@ -12,8 +12,7 @@ import kotlinx.serialization.descriptors.StructureKind
  * device type or a field — or a whole new device kind — needs no frontend change: the schema (and the
  * deserialiser that backs it) are the single source of truth.
  *
- * Conditional rules that a descriptor can't express (e.g. a charger needs `host` for WebastoUnite but
- * `chargePointId` for OCPP) are intentionally *not* encoded here; they live in [Config.validate] and
+ * Rules that a descriptor can't express (e.g. that a name may not be blank) are intentionally *not* encoded here; they live in [Config.validate] and
  * surface as 422s. The form stays fully generic and the server remains the authority.
  */
 @Serializable

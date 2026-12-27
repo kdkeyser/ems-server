@@ -322,4 +322,14 @@ class OcppChargerTest {
         repeat(2) { kotlinx.coroutines.withTimeoutOrNull(5.seconds) { charger.apply(ChargerCommand.Charge(Ampere(16))) } }
         coVerify(exactly = 1) { svc.setChargingProfile(any(), any(), any(), any()) }
     }
+
+    @Test
+    fun `nothing is sent before the charger reported a status on this connection`() = runTest {
+        val svc = mockk<OcppService>()
+        every { svc.connectorStatus("CP1", 1) } returns null
+        every { svc.activeTransactionId("CP1", 1) } returns null
+        every { svc.isPowerControlCapable("CP1") } returns true
+        OcppCharger("CP1", 1, svc).apply(ChargerCommand.Charge(Ampere(10)))
+        coVerify(exactly = 0) { svc.setChargingProfile(any(), any(), any(), any()) }
+    }
 }

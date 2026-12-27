@@ -97,6 +97,8 @@ class OcppCharger(
             is ChargerCommand.Charge -> {
                 lastStopAttempt = null // a stop after this is a new request, and goes out at once
                 ensureTransactionStarted()
+                // It said nothing yet, so it may still be starting up: see OcppService.answered.
+                if (service.activeTransactionId(chargePointId, connectorId) == null && service.connectorStatus(chargePointId, connectorId) == null) return
                 if (!service.isPowerControlCapable(chargePointId)) {
                     logger.debug { "OcppCharger $chargePointId: SmartCharging unsupported, skipping setChargingProfile" }
                     return

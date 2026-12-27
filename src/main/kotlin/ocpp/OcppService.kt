@@ -43,6 +43,8 @@ data class ConnectorState(
     val lastPower: PowerReading? = null,
 )
 
+private enum class Question { STATUS, CAPABILITIES }
+
 /** One connection of a charge point. Written by its socket's thread and read by the control loop. */
 private class ChargePointSession(
     val chargePointId: String,
@@ -54,6 +56,8 @@ private class ChargePointSession(
     @Volatile var registrationStatus: RegistrationStatus = RegistrationStatus.Pending,
 ) {
     val connectors = ConcurrentHashMap<Int, ConnectorState>()
+    /** What to ask once the charge point's current message is answered. See [OcppService.answered]. */
+    @Volatile var askNext: Question? = Question.STATUS
     /** Meter readings sent before the end of a transaction can arrive after it. */
     @Volatile var lastEndedTransactionId: Int? = null
 
@@ -132,8 +136,22 @@ class OcppService(
         }
         logger.info("Registered charge point $chargePointId")
         recomputeState()
-        // After a boot it reports its status by itself, after a lost connection it may not.
-        if (persisted?.accepted == true) scope.launch { requestStatus(chargePointId) }
+    }
+
+    /**
+     * A message of the charge point on [session] was answered. Only now may we ask something: OCPP wants the
+     * BootNotification settled first, and a Webasto Unite that was asked earlier kept dropping the connection.
+     */
+    suspend fun answered(chargePointId: String, session: DefaultWebSocketSession) {
+        val current = sessions[chargePointId]?.takeIf { it.session === session } ?: return
+        val question = current.askNext ?: return
+        current.askNext = null
+        when (question) {
+            Question.CAPABILITIES -> probeCapabilities(chargePointId)
+            // After a boot it reports its status by itself, after a lost connection it may not.
+            Question.STATUS ->
+                if (current.connectors.values.none { it.status != null } && isCallAllowed(chargePointId)) scope.launch { requestStatus(chargePointId) }
+        }
     }
 
     suspend fun unregisterSession(chargePointId: String, session: DefaultWebSocketSession) {
@@ -170,9 +188,9 @@ class OcppService(
             registrationStatus = status
             smartChargingSupported = existing?.smartChargingSupported ?: false
             powerImportSeen = existing?.powerImportSeen ?: false
+            askNext = Question.CAPABILITIES.takeIf { accepted && config.autoProbeOnBoot }
         }
         recomputeState()
-        if (status == RegistrationStatus.Accepted && config.autoProbeOnBoot) probeCapabilities(chargePointId)
         return BootNotificationResponse(status, currentTimestamp(), config.heartbeatInterval)
     }
 

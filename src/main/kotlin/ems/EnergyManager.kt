@@ -88,7 +88,7 @@ class EnergyManager(
     val carBatteryFlow: StateFlow<CarBattery?> = carDataService?.batteryFlow ?: MutableStateFlow<CarBattery?>(null)
 
     private val chargerKey: String?
-        get() = config.devices.charger.firstOrNull()?.let { it.chargePointId ?: it.name }
+        get() = config.devices.charger.firstOrNull()?.chargePointId
 
     /**
      * The whole amps the configured charger may be set to, or null without a charger. The only place that
@@ -309,8 +309,6 @@ class EnergyManager(
         world.battery?.let { battery ->
             runCatchingLog("release battery") { battery.releaseToInverter() }
         }
-        // TODO: charger release is best-effort. A full revert needs stopping the Webasto
-        // keepalive (register 6000); not implemented. We simply stop sending setpoints.
     }
 
     /** The reading, unless it is older than [STALE_AFTER] — then null, same as no reading at all. */

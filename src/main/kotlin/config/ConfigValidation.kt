@@ -94,12 +94,7 @@ fun Config.structuralErrors(): List<ValidationError> = buildList {
 
     devices.charger.forEachIndexed { i, c ->
         if (c.name.isBlank()) add(ValidationError("devices.charger[$i].name", "name is required", ValidationCode.required))
-        if (c.link() == null) when (c.type) {
-            ChargerType.WebastoUnite ->
-                    add(ValidationError("devices.charger[$i].host", "host is required for a WebastoUnite charger", ValidationCode.required))
-            ChargerType.OCPP ->
-                    add(ValidationError("devices.charger[$i].chargePointId", "chargePointId is required for an OCPP charger", ValidationCode.required))
-        }
+        if (c.chargePointId.isBlank()) add(ValidationError("devices.charger[$i].chargePointId", "chargePointId is required", ValidationCode.required))
         if (c.chargingCurrent.min < 0 || c.chargingCurrent.max < c.chargingCurrent.min)
             add(ValidationError("devices.charger[$i].chargingCurrent", "require 0 <= min <= max", ValidationCode.bad_range))
     }

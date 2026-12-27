@@ -2,8 +2,7 @@
 
 The EMS server can manage and control a car charger that speaks **OCPP 1.6J**. The charger
 connects *to* the server (the server is the Central System), the server reads the charger's power
-and — when the charger supports it — throttles its charging current to follow solar surplus, exactly
-like the built-in Webasto Modbus charger. The web app's **Charger setup** page (`/charger`) lets you configure and
+and — when the charger supports it — throttles its charging current to follow solar surplus. The web app's **Charger setup** page (`/charger`) lets you configure and
 monitor everything.
 
 ## 1. Add the charger to `config.yaml`
@@ -26,12 +25,11 @@ devices:
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| `type` | yes | `OCPP` for an OCPP charger (vs `WebastoUnite` for the Modbus charger). |
+| `type` | yes | `OCPP`, the only type. |
 | `name` | yes | Display name, shown in logs and the EMS topology. |
-| `chargePointId` | **yes (OCPP)** | Must exactly match the `{chargePointId}` segment the charger dials (see §2). A missing value fails fast at startup. |
+| `chargePointId` | yes | Must exactly match the `{chargePointId}` segment the charger dials (see §2). A missing value fails fast at startup. |
 | `connectorId` | no | Defaults to `1`. The connector the EMS reads/controls. |
 | `chargingCurrent.min` / `.max` | yes | Amps. Bounds what the surplus strategy will request. Below `min`, the charger is set to 0 A. |
-| `host` | no | **Unused for OCPP** (the charger connects to us). Only the Webasto Modbus charger uses `host`. |
 
 > Changes to `config.yaml` take effect when the server restarts. With `configSource: database`, the charger and the
 > OCPP settings are changed on the web app's **Configuration** page instead, and apply at once; see
@@ -106,7 +104,7 @@ For admins. Everyday charging (start, stop, solar or fixed current) is on the Ho
   (`EMS`) is not listed, because charging from the app depends on it.
 - **Charging sessions** — the last 50, with their energy.
 
-## 5. Capability detection and the Webasto fallback
+## 5. Capability detection
 
 OCPP support varies by charger. The server detects two capabilities at runtime:
 
@@ -115,25 +113,8 @@ OCPP support varies by charger. The server detects two capabilities at runtime:
 - **Power reading** — detected when the charger sends a `Power.Active.Import` measurand in its
   `MeterValues`.
 
-**If the charger does not support SmartCharging**, the EMS cannot throttle it over OCPP:
-`setMaxChargerPower` becomes a logged no-op. In that case you can run a **hybrid setup** — use OCPP
-for session management/monitoring and the Webasto Modbus module for power read/throttle — by listing
-both chargers:
-
-```yaml
-devices:
-  charger:
-    - type: WebastoUnite        # handles power read + throttle
-      name: Webasto Unite
-      host: 192.168.129.19
-      chargingCurrent: { min: 6.0, max: 32.0 }
-    - type: OCPP                # handles OCPP sessions / monitoring
-      name: Garage Charger
-      chargePointId: CP01
-      chargingCurrent: { min: 6.0, max: 32.0 }
-```
-
-The EMS reads power from `chargers.values.firstOrNull()`, so **list the power-capable charger first**.
+**If the charger does not support SmartCharging**, the EMS can start and stop charging, but not limit the
+current: the car then charges at the charger's own maximum.
 
 ## 6. How control works (brief)
 
@@ -159,7 +140,7 @@ The EMS reads power from `chargers.values.firstOrNull()`, so **list the power-ca
   check the server logs for `New OCPP connection from <id>`.
 - **Charger shows as Not accepted / can't charge** — click **Accept** on the web page.
 - **"The current cannot be limited"** — the charger didn't advertise the SmartCharging profile; the EMS
-  can't throttle it. Use the Webasto hybrid setup (§5) if you need surplus control.
+  can't throttle it, only start and stop it.
 - **"The power cannot be read"** — the charger isn't sending `Power.Active.Import` meter values; some
   chargers only report cumulative energy. Power-based EMS control needs the active-power reading.
 - **A charging session won't start** — if `acceptUnknownIdTags` is `false`, add the card's idTag on

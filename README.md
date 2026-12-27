@@ -12,7 +12,7 @@ and Grafana dashboards, and can optionally display the connected car's charge le
 | Smart grid meter | HomeWizard P1 | HTTP GET `/api/v1/data` |
 | Solar inverters (×2) | SMA Sunny Boy | Modbus TCP |
 | Home battery | SMA Sunny Boy Storage | Modbus TCP |
-| Car charger | Webasto Unite **or** any OCPP 1.6J charge point | Modbus TCP / WebSocket |
+| Car charger | Any OCPP 1.6J charge point (here a Webasto Unite) | WebSocket |
 | Heat pump | Daikin Altherma 3 (HomeHub) | Modbus TCP |
 | Car (optional, read-only) | BMW via CarData MQTT stream | MQTT |
 
@@ -58,18 +58,12 @@ devices:
       name: Home Battery
       host: 192.168.x.x
   charger:
-    # Modbus charger:
-    - type: WebastoUnite
-      name: Webasto Unite
-      host: 192.168.x.x
+    - type: OCPP            # it dials in to /ocpp/{chargePointId}
+      name: Garage
+      chargePointId: CP01
       chargingCurrent:
         min: 6.0            # minimum amps before charger stops instead of running inefficiently
         max: 32.0
-    # …or an OCPP charge point (it dials in to /ocpp/{chargePointId}):
-    # - type: OCPP
-    #   name: Garage
-    #   chargePointId: CP01
-    #   chargingCurrent: { min: 6.0, max: 32.0 }
   heatPump:
     - type: DaikinHomeHub
       name: Daikin Altherma 3

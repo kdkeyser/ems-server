@@ -136,7 +136,6 @@
                     "required": true,
                     "nullable": false,
                     "enumValues": [
-                        "WebastoUnite",
                         "OCPP"
                     ],
                     "fields": null
@@ -146,14 +145,6 @@
                     "type": "string",
                     "required": true,
                     "nullable": false,
-                    "enumValues": null,
-                    "fields": null
-                },
-                {
-                    "name": "host",
-                    "type": "string",
-                    "required": false,
-                    "nullable": true,
                     "enumValues": null,
                     "fields": null
                 },
@@ -185,8 +176,8 @@
                 {
                     "name": "chargePointId",
                     "type": "string",
-                    "required": false,
-                    "nullable": true,
+                    "required": true,
+                    "nullable": false,
                     "enumValues": null,
                     "fields": null
                 },

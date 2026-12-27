@@ -81,9 +81,11 @@ class ConfigServiceTest {
         assertEquals("10.0.0.9", file.grid.host)
 
         val store = ConfigStore(freshTestDb()).also { it.init() }
-        store.save("""{"grid":{"type":"P1HomeWizard","host":"172.16.0.5","retiredKey":1},"devices":{"retiredKind":[]},""" +
+        store.save("""{"grid":{"type":"P1HomeWizard","host":"172.16.0.5","retiredKey":1},"devices":{"retiredKind":[],"charger":[{"type":"OCPP","name":"Garage","host":null,"chargingCurrent":{"min":6.0,"max":16.0},"chargePointId":"CP01","connectorId":1}]},""" +
             """"ocpp":{"enabled":true,"heartbeatInterval":300,"connectionTimeout":60,"retiredKey":60},"retiredBlock":{}}""")
-        assertEquals("172.16.0.5", ConfigService(file, store).resolve().grid.host)
+        val stored = ConfigService(file, store).resolve()
+        assertEquals("172.16.0.5", stored.grid.host)
+        assertEquals("CP01", stored.devices.charger.single().chargePointId)
     }
 
     @Test

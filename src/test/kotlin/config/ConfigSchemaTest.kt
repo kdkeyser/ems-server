@@ -12,10 +12,12 @@ class ConfigSchemaTest {
     private val schema = ConfigSchemaBuilder.build()
     private fun field(obj: ObjectSchema, name: String) = obj.fields.single { it.name == name }
 
-    /** The web app checks its labels against this copy. After a change here, replace it by the actual JSON below. */
+    /** The web app checks its labels against this copy. UPDATE_FIXTURES=1 renews it. */
     @Test fun `the web app's tests use today's schema`() {
         val actual = Json { encodeDefaults = true; prettyPrint = true }.encodeToString(schema)
-        assertEquals(actual, File("web/src/test/schema.json").readText().trimEnd())
+        val file = File("web/src/test/schema.json")
+        if (System.getenv("UPDATE_FIXTURES") == "1") file.writeText(actual + "\n")
+        assertEquals(actual, file.readText().trimEnd())
     }
 
     @Test fun `fields that are only stored for the previous version are not in the forms, but are stored`() {
@@ -37,17 +39,17 @@ class ConfigSchemaTest {
         assertTrue(type.required)
     }
 
-    @Test fun `charger type enum lists both variants`() {
+    @Test fun `a charger is an OCPP charger, and has no address`() {
         val type = field(schema.deviceKinds.getValue(DeviceKind.charger), "type")
-        assertEquals(listOf("WebastoUnite", "OCPP"), type.enumValues)
+        assertEquals(listOf("OCPP"), type.enumValues)
+        assertTrue(schema.deviceKinds.getValue(DeviceKind.charger).fields.none { it.name == "host" })
     }
 
     @Test fun `fields with a default are optional, fields without are required`() {
         val charger = schema.deviceKinds.getValue(DeviceKind.charger)
         assertTrue(field(charger, "name").required, "name has no default")
-        // host / chargePointId default to null; connectorId defaults to 1 -> all optional.
-        assertTrue(!field(charger, "host").required && field(charger, "host").nullable)
-        assertTrue(!field(charger, "chargePointId").required)
+        assertTrue(field(charger, "chargePointId").required)
+        // connectorId defaults to 1
         assertTrue(!field(charger, "connectorId").required)
     }
 

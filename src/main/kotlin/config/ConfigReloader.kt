@@ -45,7 +45,7 @@ private fun Config.connections() = grid to devices.copy(
 private fun Config.describeDevices(): String = buildList {
     add("grid meter ${grid.host}")
     devices.solar.forEach { add("${it.name} ${it.host}") }
-    devices.charger.forEach { add("${it.name} ${it.host ?: it.chargePointId}") }
+    devices.charger.forEach { add("${it.name} ${it.chargePointId}") }
     devices.battery.forEach { add("${it.name} ${it.host}") }
     devices.heatPump.forEach { add("${it.name} ${it.host}") }
 }.joinToString()

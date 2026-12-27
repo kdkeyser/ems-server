@@ -42,7 +42,6 @@ data class HeatPump(
 
 @Serializable
 enum class ChargerType {
-    WebastoUnite,
     OCPP,
 }
 
@@ -50,26 +49,11 @@ enum class ChargerType {
 data class Charger(
     val type: ChargerType,
     val name: String,
-    val host: String? = null,
     val chargingCurrent: ChargingCurrent,
-    val chargePointId: String? = null,
+    /** The charger connects to us, so there is no address: this is the name it uses then. */
+    val chargePointId: String,
     val connectorId: Int = 1,
-) {
-    /** How to reach this charger, or null when a field its [type] needs is missing. */
-    fun link(): ChargerLink? = when (type) {
-        ChargerType.WebastoUnite -> host?.ifBlank { null }?.let { ChargerLink.Webasto(it) }
-        ChargerType.OCPP -> chargePointId?.ifBlank { null }?.let { ChargerLink.Ocpp(it, connectorId) }
-    }
-}
-
-/**
- * What each type of charger needs. [Charger] itself stays flat with optional fields, because that is
- * the shape of config.yaml and of the stored configuration.
- */
-sealed interface ChargerLink {
-    data class Webasto(val host: String) : ChargerLink
-    data class Ocpp(val chargePointId: String, val connectorId: Int) : ChargerLink
-}
+)
 
 @Serializable
 enum class BatteryType {

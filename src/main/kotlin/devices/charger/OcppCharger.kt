@@ -31,7 +31,7 @@ internal fun chargerConnectionFrom(status: ChargePointStatus?): ChargerConnectio
 /**
  * A car charger reached over OCPP 1.6J. Power is read from MeterValues (pushed by the charger)
  * and throttled via SetChargingProfile. When the charge point does not support SmartCharging,
- * setMaxChargerPower is a logged no-op (power is then handled elsewhere, e.g. a Webasto entry).
+ * no limit is sent, and the car charges at the charger's own maximum.
  *
  * SetChargingProfile only *limits* a transaction — it never starts one — so a car only draws power
  * once a transaction is open. This charger therefore opens/closes the OCPP transaction to match

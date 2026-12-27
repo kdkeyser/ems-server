@@ -80,7 +80,7 @@ class Main : Klogging {
         if (config.devices.solar.isNotEmpty())
             logger.info("Solar: ${config.devices.solar.joinToString { "${it.name} @ ${it.host}" }}")
         if (config.devices.charger.isNotEmpty())
-            logger.info("Chargers: ${config.devices.charger.joinToString { "${it.name} @ ${it.host}" }}")
+            logger.info("Chargers: ${config.devices.charger.joinToString { "${it.name} (${it.chargePointId})" }}")
         if (config.devices.battery.isNotEmpty())
             logger.info("Batteries: ${config.devices.battery.joinToString { "${it.name} @ ${it.host}" }}")
         if (config.devices.heatPump.isNotEmpty())

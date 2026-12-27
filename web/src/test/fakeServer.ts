@@ -15,7 +15,7 @@ const fakeConfig = (): ConfigResponse => ({
     grid: { type: 'P1HomeWizard', host: '10.0.0.1' },
     devices: {
       solar: [{ type: 'SMA_Sunny_Boy', name: 'Roof/east', host: '10.0.0.2' }, { type: 'SMA_Sunny_Boy', name: 'Garage', host: '10.0.0.3' }],
-      charger: [{ type: 'OCPP', name: 'Carport', host: null, chargingCurrent: { min: 6, max: 32 }, chargePointId: 'CP1', connectorId: 1 }],
+      charger: [{ type: 'OCPP', name: 'Carport', chargingCurrent: { min: 6, max: 32 }, chargePointId: 'CP1', connectorId: 1 }],
       battery: [],
       heatPump: [],
       car: [{ type: 'BMW', name: 'Car', enabled: true, clientId: 'client-1', vin: 'WBA1', brokerHost: 'broker.example', brokerPort: 9000 }],

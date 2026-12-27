@@ -211,21 +211,21 @@ class SimulatedHouseTest {
     @Test fun `what goes into the battery is to spare`() = runTest {
         val house = SimulatedHouse(sun = 4_000, charge = 50, base = 500)
         house.pass(10.minutes)
-        assertEquals(Spare.Known(Watt(3_500), enough = true), house.spare)
+        assertEquals(Spare.Known(Watt(3_500), SpareLevel.EXCESS), house.spare)
     }
 
     @Test fun `so is what a car on solar takes`() = runTest {
         val house = SimulatedHouse(sun = 5_000, charge = 50, base = 500).apply { plugged = true }
         house.pass(10.minutes)
         assertEquals(16 * 230, house.car)
-        assertEquals(Spare.Known(Watt(4_500), enough = true), house.spare)
+        assertEquals(Spare.Known(Watt(4_500), SpareLevel.EXCESS), house.spare)
     }
 
     @Test fun `what a car on a fixed current takes is not`() = runTest {
         val house = SimulatedHouse(sun = 5_000, charge = 50, base = 500).apply { plugged = true }
         house.ems.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(16), charging = true))
         house.pass(10.minutes)
-        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), enough = false), house.spare)
+        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), SpareLevel.BALANCED), house.spare)
     }
 
     @Test fun `nor when manual mode makes solar charging fixed`() = runTest {
@@ -233,26 +233,33 @@ class SimulatedHouseTest {
         house.ems.setMode(ManagerMode.MANUAL)
         house.pass(10.minutes)
         assertEquals(16 * 230, house.car)
-        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), enough = false), house.spare)
+        assertEquals(Spare.Known(Watt(4_500 - 16 * 230), SpareLevel.BALANCED), house.spare)
     }
 
     @Test fun `stored heat is to spare`() = runTest {
         val house = SimulatedHouse(sun = 4_000, charge = 100)
         house.pass(20.minutes)
         assertEquals(4_000, house.heat)
-        assertEquals(Spare.Known(Watt(4_000), enough = true), house.spare)
+        assertEquals(Spare.Known(Watt(4_000), SpareLevel.EXCESS), house.spare)
     }
 
     @Test fun `what comes out of the battery is not`() = runTest {
         val house = SimulatedHouse(sun = 200, charge = 50, base = 900)
         house.pass(10.minutes)
-        assertEquals(Spare.Known(Watt(-700), enough = false), house.spare)
+        assertEquals(Spare.Known(Watt(-700), SpareLevel.BALANCED), house.spare)
+    }
+
+    @Test fun `a car on a fixed current at night makes it short`() = runTest {
+        val house = SimulatedHouse(sun = 0, charge = 50, base = 300).apply { plugged = true }
+        house.ems.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(16), charging = true))
+        house.pass(10.minutes)
+        assertEquals(Spare.Known(Watt(-300 - 16 * 230), SpareLevel.SHORT), house.spare)
     }
 
     @Test fun `it is known without the charger and the heat pump, but not without the sun`() = runTest {
         val house = SimulatedHouse(sun = 4_000, charge = 50, base = 500).apply { chargerSilent = true; heatPumpSilent = true }
         house.pass(10.minutes)
-        assertEquals(Spare.Known(Watt(3_500), enough = true), house.spare)
+        assertEquals(Spare.Known(Watt(3_500), SpareLevel.EXCESS), house.spare)
         house.solarSilent = true
         house.pass(1.minutes)
         assertEquals(Spare.Unknown, house.spare)

@@ -73,36 +73,45 @@ describe('energy', () => {
   });
 });
 
-describe('a good moment to start a machine', () => {
-  const card = () => screen.queryByRole('group', { name: 'Solar power to spare' });
+describe('solar power to spare', () => {
+  const drawing = () => screen.getByRole('list', { name: /Energy|Energie/ }).parentElement!;
+  const looks = () => [drawing().dataset.spare, drawing().lastElementChild!.textContent];
 
-  test('says so, with how much there is to spare', async () => {
+  test('is said by the color behind the drawing, and by a line below it', async () => {
     const { live } = await home();
-    live.status({ spare: { type: 'known', watts: 2400, enough: true } });
-    expect(card()!.textContent).toBe('Good time to start a machine2.4 kW of solar power to spare');
-    const drawing = screen.getByRole('list', { name: 'Energy' });
-    expect(card()!.compareDocumentPosition(drawing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  test('says when there is not enough, or when it is unknown', async () => {
-    const { live } = await home();
-    live.status({ spare: { type: 'known', watts: 400, enough: false } });
-    expect(card()!.textContent).toBe('Not enough solar power to spare');
+    live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
+    expect(looks()).toEqual(['excess', '3.4 kW of solar power to spare']);
+    live.status({ spare: { type: 'known', watts: -400, level: 'balanced' } });
+    expect(looks()).toEqual(['balanced', 'Solar power and use are about equal']);
+    live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
+    expect(looks()).toEqual(['short', 'Using 1.8 kW more than solar']);
     live.status({ spare: { type: 'unknown' } });
-    expect(card()!.textContent).toBe('Unknown whether there is solar power to spare');
+    expect(looks()).toEqual(['unknown', 'Unknown whether there is solar power to spare']);
   });
 
-  test('says nothing in a house without solar panels', async () => {
+  test('is unknown once the connection is lost', async () => {
+    const { live } = await home();
+    live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
+    live.refusing = true;
+    live.drop();
+    await waitFor(() => expect(looks()[0]).toBe('unknown'));
+    expect(node('Solar').textContent).toContain('3.2 kW');
+  });
+
+  test('is not mentioned in a house without solar panels', async () => {
     const { live } = await home();
     live.status({ spare: null });
-    expect(card()).toBeNull();
+    expect(drawing().dataset.spare).toBeUndefined();
+    expect(drawing().childElementCount).toBe(1);
   });
 
   test('in Dutch', async () => {
     language('nl-BE');
     const { live } = await home();
-    live.status({ spare: { type: 'known', watts: 2400, enough: true } });
-    expect(screen.getByRole('group', { name: 'Zonne-energie over' }).textContent).toBe('Goed moment om een toestel te starten2,4 kW zonne-energie over');
+    live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
+    expect(looks()[1]).toBe('3,4 kW zonne-energie over');
+    live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
+    expect(looks()[1]).toBe('1,8 kW meer verbruik dan zonne-energie');
   });
 });
 

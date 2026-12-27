@@ -87,10 +87,9 @@
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
-    <string name="overview_manual">The EMS is in manual mode</string>
-    <string name="spare_enough">Good time to start a machine</string>
-    <string name="spare_amount">%1$s of solar power to spare</string>
-    <string name="spare_not_enough">Not enough solar power to spare</string>
+    <string name="spare_excess">%1$s of solar power to spare</string>
+    <string name="spare_balanced">Solar power and use are about equal</string>
+    <string name="spare_short">Using %1$s more than solar</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
 
     <!-- settings -->

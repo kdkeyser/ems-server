@@ -7,6 +7,7 @@ import io.konektis.config.DeviceKind
 import io.konektis.config.FieldType
 import io.konektis.config.ValidationCode
 import io.konektis.devices.charger.ChargerConnection
+import io.konektis.ems.SpareLevel
 import io.konektis.history.HistoryPeriod
 import io.konektis.logs.LogLevel
 import io.konektis.ocpp.ChargePointStatus
@@ -60,6 +61,7 @@ class WireNamesTest {
         assertEquals(names(ChargerMode.serializer()), web("chargerModes"))
         assertEquals(names(DeviceCategory.serializer()), web("deviceCategories"))
         assertEquals(names(ChargerConnection.serializer()), web("chargerConnections"))
+        assertEquals(names(SpareLevel.serializer()), web("spareLevels"))
         assertEquals(ChargePointStatus.entries.map { it.name }.toSet(), web("connectorStatuses"))
         assertEquals(names(CarFailure.serializer()), web("carFailures"))
         assertEquals(CarState.serializer().descriptor.getElementDescriptor(1).elementNames.toSet(), web("carStates"))
@@ -69,6 +71,7 @@ class WireNamesTest {
         assertEquals(names(ManagerMode.serializer()), phoneNames("WsMessage", "ManagerMode"))
         assertEquals(names(ChargerMode.serializer()), phoneNames("WsMessage", "ChargerMode"))
         assertEquals(names(ChargerConnection.serializer()), phoneNames("ChargerConnection", "ChargerConnection"))
+        assertEquals(names(SpareLevel.serializer()), quoted(phone("StatusState", "SpareLevel"), '"'))
         assertEquals(names(DeviceCategory.serializer()) + "unknown", quoted(phone("DeviceCategory", "DeviceCategory"), '"'))
     }
 }

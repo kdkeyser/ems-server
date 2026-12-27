@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +66,7 @@ private val NODE = DpSize(86.dp, 74.dp)
 private val HOUSE = DpSize(96.dp, 82.dp)
 private val VALUE_BLOCK = 22.dp   // power value text below the tile
 private val LABEL_GAP = 4.dp      // tile bottom → power value
-private val EDGE_GAP = 8.dp       // gap between an arrow end and a tile
+private val EDGE_GAP = 5.dp       // gap between an arrow end and a tile
 /** Larger text wouldn't fit the tiles. The same numbers are on the Devices tab, in any size. */
 private const val LARGEST_FONT_SCALE = 1.3f
 
@@ -127,7 +128,7 @@ fun EnergyFlowDiagram(state: StatusState, onOpen: (DeviceCategory) -> Unit, modi
                 val x = centerX(node.x)
                 val devices = state.devices.filter { it.category == node.category }
                 val offline = devices.filter { it.health is DeviceHealth.Offline }
-                NodeTile(node.icon, node.caption, NODE, ems.tileBg, x, node.y, onClick = { onOpen(node.category) })
+                NodeTile(node.icon, node.caption, NODE, MaterialTheme.colorScheme.surface, x, node.y, onClick = { onOpen(node.category) })
                 if (offline.size == devices.size) {
                     ValueLabel(stringResource(R.string.status_offline), ems.consumption, x, node.y, NODE)
                 } else {

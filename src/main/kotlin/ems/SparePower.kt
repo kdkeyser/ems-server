@@ -1,6 +1,8 @@
 package io.konektis.ems
 
 import io.konektis.devices.Watt
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
@@ -10,13 +12,27 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+/** Solar power compared with what the house uses; the limit (`spareFromWatts`) goes both ways. The apps give each its own color. */
+@Serializable
+enum class SpareLevel {
+    @SerialName("excess") EXCESS,
+    @SerialName("balanced") BALANCED,
+    @SerialName("short") SHORT,
+}
+
 /** Whether there is solar power to spare for starting a machine. The JSON is read by both apps. */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 sealed interface Spare {
-    /** @property watts negative when the house uses more than the sun gives. */
+    /**
+     * @property watts negative when the house uses more than the sun gives.
+     * @property enough only for version 1.4.0 of the phone app, which can't read a status without it.
+     */
     @Serializable
     @SerialName("known")
-    data class Known(val watts: Watt, val enough: Boolean) : Spare
+    data class Known(
+        val watts: Watt, val level: SpareLevel, @EncodeDefault val enough: Boolean = level == SpareLevel.EXCESS,
+    ) : Spare
 
     @Serializable
     @SerialName("unknown")
@@ -32,7 +48,7 @@ class SparePower(private val time: TimeSource) {
     private val gap = Lasting(time)
 
     /** @param now what is to spare at this moment, or null when a reading is missing. */
-    fun learn(now: Watt?, enoughFrom: Watt): Spare {
+    fun learn(now: Watt?, limit: Watt): Spare {
         if (now == null) {
             if (gap.lasts(UNKNOWN_FOR)) reset()
         } else {
@@ -44,7 +60,11 @@ class SparePower(private val time: TimeSource) {
         val start = since
         if (start == null || start.elapsedNow() < KNOWN_AFTER) return Spare.Unknown
         val average = Watt(readings.map { it.power.value }.average().roundToInt())
-        return Spare.Known(average, enough = average >= enoughFrom)
+        return Spare.Known(average, when {
+            average >= limit -> SpareLevel.EXCESS
+            average <= -limit -> SpareLevel.SHORT
+            else -> SpareLevel.BALANCED
+        })
     }
 
     /** Forgets everything, for when the house changes. */

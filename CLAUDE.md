@@ -68,7 +68,7 @@ jar; Node is a build tool only and all backend logic stays in Kotlin.
 See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to configure and connect an OCPP charger.
 See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
 See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
-See [docs/power-to-spare.md](docs/power-to-spare.md) for when the apps say it is a good time to start a machine.
+See [docs/power-to-spare.md](docs/power-to-spare.md) for the color behind the drawing: is there solar power to spare for a machine?
 See [docs/dashboards.md](docs/dashboards.md) for the dashboards users build themselves, and how to remove that feature.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store.
 See [docs/logs.md](docs/logs.md) for the log in the web app.

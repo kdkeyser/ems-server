@@ -159,24 +159,10 @@ class ModeSwitchScreenTest : ScreenTest() {
     }
 
     @Test
-    fun `the first screen has no switch`() {
+    fun `the first screen says nothing about the mode, not even in manual`() {
+        mode.value = ManagerMode.MANUAL
         open(admin = true)
         assertNoMode()
-        compose.onNodeWithText(text(R.string.overview_manual)).assertDoesNotExist()
-    }
-
-    @Test
-    fun `in manual mode the first screen tells an admin, and leads to the switch`() {
-        mode.value = ManagerMode.MANUAL
-        open(admin = true)
-        compose.onNodeWithText(text(R.string.overview_manual)).assertIsDisplayed().performClick()
-        switch.assertIsOff()
-    }
-
-    @Test
-    fun `a normal user isn't told about manual mode`() {
-        mode.value = ManagerMode.MANUAL
-        open(admin = false)
-        compose.onNodeWithText(text(R.string.overview_manual)).assertDoesNotExist()
+        compose.onNodeWithText("manual", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 }

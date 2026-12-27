@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { useSession } from './session';
-import type { ChargerConnection, ChargerMode, DeviceCategory, ManagerMode } from './wire';
+import type { ChargerConnection, ChargerMode, DeviceCategory, ManagerMode, SpareLevel } from './wire';
 
 export type ChargerControl = { mode: ChargerMode; fixedAmps: number; charging: boolean };
 export type DeviceStatus = {
@@ -11,7 +11,7 @@ export type DeviceStatus = {
 };
 
 /** Whether there is solar power to spare for starting a machine; see docs/power-to-spare.md. */
-export type Spare = { type: 'known'; watts: number; enough: boolean } | { type: 'unknown' };
+export type Spare = { type: 'known'; watts: number; level: SpareLevel } | { type: 'unknown' };
 
 /** Solar is positive while producing; everywhere else positive is consuming and negative is producing. */
 export type Status = {

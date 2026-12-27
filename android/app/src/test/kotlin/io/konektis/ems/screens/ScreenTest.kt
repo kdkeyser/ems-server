@@ -5,8 +5,11 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import io.konektis.ems.ui.theme.EmsTheme
 import org.junit.Rule
@@ -47,4 +50,6 @@ abstract class ScreenTest {
 
     protected fun text(@StringRes id: Int, vararg args: Any): String =
         ApplicationProvider.getApplicationContext<Application>().getString(id, *args)
+
+    protected fun openTab(@StringRes label: Int) = compose.onNode(isSelectable() and hasText(text(label))).performClick()
 }

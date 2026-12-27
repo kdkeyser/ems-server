@@ -28,6 +28,16 @@ data class DeviceStatus(
     val category: DeviceCategory
 )
 
+/** Whether there is solar power to spare for starting a machine. The server decides. */
+@Serializable
+sealed class Spare {
+    @Serializable @SerialName("known")
+    data class Known(val watts: Int, val enough: Boolean) : Spare()
+
+    @Serializable @SerialName("unknown")
+    data object Unknown : Spare()
+}
+
 @Serializable
 data class StatusState(
     val devices: List<DeviceStatus>,
@@ -37,5 +47,7 @@ data class StatusState(
     val batteryCharge: Int?,
     val chargerW: Int?,
     val heatpumpW: Int?,
-    val chargerConnection: ChargerConnection? = null
+    val chargerConnection: ChargerConnection? = null,
+    /** Null without solar panels, or from a server that is older than this. */
+    val spare: Spare? = null,
 )

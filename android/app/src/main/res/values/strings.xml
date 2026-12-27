@@ -11,7 +11,7 @@
     <string name="settings_title">Settings</string>
     <string name="tab_overview">Overview</string>
     <string name="tab_charger">Charger</string>
-    <string name="tab_heatpump">Heat Pump</string>
+    <string name="tab_devices">Devices</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Connecting…</string>
@@ -73,20 +73,25 @@
     <!-- device status -->
     <string name="status_online">Online</string>
     <string name="status_offline">Offline</string>
-    <string name="status_no_data">No data</string>
-    <string name="heatpump_no_controls">No controls available — the server exposes heat-pump status only.</string>
 
     <!-- energy flow diagram -->
     <string name="flow_solar">Solar</string>
     <string name="flow_home">Home</string>
     <string name="flow_grid_export">Grid · export</string>
     <string name="flow_grid_import">Grid · import</string>
+    <string name="flow_charger">Charger</string>
+    <string name="flow_heatpump">Heat pump</string>
+    <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Battery</string>
     <string name="flow_battery_soc">Battery · %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
-    <string name="overview_devices">DEVICES</string>
+    <string name="overview_manual">The EMS is in manual mode</string>
+    <string name="spare_enough">Good time to start a machine</string>
+    <string name="spare_amount">%1$s of solar power to spare</string>
+    <string name="spare_not_enough">Not enough solar power to spare</string>
+    <string name="spare_unknown">Unknown whether there is solar power to spare</string>
 
     <!-- settings -->
     <string name="settings_server">Server address</string>

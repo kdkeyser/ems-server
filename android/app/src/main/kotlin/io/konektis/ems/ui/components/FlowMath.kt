@@ -1,5 +1,8 @@
 package io.konektis.ems.ui.components
 
+import io.konektis.ems.data.model.DeviceCategory
+import io.konektis.ems.data.model.StatusState
+
 /**
  * Direction of flow along a from→to segment.
  * @param positiveIsForward true when a positive power value means flow runs from→to.
@@ -22,3 +25,21 @@ fun flowDirection(powerW: Int?, positiveIsForward: Boolean): FlowDirection {
  */
 fun houseLoadW(solarW: Int?, gridW: Int?, batteryW: Int?): Int =
     (solarW ?: 0) + (gridW ?: 0) - (batteryW ?: 0)
+
+/** The same for this house, or null while one of the sources it has is unknown: the others alone would give a wrong number. */
+fun houseLoadW(state: StatusState): Int? {
+    val sources = mapOf(
+        DeviceCategory.SOLAR to state.totalSolarW, DeviceCategory.GRID to state.gridW, DeviceCategory.BATTERY to state.batteryW,
+    ).filterKeys { category -> state.devices.any { it.category == category } }
+    if (sources.isEmpty() || sources.values.any { it == null }) return null
+    return houseLoadW(state.totalSolarW, state.gridW, state.batteryW).coerceAtLeast(0)
+}
+
+/** Forward when power goes from the house to these devices. Positive is power into the house for solar and the grid, and out of it for the others. */
+fun flowFromHouse(category: DeviceCategory, powerW: Int?): FlowDirection = flowDirection(
+    powerW,
+    positiveIsForward = when (category) {
+        DeviceCategory.SOLAR, DeviceCategory.GRID -> false
+        DeviceCategory.BATTERY, DeviceCategory.CHARGER, DeviceCategory.HEAT_PUMP, DeviceCategory.UNKNOWN -> true
+    },
+)

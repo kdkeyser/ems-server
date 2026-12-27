@@ -108,12 +108,14 @@ fun EnergyFlowDiagram(state: StatusState, onOpen: (DeviceCategory) -> Unit, modi
                 val house = Offset(centerX(MIDDLE).toPx(), ROW_Y.toPx())
                 for (node in nodes) {
                     val at = Offset(centerX(node.x).toPx(), node.y.toPx())
-                    // Solar is the only one with its number between its tile and the house.
-                    val below = if (node.y < ROW_Y) (VALUE_BLOCK + LABEL_GAP).toPx() else 0f
+                    // Numbers are below their tiles: solar's is on the way to the house, and the house's on the way down.
+                    val number = (VALUE_BLOCK + LABEL_GAP).toPx()
+                    val belowSolar = if (node.y < ROW_Y) number else 0f
+                    val houseSize = HOUSE.toSize().let { if (node.y > ROW_Y) it.copy(height = it.height + 2 * number) else it }
                     drawFlow(
                         house, at, flowFromHouse(node.category, node.watts), colors.getValue(node),
-                        fromRadius = edgeDistance(house, at, HOUSE.toSize()) + EDGE_GAP.toPx(),
-                        toRadius = edgeDistance(at, house, NODE.toSize()) + below + EDGE_GAP.toPx(),
+                        fromRadius = edgeDistance(house, at, houseSize) + EDGE_GAP.toPx(),
+                        toRadius = edgeDistance(at, house, NODE.toSize()) + belowSolar + EDGE_GAP.toPx(),
                     )
                 }
             }
@@ -161,7 +163,7 @@ private fun NodeTile(
     val shape = RoundedCornerShape(18.dp)
     val content = @Composable {
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -171,7 +173,8 @@ private fun NodeTile(
                 color = ems.idle,
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
-                maxLines = 1,
+                letterSpacing = 0.sp,
+                maxLines = 2,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
             )

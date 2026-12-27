@@ -1,5 +1,6 @@
 package io.konektis.ems.screens
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -7,8 +8,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import io.konektis.ems.R
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
@@ -19,7 +22,9 @@ import io.konektis.ems.ui.dashboard.Tab
 import io.konektis.ems.ui.overview.OverviewScreen
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /** All devices of a house, working. */
 internal val wholeHouse = StatusState(
@@ -36,7 +41,8 @@ internal fun offline(name: String, category: DeviceCategory) = DeviceStatus(name
 class OverviewScreenTest : ScreenTest() {
     private val opened = mutableListOf<Tab>()
 
-    private fun open(state: StatusState?) = show { OverviewScreen(state, manual = false, onOpen = { opened += it }) }
+    private fun open(state: StatusState?, connected: Boolean = true) =
+        show { OverviewScreen(state, manual = false, connected, onOpen = { opened += it }) }
     private fun shown(text: String) = compose.onNodeWithText(text).assertIsDisplayed()
     private fun missing(text: String) = compose.onNodeWithText(text).assertDoesNotExist()
 
@@ -62,6 +68,13 @@ class OverviewScreenTest : ScreenTest() {
     @Test fun `says when it is unknown`() {
         open(wholeHouse.copy(spare = Spare.Unknown))
         shown("Unknown whether there is solar power to spare")
+    }
+
+    @Test fun `an answer from before the connection was lost is no longer advice`() {
+        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true)), connected = false)
+        missing("Good time to start a machine")
+        shown("Unknown whether there is solar power to spare")
+        shown("4.0 kW")
     }
 
     @Test fun `says nothing without solar panels, or with an older server`() {
@@ -127,6 +140,17 @@ class OverviewScreenTest : ScreenTest() {
         for (box in listOf("Charger", "Heat pump", "Solar", "Battery · 64%", "Grid · import"))
             compose.onNode(hasClickAction() and hasText(box)).performClick()
         assertEquals(listOf(Tab.Charger, Tab.Devices, Tab.Devices, Tab.Devices, Tab.Devices), opened)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "nl-w320dp-h891dp", fontScale = 2f)
+    fun `no text in the boxes is cut off when text is large`() {
+        open(wholeHouse.copy(batteryCharge = 100, gridW = -950))
+        for (caption in listOf("Batterij · 100%", "Net · export", "Warmtepomp", "Lader", "Zon", "Thuis")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNode(hasText(caption), useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(layouts.single().hasVisualOverflow, caption)
+        }
     }
 
     @Test @Config(qualifiers = "en-w320dp-h480dp", fontScale = 2f)

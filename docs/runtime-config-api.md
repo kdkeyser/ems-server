@@ -57,7 +57,7 @@ For admins, with a web session or HTTP Basic. Every change returns the full conf
 | `GET /api/config` | the whole configuration |
 | `GET /api/config/schema` | the fields of every kind of device, of the grid meter and of the settings |
 | `PUT /api/config/grid` | the grid meter |
-| `PUT /api/config/settings` | strategy, poll interval, OCPP options |
+| `PUT /api/config/settings` | strategy, poll interval, power to spare for a machine (`spareFromWatts`; back to 1000 when left out), OCPP options |
 | `POST /api/config/devices/{kind}` | add one; `kind` is `solar`, `charger`, `battery`, `heatPump` or `car` |
 | `PUT` / `DELETE /api/config/devices/{kind}/{name}` | replace or remove one |
 | `GET /api/config/car-state` | `off`, `connecting`, `approval_needed` (`url`, `code`, `expiresAt`), `connected` or `failed` (`reason`) |

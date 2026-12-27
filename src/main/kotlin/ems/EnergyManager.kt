@@ -171,7 +171,7 @@ class EnergyManager(
         val override = configMaxAmps()?.let { effectiveChargerCommand(it, connected) }
 
         // Before anything is steered: it is about the moment of the readings.
-        _spareFlow.value = if (world.solar.isEmpty()) null
+        _spareFlow.value = if (world.solar.isEmpty()) null.also { sparePower.reset() }
             else sparePower.learn(spareNow(emsState, carOnSolar = override == null), Watt(config.spareFromWatts))
 
         when (mode) {

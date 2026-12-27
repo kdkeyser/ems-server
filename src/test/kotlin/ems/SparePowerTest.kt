@@ -60,6 +60,13 @@ class SparePowerTest {
         assertEquals(Spare.Unknown, pass(5.seconds, null))
     }
 
+    @Test fun `it starts anew after a reset`() {
+        pass(5.minutes, 2_000)
+        spare.reset()
+        assertEquals(Spare.Unknown, pass(1.minutes, 100))
+        assertEquals(Spare.Known(Watt(100), enough = false), pass(5.seconds, 100))
+    }
+
     @Test fun `nothing from before a long gap counts`() {
         pass(5.minutes, 2_000)
         pass(1.minutes, null)

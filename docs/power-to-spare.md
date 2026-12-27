@@ -18,7 +18,7 @@ is left for 5 minutes. The order car, battery, heat stays as it is.
 - It is about the average of the last 5 minutes, so that a cloud or a kettle doesn't change it at once.
 - "Good time" from 1000 W. Change it on the Configuration page, under Settings (`spareFromWatts`, 100 to 20000).
 - "Unknown" in the first minute after a start, and when the grid meter, the battery or an inverter hasn't answered
-  for 30 seconds. Without a reading of the charger or the heat pump, what they use counts as use.
+  for about 45 seconds. Without a reading of the charger or the heat pump, what they use counts as use.
 - There is no answer in a house without solar panels.
 - It says nothing about the next hours: the sun may be gone before the machine is done.
 

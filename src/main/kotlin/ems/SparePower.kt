@@ -34,10 +34,7 @@ class SparePower(private val time: TimeSource) {
     /** @param now what is to spare at this moment, or null when a reading is missing. */
     fun learn(now: Watt?, enoughFrom: Watt): Spare {
         if (now == null) {
-            if (gap.lasts(UNKNOWN_FOR)) {
-                readings.clear()
-                since = null
-            }
+            if (gap.lasts(UNKNOWN_FOR)) reset()
         } else {
             gap.reset()
             if (since == null) since = time.markNow()
@@ -48,6 +45,13 @@ class SparePower(private val time: TimeSource) {
         if (start == null || start.elapsedNow() < KNOWN_AFTER) return Spare.Unknown
         val average = Watt(readings.map { it.power.value }.average().roundToInt())
         return Spare.Known(average, enough = average >= enoughFrom)
+    }
+
+    /** Forgets everything, for when the house changes. */
+    fun reset() {
+        readings.clear()
+        since = null
+        gap.reset()
     }
 
     private companion object {

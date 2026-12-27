@@ -113,6 +113,7 @@ fun DashboardScreen(
                 Tab.Overview -> OverviewScreen(
                     state = status,
                     manual = showMode && mode == ManagerMode.MANUAL,
+                    connected = connectionState is ConnectionState.Connected,
                     onOpen = { selectedTab = it },
                 )
                 Tab.Charger -> ChargerScreen(

@@ -94,5 +94,6 @@ class StatusStateTest {
             """{"devices":[],"totalSolarW":null,"gridW":null,"batteryW":null,"batteryCharge":null,"chargerW":null,"heatpumpW":null$more}""")
         assertNull(read("").spare)
         assertEquals(Spare.Unknown, read(""","spare":{"type":"unknown"}""").spare)
+        assertEquals(Spare.Unknown, read(""","spare":{"type":"something newer","watts":5}""").spare, "the rest is still readable")
     }
 }

@@ -140,6 +140,8 @@ data class Config(
     val configSource: ConfigSource = ConfigSource.file,
     val strategy: StrategyType = StrategyType.SurplusPriority,
     val pollIntervalMs: Long = 5_000,
+    /** So much solar power to spare is enough to start a machine; see ems/SparePower.kt. */
+    val spareFromWatts: Int = 1_000,
 )
 
 /** Bootstrap/security fields are never taken from the DB document — always from the yaml file. */

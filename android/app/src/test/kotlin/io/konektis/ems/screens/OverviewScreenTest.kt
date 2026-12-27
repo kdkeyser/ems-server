@@ -72,7 +72,7 @@ class OverviewScreenTest : ScreenTest() {
         show { OverviewScreen(with(spare), connected = true, onOpen = {}) }
         val colors = listOf(
             Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW of solar power to spare",
-            Spare.Known(-400, enough = false, SpareLevel.BALANCED) to "About as much solar power as use",
+            Spare.Known(-400, enough = false, SpareLevel.BALANCED) to "Solar power and use are about equal",
             Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "Using 1.8 kW more than solar",
         ).map { (case, line) ->
             spare = case

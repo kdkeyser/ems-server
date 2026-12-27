@@ -62,7 +62,7 @@ const en = {
   storingHeat: 'storing heat',
   spare: {
     excess: (power: string) => `${power} of solar power to spare`,
-    balanced: () => 'About as much solar power as use',
+    balanced: () => 'Solar power and use are about equal',
     short: (power: string) => `Using ${power} more than solar`,
   },
   spareUnknown: 'Unknown whether there is solar power to spare',

@@ -82,7 +82,7 @@ describe('solar power to spare', () => {
     live.status({ spare: { type: 'known', watts: 3400, level: 'excess' } });
     expect(looks()).toEqual(['excess', '3.4 kW of solar power to spare']);
     live.status({ spare: { type: 'known', watts: -400, level: 'balanced' } });
-    expect(looks()).toEqual(['balanced', 'About as much solar power as use']);
+    expect(looks()).toEqual(['balanced', 'Solar power and use are about equal']);
     live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
     expect(looks()).toEqual(['short', 'Using 1.8 kW more than solar']);
     live.status({ spare: { type: 'unknown' } });

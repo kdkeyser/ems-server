@@ -15,6 +15,8 @@ import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
 import io.konektis.devices.charger.ChargerCommand
 import io.konektis.devices.charger.ChargerConnection
+import io.konektis.devices.grid.Grid
+import io.konektis.devices.grid.GridState
 import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.ocpp.db.ControlStore
 import io.konektis.devices.DeviceUpdate
@@ -47,6 +49,7 @@ class EnergyManager(
     private val carDataService: CarDataService? = null,
     private val heatStorage: HeatStorage = HeatStorage(),
     time: TimeSource = GlobalTimeSource.source,
+    clock: () -> Instant = Instant::now,
 ) : Klogging {
 
     /** Fixed-graph convenience (tests and any caller without hot-reload): static world + config. */
@@ -54,7 +57,8 @@ class EnergyManager(
         world: World, config: Config, strategy: Strategy,
         controlStore: ControlStore, carDataService: CarDataService? = null, heatStorage: HeatStorage = HeatStorage(),
         time: TimeSource = GlobalTimeSource.source,
-    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService, heatStorage, time)
+        clock: () -> Instant = Instant::now,
+    ) : this(WorldHolder(world), { config }, strategy, controlStore, carDataService, heatStorage, time, clock)
 
     // The live device graph and config, re-read on every access so a saved change is picked up.
     private val world: World get() = worldHolder.current
@@ -77,6 +81,12 @@ class EnergyManager(
     private val _spareFlow = MutableStateFlow<Spare?>(null)
     /** Whether there is solar power to spare, for people who want to start a machine. Null without solar panels. */
     val spareFlow: StateFlow<Spare?> = _spareFlow.asStateFlow()
+
+    private val peakWatch = PeakWatch(time, clock)
+    private var watchedMeter: Grid? = null
+    private val _peakFlow = MutableStateFlow<GridPeak?>(null)
+    /** The highest quarter-hour of the month, and whether a new one is coming. Null when the meter doesn't keep it. */
+    val peakFlow: StateFlow<GridPeak?> = _peakFlow.asStateFlow()
 
     /**
      * Non-conflating tap of every tick for the history collector. Unlike [emsStateFlow] (a StateFlow
@@ -156,7 +166,9 @@ class EnergyManager(
 
     /** One control cycle. Called directly from the merged poll+control loop in Application. */
     suspend fun tick() {
-        val emsState = buildEMSState()
+        val meter = world.grid
+        val grid = fresh(meter.getState())
+        val emsState = buildEMSState(grid)
         emsStateFlow.value = emsState
         _emsHistoryFlow.tryEmit(TimestampedEmsState(Instant.now(), emsState))
 
@@ -173,6 +185,10 @@ class EnergyManager(
         // Before anything is steered: it is about the moment of the readings.
         _spareFlow.value = if (world.solar.isEmpty()) null.also { sparePower.reset() }
             else sparePower.learn(spareNow(emsState, carOnSolar = override == null), Watt(config.spareFromWatts))
+
+        if (meter !== watchedMeter) peakWatch.reset()
+        watchedMeter = meter
+        _peakFlow.value = peakWatch.learn(grid, Watt(config.peakFromWatts))
 
         when (mode) {
             ManagerMode.MANUAL -> {
@@ -338,8 +354,9 @@ class EnergyManager(
     private fun <T> fresh(u: DeviceUpdate<T>?): T? =
         u?.takeIf { it.collectedAt.elapsedNow() <= STALE_AFTER }?.update
 
-    suspend fun buildEMSState(): EMSState {
-        val gridState = fresh(world.grid.getState())
+    suspend fun buildEMSState(): EMSState = buildEMSState(fresh(world.grid.getState()))
+
+    private suspend fun buildEMSState(gridState: GridState?): EMSState {
         // Unknown while one inverter is missing: the others alone would make the house seem to use less.
         val solarPower = world.solar.values.map { fresh(it.getState())?.power }.sumOrNull()
         val batteryState = fresh(world.battery?.getState())

@@ -23,7 +23,7 @@ import io.konektis.ems.ui.theme.LocalEmsColors
 import io.konektis.ems.ui.theme.powerColor
 
 @Composable
-fun DeviceCard(device: DeviceStatus, modifier: Modifier = Modifier) {
+fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val health = device.health
     val online = health is DeviceHealth.Online
@@ -57,6 +57,7 @@ fun DeviceCard(device: DeviceStatus, modifier: Modifier = Modifier) {
                 }
                 val subtitleColor = if (online) ems.idle else ems.consumption
                 Text(subtitle, fontSize = 11.sp, color = subtitleColor)
+                note?.let { Text(it, fontSize = 11.sp, color = ems.idle) }
             }
             if (health is DeviceHealth.Online) {
                 Text(

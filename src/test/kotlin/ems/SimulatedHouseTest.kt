@@ -27,12 +27,14 @@ import io.konektis.devices.charger.ChargerConnection
 import io.konektis.devices.charger.ChargerState
 import io.konektis.devices.grid.Grid
 import io.konektis.devices.grid.GridState
+import io.konektis.devices.grid.MonthPeak
 import io.konektis.devices.smartConsumers.ConsumeMode
 import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.smartConsumers.SmartConsumerState
 import io.konektis.devices.solar.Solar
 import io.konektis.devices.solar.SolarState
 import kotlinx.coroutines.test.runTest
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -42,6 +44,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.toJavaDuration
 
 /**
  * A house in which every device does what it is told and the grid meter shows the result, so that the parts
@@ -58,6 +61,7 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0, s
     var carTakes = 7_400
     var heatTakes = 20_000
 
+    private var importedWh = 0.0
     private var batteryAsked = 0
     private var carAllowed = 0
     private var heatAllowed = 0
@@ -68,11 +72,12 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0, s
 
     private fun <T> now(value: T) = DeviceUpdate(GlobalTimeSource.source.markNow(), value)
     private val time = TestTimeSource()
+    private val begin = time.markNow()
 
     private val world = World(
         grid = object : Grid {
             override suspend fun update() {}
-            override suspend fun getState() = now(GridState(Watt(grid), Volt(230u)))
+            override suspend fun getState() = now(GridState(Watt(grid), Volt(230u), importedWh, MonthPeak(Watt(3_000), null)))
         },
         charger = object : Charger {
             override suspend fun update() {}
@@ -114,11 +119,12 @@ private class SimulatedHouse(var sun: Int, var charge: Int, val base: Int = 0, s
         ),
         ocpp = OcppConfig(300),
     )
-    val ems = EnergyManager(world, config, SurplusPriorityStrategy(time = time), FakeControlStore(), heatStorage = HeatStorage(time), time = time)
+    val ems = EnergyManager(world, config, SurplusPriorityStrategy(time = time), FakeControlStore(), heatStorage = HeatStorage(time), time = time) { Instant.EPOCH + begin.elapsedNow().toJavaDuration() }
 
+    val peak get() = ems.peakFlow.value
     val spare get() = ems.spareFlow.value
 
-    suspend fun pass(duration: Duration) = repeat((duration / 5.seconds).toInt()) { ems.tick(); time += 5.seconds }
+    suspend fun pass(duration: Duration) = repeat((duration / 5.seconds).toInt()) { ems.tick(); time += 5.seconds; importedWh += maxOf(grid, 0) * 5 / 3600.0 }
 }
 
 /** The order for solar power: the car, the battery, and what is left as heat. */
@@ -204,6 +210,26 @@ class SimulatedHouseTest {
         house.plugged = true
         house.pass(2.minutes)
         assertEquals(16 * 230, house.car)
+    }
+
+    // --- the highest quarter-hour of the month ---
+
+    @Test fun `no peak while the battery covers the use, a warning for what it can't`() = runTest {
+        val house = SimulatedHouse(sun = 0, charge = 50, base = 2_000).apply { plugged = true }
+        house.pass(5.minutes)
+        assertEquals(GridPeak(Watt(3_000), null), house.peak)
+        house.ems.setCharging(ChargerControl(ChargerMode.FIXED, Ampere(16), charging = true))
+        house.pass(5.minutes)
+        assertNull(house.peak?.expectedW, "2000 + 3680 - 2500 is 3180, but the first minutes were lower")
+        house.pass(10.minutes)
+        assertEquals(3_180, house.peak?.expectedW?.value)
+    }
+
+    @Test fun `the warning is there in manual mode too`() = runTest {
+        val house = SimulatedHouse(sun = 0, charge = 50, base = 6_000)
+        house.ems.setMode(ManagerMode.MANUAL)
+        house.pass(5.minutes)
+        assertEquals(6_000, house.peak?.expectedW?.value)
     }
 
     // --- what is to spare for a washing machine ---

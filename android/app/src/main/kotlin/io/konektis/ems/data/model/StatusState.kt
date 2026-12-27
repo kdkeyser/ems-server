@@ -51,6 +51,10 @@ sealed class Spare {
     data object Unknown : Spare()
 }
 
+/** The highest quarter-hour of import this month. The server decides when there is an [expectedW]: only while a new peak is coming. */
+@Serializable
+data class GridPeak(val monthW: Int, val monthAt: Long? = null, val expectedW: Int? = null)
+
 @Serializable
 data class StatusState(
     val devices: List<DeviceStatus>,
@@ -63,4 +67,6 @@ data class StatusState(
     val chargerConnection: ChargerConnection? = null,
     /** Null without solar panels, or from a server that is older than this. */
     val spare: Spare? = null,
+    /** Null when the grid meter doesn't keep it, or from an older server. */
+    val peak: GridPeak? = null,
 )

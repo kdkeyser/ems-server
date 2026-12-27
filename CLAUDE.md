@@ -47,6 +47,7 @@ src/main/kotlin/
 │   ├── SurplusPriorityStrategy.kt  # Default: charger → battery
 │   ├── Lasting.kt         # How long something goes on without a break, for every delay
 │   ├── HeatStorage.kt      # Left-over sun, once the battery is full → hot water
+│   ├── PeakWatch.kt        # Warns people of a new monthly peak; steers nothing
 │   └── SparePower.kt       # Tells people whether there is sun to spare; steers nothing
 ├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
 ├── db/                     # openDatabase() and dbQuery(), for everything stored in SQLite
@@ -69,6 +70,7 @@ See [docs/adding-an-ocpp-charger.md](docs/adding-an-ocpp-charger.md) for how to 
 See [docs/runtime-config-api.md](docs/runtime-config-api.md) for changing devices and settings while the server runs.
 See [docs/storing-solar-heat.md](docs/storing-solar-heat.md) for when the heat pump stores solar power as hot water.
 See [docs/power-to-spare.md](docs/power-to-spare.md) for the color behind the drawing: is there solar power to spare for a machine?
+See [docs/monthly-peak.md](docs/monthly-peak.md) for the highest quarter-hour of the month, and the warning for a new one.
 See [docs/dashboards.md](docs/dashboards.md) for the dashboards users build themselves, and how to remove that feature.
 See [docs/adding-clickhouse-history.md](docs/adding-clickhouse-history.md) for the ClickHouse power-history store.
 See [docs/logs.md](docs/logs.md) for the log in the web app.

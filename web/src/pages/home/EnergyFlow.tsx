@@ -1,4 +1,5 @@
 import { Box, Card, CardContent, Typography } from '@mui/material';
+import { dayAndTime } from '../../dates';
 import { formatWatts } from '../../format';
 import { texts } from '../../i18n';
 import type { Spare, Status } from '../../live';
@@ -89,6 +90,19 @@ export function EnergyFlow({ status, storingHeat, lost }: { status: Status | nul
       {spare && (
         <Typography sx={{ textAlign: 'center', pb: 1.5, px: 1 }}>
           {spare.type === 'known' ? t.spare[spare.level](formatWatts(spare.watts)) : t.spareUnknown}
+        </Typography>
+      )}
+      {/* Always there, so that a screen reader notices when a warning appears in it. */}
+      <Box role="status" sx={{ textAlign: 'center', px: 1 }}>
+        {status.peak?.expectedW && !lost ? (
+          <Typography component="span" sx={{ display: 'inline-block', mb: 1.5, px: 1.5, py: 0.75, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, fontWeight: 600 }}>
+            <span aria-hidden>⚠️ </span>{t.newPeak(formatWatts(status.peak.expectedW))}
+          </Typography>
+        ) : null}
+      </Box>
+      {status.peak && (
+        <Typography variant="body2" sx={{ textAlign: 'center', pb: 1.5, px: 1 }}>
+          {t.monthPeak(formatWatts(status.peak.monthW), status.peak.monthAt ? dayAndTime(status.peak.monthAt) : undefined)}
         </Typography>
       )}
     </Card>

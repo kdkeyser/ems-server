@@ -34,6 +34,7 @@ const en = {
   'settings.strategy': 'What the EMS steers',
   'settings.pollIntervalMs': 'Time between readings (ms)',
   'settings.spareFromWatts': 'Solar power and use count as equal within (W)',
+  'settings.peakFromWatts': 'Warn about a new monthly peak above (W)',
   'settings.ocpp': 'Charger connection (OCPP)',
   'settings.ocpp.heartbeatInterval': 'Charger reports in every (s)',
   'settings.ocpp.callTimeoutSeconds': 'Wait for an answer at most (s)',
@@ -73,6 +74,7 @@ const nl: Record<keyof typeof en, string> = {
   'settings.strategy': 'Wat de EMS aanstuurt',
   'settings.pollIntervalMs': 'Tijd tussen metingen (ms)',
   'settings.spareFromWatts': 'Zonne-energie en verbruik gelden als gelijk binnen (W)',
+  'settings.peakFromWatts': 'Waarschuw voor een nieuwe maandpiek boven (W)',
   'settings.ocpp': 'Verbinding met de lader (OCPP)',
   'settings.ocpp.heartbeatInterval': 'Lader meldt zich elke (s)',
   'settings.ocpp.callTimeoutSeconds': 'Hoogstens wachten op antwoord (s)',
@@ -87,6 +89,7 @@ const hints: Record<'en' | 'nl', Record<string, string>> = {
   en: {
     'settings.pollIntervalMs': 'From 250 to 10000; 5000 is recommended.',
     'settings.spareFromWatts': 'Green from this much to spare, red from this much too little. From 100 to 20000; 1000 is recommended.',
+    'settings.peakFromWatts': 'From 1000 to 20000. In Flanders you pay for at least 2500 anyway.',
     'settings.strategy': 'With “Battery only”, charging works at a fixed current, not on solar, and no heat is stored.',
     'settings.ocpp.callTimeoutSeconds': 'From 1 to 30.',
     'charger.chargingCurrent': 'At most 63 A.',
@@ -97,6 +100,7 @@ const hints: Record<'en' | 'nl', Record<string, string>> = {
   nl: {
     'settings.pollIntervalMs': 'Van 250 tot 10000; 5000 is aanbevolen.',
     'settings.spareFromWatts': 'Groen vanaf zoveel over, rood vanaf zoveel te weinig. Van 100 tot 20000; 1000 is aanbevolen.',
+    'settings.peakFromWatts': 'Van 1000 tot 20000. In Vlaanderen betaal je sowieso voor minstens 2500.',
     'settings.strategy': 'Met “Alleen de batterij” kan er met een vaste stroom geladen worden, niet op zon, en wordt er geen warmte opgeslagen.',
     'settings.ocpp.callTimeoutSeconds': 'Van 1 tot 30.',
     'charger.chargingCurrent': 'Hoogstens 63 A.',

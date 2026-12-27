@@ -3,6 +3,7 @@ package io.konektis.ems.ui.overview
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,7 @@ fun OverviewScreen(state: StatusState?, connected: Boolean, onOpen: (Tab) -> Uni
             SpareBackground(if (connected || state.spare == null) state.spare else Spare.Unknown, Modifier.alpha(if (connected) 1f else 0.5f)) {
                 EnergyFlowDiagram(state, onOpen = { onOpen(tabOf(it)) })
             }
+            state.peak?.expectedW?.takeIf { connected }?.let { NewPeak(it, state.peak.monthW) }
         }
     }
 }
@@ -89,6 +94,21 @@ private fun SpareBackground(spare: Spare?, modifier: Modifier, drawing: @Composa
             line?.let {
                 Text(it, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ems.onTile, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             }
+        }
+    }
+}
+
+/** Only while this quarter-hour is heading for a new peak, so that something can still be switched off. */
+@Composable
+private fun NewPeak(expectedW: Int, monthW: Int) {
+    Surface(
+        modifier = Modifier.padding(top = 12.dp).widthIn(max = 500.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.error,
+    ) {
+        Column(Modifier.padding(12.dp).semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.peak_expected, formatWatts(expectedW)), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.peak_so_far, formatWatts(monthW)), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
 }

@@ -1,5 +1,9 @@
 # Power to spare: is this a good moment to start a machine?
 
+> **Changed on 27 December 2026, after 1.4.0:** Koen replaced the card by a color behind the drawing (green, grey, red,
+> with the limit both ways) and a short line below it. The first screen of the phone app no longer mentions manual mode.
+> [docs/power-to-spare.md](../../power-to-spare.md) says how it is now.
+
 ## Why
 Someone opens the app and wants to know at once whether to start the laundry or the dishwasher now,
 because the sun gives enough power to run it.

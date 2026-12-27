@@ -65,6 +65,10 @@ export type DeviceCategory = (typeof deviceCategories)[number];
 export const chargerConnections = ['NotConnected', 'Connected', 'Charging', 'Unknown'] as const;
 export type ChargerConnection = (typeof chargerConnections)[number];
 
+/** Solar power compared with use. */
+export const spareLevels = ['excess', 'balanced', 'short'] as const;
+export type SpareLevel = (typeof spareLevels)[number];
+
 /** The `type` of the car connection's state. */
 export const carStates = ['off', 'connecting', 'approval_needed', 'connected', 'retrying', 'failed'] as const;
 export const carFailures = ['approval_expired', 'login_refused', 'error'] as const;

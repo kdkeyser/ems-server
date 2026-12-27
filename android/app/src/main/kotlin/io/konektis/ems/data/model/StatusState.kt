@@ -28,11 +28,24 @@ data class DeviceStatus(
     val category: DeviceCategory
 )
 
+/** Solar power compared with what the house uses. */
+@Serializable
+enum class SpareLevel {
+    @SerialName("excess") EXCESS,
+    @SerialName("balanced") BALANCED,
+    @SerialName("short") SHORT,
+}
+
 /** Whether there is solar power to spare for starting a machine. The server decides. */
 @Serializable
 sealed class Spare {
     @Serializable @SerialName("known")
-    data class Known(val watts: Int, val enough: Boolean) : Spare()
+    data class Known(
+        val watts: Int,
+        val enough: Boolean,
+        /** Server 1.4.0 only told whether there is enough. */
+        val level: SpareLevel = if (enough) SpareLevel.EXCESS else SpareLevel.BALANCED,
+    ) : Spare()
 
     @Serializable @SerialName("unknown")
     data object Unknown : Spare()

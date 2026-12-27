@@ -55,26 +55,36 @@ data class EmsColors(
     val tileBg: Color,        // default icon-tile background
     val houseTileBg: Color,   // house anchor tile background
     val onTile: Color,        // default icon color on a tile
+    // Behind the drawing. Production, consumption and idle must stay readable on each (contrast 4.5).
+    val excessBg: Color,      // solar power to spare
+    val balancedBg: Color,    // about as much solar power as use
+    val shortBg: Color,       // more use than solar power
 )
 
 val LightEmsColors = EmsColors(
-    production  = Color(0xFF15803D),
-    consumption = Color(0xFFDC2626),
-    idle        = Color(0xFF6B7280),
+    production  = Color(0xFF166534),
+    consumption = Color(0xFFB91C1C),
+    idle        = Color(0xFF5B6472),
     online      = Color(0xFF15803D),
     tileBg      = Color(0xFFE6EFE7),
     houseTileBg = Color(0xFFD6E6F5),
     onTile      = Color(0xFF374151),
+    excessBg    = Color(0xFFCDF3D8),
+    balancedBg  = Color(0xFFE4E8E5),
+    shortBg     = Color(0xFFFBD9D7),
 )
 
 val DarkEmsColors = EmsColors(
     production  = Color(0xFF34D399),
     consumption = Color(0xFFF87171),
-    idle        = Color(0xFF7C8A9B),
+    idle        = Color(0xFF94A3B3),
     online      = Color(0xFF4ADE80),
     tileBg      = Color(0xFF1A2230),
     houseTileBg = Color(0xFF173049),
     onTile      = Color(0xFFCBD5E1),
+    excessBg    = Color(0xFF113A22),
+    balancedBg  = Color(0xFF232A28),
+    shortBg     = Color(0xFF451B1D),
 )
 
 /** Provides the active EmsColors. Defaults to dark; EmsTheme overrides per system setting. */

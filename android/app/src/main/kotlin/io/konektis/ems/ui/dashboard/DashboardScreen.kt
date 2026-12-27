@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.konektis.ems.R
 import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
-import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.ui.charger.ChargerScreen
 import io.konektis.ems.ui.components.EmsIcons
 import io.konektis.ems.ui.devices.DevicesScreen
@@ -112,7 +111,6 @@ fun DashboardScreen(
             when (selectedTab) {
                 Tab.Overview -> OverviewScreen(
                     state = status,
-                    manual = showMode && mode == ManagerMode.MANUAL,
                     connected = connectionState is ConnectionState.Connected,
                     onOpen = { selectedTab = it },
                 )

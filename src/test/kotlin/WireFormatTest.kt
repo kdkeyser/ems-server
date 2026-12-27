@@ -17,6 +17,7 @@ import io.konektis.devices.smartConsumers.SmartConsumer
 import io.konektis.devices.solar.Solar
 import io.konektis.devices.solar.SolarState
 import io.konektis.ems.Spare
+import io.konektis.ems.SpareLevel
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -40,7 +41,7 @@ class WireFormatTest {
         val collector = DataCollector(5, World(grid, charger, mapOf("Roof" to solar), heatPump, battery))
         collector.refresh()
 
-        val json = Json.encodeToString(collector.statusStateFlow.value?.copy(spare = Spare.Known(Watt(2400), enough = true))).replace(Regex("\"lastSeenAt\":\\d+"), "\"lastSeenAt\":1")
+        val json = Json.encodeToString(collector.statusStateFlow.value?.copy(spare = Spare.Known(Watt(2400), SpareLevel.EXCESS))).replace(Regex("\"lastSeenAt\":\\d+"), "\"lastSeenAt\":1")
         assertEquals(java.io.File("wire/status.json").readText().trim(), json)
     }
 

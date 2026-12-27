@@ -1,10 +1,17 @@
 package io.konektis.ems.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -17,14 +24,16 @@ import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
 import io.konektis.ems.data.model.Spare
+import io.konektis.ems.data.model.SpareLevel
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.dashboard.Tab
 import io.konektis.ems.ui.overview.OverviewScreen
+import io.konektis.ems.ui.theme.LightEmsColors
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 
 /** All devices of a house, working. */
 internal val wholeHouse = StatusState(
@@ -42,7 +51,7 @@ class OverviewScreenTest : ScreenTest() {
     private val opened = mutableListOf<Tab>()
 
     private fun open(state: StatusState?, connected: Boolean = true) =
-        show { OverviewScreen(state, manual = false, connected, onOpen = { opened += it }) }
+        show { OverviewScreen(state, connected, onOpen = { opened += it }) }
     private fun shown(text: String) = compose.onNodeWithText(text).assertIsDisplayed()
     private fun missing(text: String) = compose.onNodeWithText(text).assertDoesNotExist()
 
@@ -51,28 +60,37 @@ class OverviewScreenTest : ScreenTest() {
     private fun StatusState.with(vararg changed: DeviceStatus) =
         copy(devices = devices.filter { old -> changed.none { it.name == old.name } } + changed)
 
-    // --- a good moment to start a machine ---
+    // --- solar power to spare: the color behind the drawing, and the line below it ---
 
-    @Test fun `says when there is enough power to spare`() {
-        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true)))
-        shown("Good time to start a machine")
-        shown("2.4 kW of solar power to spare")
-    }
+    /** Between the solar box and the edge there is nothing but the background. */
+    private fun background(): Color = compose.onNodeWithTag("drawing").captureToImage().toPixelMap().let { it[it.width / 10, it.height / 10] }
+    private fun with(spare: Spare?) = wholeHouse.copy(spare = spare)
 
-    @Test fun `says when there is not enough`() {
-        open(wholeHouse.copy(spare = Spare.Known(400, enough = false)))
-        shown("Not enough solar power to spare")
-        missing("Good time to start a machine")
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-w411dp-h891dp-notnight")
+    fun `has its own color for each case`() {
+        var spare by mutableStateOf<Spare?>(null)
+        show { OverviewScreen(with(spare), connected = true, onOpen = {}) }
+        val colors = listOf(
+            Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW to spare",
+            Spare.Known(-400, enough = false, SpareLevel.BALANCED) to "About as much solar power as use",
+            Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "1.8 kW short",
+        ).map { (case, line) ->
+            spare = case
+            compose.waitForIdle()
+            shown(line)
+            background()
+        }
+        assertEquals(listOf(LightEmsColors.excessBg, LightEmsColors.balancedBg, LightEmsColors.shortBg), colors)
     }
 
     @Test fun `says when it is unknown`() {
-        open(wholeHouse.copy(spare = Spare.Unknown))
+        open(with(Spare.Unknown))
         shown("Unknown whether there is solar power to spare")
     }
 
     @Test fun `an answer from before the connection was lost is no longer advice`() {
-        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true)), connected = false)
-        missing("Good time to start a machine")
+        open(with(Spare.Known(2_400, enough = true, SpareLevel.EXCESS)), connected = false)
+        missing("2.4 kW to spare")
         shown("Unknown whether there is solar power to spare")
         shown("4.0 kW")
     }
@@ -80,12 +98,13 @@ class OverviewScreenTest : ScreenTest() {
     @Test fun `says nothing without solar panels, or with an older server`() {
         open(wholeHouse)
         compose.onNodeWithText("solar power", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("spare", substring = true).assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "nl-w411dp-h891dp")
     fun `in Dutch`() {
-        open(wholeHouse.copy(spare = Spare.Known(400, enough = false)))
-        shown("Niet genoeg zonne-energie over")
+        open(with(Spare.Known(-1_800, enough = false, SpareLevel.SHORT)))
+        shown("1.8 kW te weinig".replace(".", ","))
         shown("Warmtepomp")
     }
 
@@ -101,7 +120,7 @@ class OverviewScreenTest : ScreenTest() {
     }
 
     @Test fun `the whole first screen fits on a phone`() {
-        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true)))
+        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true, SpareLevel.EXCESS)))
         shown("110 W")
     }
 
@@ -153,11 +172,11 @@ class OverviewScreenTest : ScreenTest() {
         }
     }
 
-    @Test @Config(qualifiers = "en-w320dp-h480dp", fontScale = 2f)
+    @Test @Config(qualifiers = "en-w320dp-h400dp", fontScale = 2f)
     fun `everything can be reached on a small phone with large text`() {
-        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true)))
-        compose.onNodeWithText("110 W").assertIsNotDisplayed()
+        open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true, SpareLevel.EXCESS)))
+        compose.onNodeWithText("2.4 kW to spare").assertIsNotDisplayed()
         compose.onRoot().performTouchInput { swipeUp() }
-        shown("110 W")
+        shown("2.4 kW to spare")
     }
 }

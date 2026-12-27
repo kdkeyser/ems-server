@@ -1,15 +1,20 @@
 import { Box, Card, CardContent, Typography } from '@mui/material';
 import { formatWatts } from '../../format';
 import { texts } from '../../i18n';
-import type { Status } from '../../live';
-import { deviceCategories, type DeviceCategory } from '../../wire';
+import type { Spare, Status } from '../../live';
+import { deviceCategories, type DeviceCategory, type SpareLevel } from '../../wire';
 
 const HOUSE = { x: 50, y: 50 };
 type Tone = 'success' | 'warning' | 'idle';
 type Node = { category: DeviceCategory; icon: string; label: string; watts: number | null; words: [negative: string, positive: string]; producing?: 'positive' | 'negative'; extra?: string; x: number; y: number };
 
-/** Where power comes from and goes to right now. Only shows the devices this house has. */
-export function EnergyFlow({ status, storingHeat }: { status: Status | null; storingHeat: boolean }) {
+const background: Record<SpareLevel, 'success' | 'error' | undefined> = { excess: 'success', balanced: undefined, short: 'error' };
+
+/**
+ * Where power comes from and goes to right now. Only shows the devices this house has. The color behind it
+ * tells whether there is solar power to spare; when the connection is `lost`, an old answer is no advice.
+ */
+export function EnergyFlow({ status, storingHeat, lost }: { status: Status | null; storingHeat: boolean; lost: boolean }) {
   const t = texts();
   if (!status) return <Card variant="outlined"><CardContent><Typography color="textSecondary">{t.waitingForData}</Typography></CardContent></Card>;
 
@@ -33,8 +38,20 @@ export function EnergyFlow({ status, storingHeat }: { status: Status | null; sto
   const tone = ({ watts, producing }: Node): Tone =>
     !watts ? 'idle' : (watts > 0 ? 'positive' : 'negative') === producing ? 'success' : 'warning';
 
+  const spare: Spare | null | undefined = lost && status.spare ? { type: 'unknown' } : status.spare;
+  const level = spare?.type === 'known' ? spare.level : undefined;
   return (
-    <Card variant="outlined">
+    <Card
+      variant="outlined" data-spare={level ?? spare?.type}
+      sx={(theme) => {
+        const { palette } = theme.vars!;
+        const color = level && background[level];
+        return {
+          borderRadius: 4,
+          ...(level && { bgcolor: color ? `color-mix(in srgb, ${palette[color].main} 22%, ${palette.background.paper})` : 'action.selected' }),
+        };
+      }}
+    >
       <Box component="ul" aria-label={t.energy} sx={{ position: 'relative', height: 420, m: 0, p: 0, listStyle: 'none' }}>
         <Box component="svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden sx={{ position: 'absolute', width: 1, height: 1 }}>
           {nodes.map((node) => (
@@ -69,6 +86,11 @@ export function EnergyFlow({ status, storingHeat }: { status: Status | null; sto
           <Typography sx={{ fontWeight: 600 }}>{house === null ? '—' : formatWatts(house)}</Typography>
         </Tile>
       </Box>
+      {spare && (
+        <Typography sx={{ textAlign: 'center', pb: 1.5, px: 1 }}>
+          {spare.type === 'known' ? t.spare[spare.level](formatWatts(spare.watts)) : t.spareUnknown}
+        </Typography>
+      )}
     </Card>
   );
 }

@@ -25,13 +25,9 @@
 #   deploy/build-podman.sh --tag v1.2.3            # tag the ems-server image
 #   deploy/build-podman.sh --output /tmp/x.zip     # write the zip elsewhere
 #
-# Deploy on the NAS:
-#   scp ems-deploy.zip admin@<NAS>:/Volume1/docker/ems/
-#   ssh admin@<NAS>
-#   cd /Volume1/docker/ems && unzip -o ems-deploy.zip
-#   docker load -i ems-images.tar.gz
-#   cp .env.example .env && nano .env        # fill TUNNEL_TOKEN + the two Grafana passwords
-#   docker compose up -d
+# Deploy to the NAS, from this computer:
+#   ./deploy_to_nas.sh                             # copies the zip, loads the images, restarts the stack
+# On a new NAS, .env must be filled in there first; DEPLOY.md in the bundle has the steps by hand.
 
 set -euo pipefail
 
@@ -223,5 +219,4 @@ rm -f "$OUTPUT"
 echo "==> Done. Wrote $OUTPUT ($(du -h "$OUTPUT" | cut -f1)) containing:"
 ( cd "$STAGE" && find . -type f | sed 's|^\./|      |' | sort )
 echo
-echo "    Deploy: scp ems-deploy.zip to the NAS, unzip, 'docker load -i ems-images.tar.gz',"
-echo "    fill .env, then 'docker compose up -d'. See DEPLOY.md in the bundle."
+echo "    Deploy: ./deploy_to_nas.sh"

@@ -160,15 +160,49 @@ describe('settings', () => {
     expect(server.config.config.grid).toEqual({ type: 'P1HomeWizard', host: '10.0.0.99' });
   });
 
-  test('change how much solar power is enough for a machine', async () => {
+  test('change from where solar power and use no longer count as equal', async () => {
     const { server, user } = await setup();
     await user.click(section('Settings').getByRole('button', { name: 'Change' }));
-    const limit = (await dialog()).getByRole('textbox', { name: /^Enough solar power for a machine/ });
+    const limit = (await dialog()).getByRole('textbox', { name: /^Solar power and use count as equal within \(W\)/ });
     await user.clear(limit);
     await user.type(limit, '1500');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await closed();
     expect(server.config.config.spareFromWatts).toBe(1500);
+  });
+
+  test('change how the server talks to chargers, in a section of its own below the charger', async () => {
+    const { server, user } = await setup((s) => { s.config.config.spareFromWatts = 1500; });
+    const name = 'Charger connection (OCPP)';
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles.slice(titles.indexOf(name) - 1, titles.indexOf(name) + 2)).toEqual(['Charger', name, 'Battery']);
+    expect(section('Settings').queryByText(/OCPP|Charger reports in/)).toBeNull();
+    const before = structuredClone(server.config.config);
+
+    await user.click(section(name).getByRole('button', { name: 'Change' }));
+    const form = await dialog();
+    expect(form.queryByText(/Time between readings/)).toBeNull();
+    const wait = form.getByRole('textbox', { name: /^Wait for an answer at most/ });
+    await user.clear(wait);
+    await user.type(wait, '20');
+    server.invalid = [{ field: 'ocpp.callTimeoutSeconds', code: 'bad_range' }];
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(wait.getAttribute('aria-invalid')).toBe('true'));
+    server.invalid = undefined;
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(server.config.config).toEqual({ ...before, ocpp: { ...before.ocpp, callTimeoutSeconds: 20 } });
+  });
+
+  test('the other settings leave the connection to chargers alone', async () => {
+    const { server, user } = await setup();
+    const { ocpp } = structuredClone(server.config.config);
+    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
+    const form = await dialog();
+    expect(form.queryByText(/Charger reports in/)).toBeNull();
+    await user.click(form.getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(server.config.config.ocpp).toEqual(ocpp);
   });
 
   test('from a file are all visible, and nothing can be changed', async () => {
@@ -217,7 +251,7 @@ test('is all in Dutch for a Dutch browser', async () => {
   language('nl-BE');
   await setup();
   expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(
-    ['Configuratie', 'Netmeter', 'Zonnepanelen', 'Lader', 'Batterij', 'Warmtepomp', 'Auto', 'Instellingen']);
+    ['Configuratie', 'Netmeter', 'Zonnepanelen', 'Lader', 'Verbinding met de lader (OCPP)', 'Batterij', 'Warmtepomp', 'Auto', 'Instellingen']);
   expect(await screen.findByText('Verbonden met BMW.')).toBeTruthy();
   expect(section('Instellingen').getByText('Tijd tussen metingen (ms)')).toBeTruthy();
 });

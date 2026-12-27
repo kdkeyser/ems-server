@@ -1,5 +1,5 @@
 import { Alert, Button, CircularProgress, Divider, Paper, Stack, Typography } from '@mui/material';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, type ConfigResponse, type ConfigSchema, type FieldSchema, type Values } from '../api';
 import { ErrorAlert, FormDialog } from '../components';
 import { texts } from '../i18n';
@@ -47,7 +47,11 @@ export function ConfigurationPage() {
   const { config, version } = data;
   const canEdit = editable[data.source];
   const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, spareFromWatts: config.spareFromWatts, ocpp: config.ocpp };
-  const settingsFields = schema.settings.fields;
+  // How the server talks to any charger has a section of its own, though it is stored with the settings.
+  const ocppFields = schema.settings.fields.find(({ name }) => name === 'ocpp')?.fields ?? [];
+  const settingsFields = schema.settings.fields.filter(({ name }) => name !== 'ocpp');
+  /** They are saved all at once, so what a form doesn't show goes along unchanged. */
+  const saveSettings = (changed: Values) => api.saveSettings(version, { ...settings, ...changed });
   const change = (next: Editing) => canEdit && <Button size="small" onClick={() => setEditing(next)}>{t.change}</Button>;
 
   const editDevice = (kind: DeviceKind, index: number): Editing => {
@@ -58,6 +62,17 @@ export function ConfigurationPage() {
       save: (body) => (device ? api.replaceDevice(version, kind, device.name, body) : api.addDevice(version, kind, body)),
     };
   };
+
+  const chargerConnection = (
+    <Section title={fieldLabel('settings.ocpp')}>
+      <Item actions={change({
+        title: fieldLabel('settings.ocpp'), path: 'settings.ocpp', prefix: 'ocpp.', fields: ocppFields, value: config.ocpp,
+        save: (ocpp) => saveSettings({ ocpp }),
+      })}>
+        <SchemaValues path="settings.ocpp" fields={ocppFields} value={config.ocpp} />
+      </Item>
+    </Section>
+  );
 
   return (
     <Stack spacing={3}>
@@ -72,29 +87,32 @@ export function ConfigurationPage() {
       </Section>
 
       {deviceKinds.map((kind) => (
-        <Section key={kind} title={kindTitle(kind)}
-          action={canEdit && (several[kind] || config.devices[kind].length === 0)
-            && <Button size="small" onClick={() => setEditing(editDevice(kind, config.devices[kind].length))}>{t.add}</Button>}>
-          {/* A new version may have another car, so ask at once how that one is doing. */}
-          {kind === 'car' && config.devices.car.length > 0 && <CarConnection key={data.version} />}
-          {config.devices[kind].length === 0 && <Typography color="textSecondary">{t.none}</Typography>}
-          {config.devices[kind].map((device, index) => (
-            <Item key={device.name} name={device.name} actions={canEdit && (
-              <>
-                {change(editDevice(kind, index))}
-                <Button size="small" color="error" onClick={() => setRemoving({ version, kind, name: device.name })}>{t.remove}</Button>
-              </>
-            )}>
-              <SchemaValues path={kind} fields={schema.deviceKinds[kind].fields.filter(({ name }) => name !== 'name')} value={device} />
-            </Item>
-          ))}
-        </Section>
+        <Fragment key={kind}>
+          <Section title={kindTitle(kind)}
+            action={canEdit && (several[kind] || config.devices[kind].length === 0)
+              && <Button size="small" onClick={() => setEditing(editDevice(kind, config.devices[kind].length))}>{t.add}</Button>}>
+            {/* A new version may have another car, so ask at once how that one is doing. */}
+            {kind === 'car' && config.devices.car.length > 0 && <CarConnection key={data.version} />}
+            {config.devices[kind].length === 0 && <Typography color="textSecondary">{t.none}</Typography>}
+            {config.devices[kind].map((device, index) => (
+              <Item key={device.name} name={device.name} actions={canEdit && (
+                <>
+                  {change(editDevice(kind, index))}
+                  <Button size="small" color="error" onClick={() => setRemoving({ version, kind, name: device.name })}>{t.remove}</Button>
+                </>
+              )}>
+                <SchemaValues path={kind} fields={schema.deviceKinds[kind].fields.filter(({ name }) => name !== 'name')} value={device} />
+              </Item>
+            ))}
+          </Section>
+          {kind === 'charger' && chargerConnection}
+        </Fragment>
       ))}
 
       <Section title={t.settings}>
         <Item actions={change({
           title: t.settings, path: 'settings', prefix: '', fields: settingsFields, value: settings,
-          save: (body) => api.saveSettings(version, body),
+          save: saveSettings,
         })}>
           <SchemaValues path="settings" fields={settingsFields} value={settings} />
         </Item>

@@ -25,7 +25,7 @@ is left for 5 minutes. The order car, battery, heat stays as it is.
 
 ## The answer
 - It is about the average of the last 5 minutes, so that a cloud or a kettle doesn't change it at once.
-- Change the 1000 W on the Configuration page, under Settings (`spareFromWatts`, 100 to 20000).
+- Change the 1000 W on the Configuration page, under Settings: "Solar power and use count as equal within" (`spareFromWatts`, 100 to 20000).
 - Unknown in the first minute after a start, and when the grid meter, the battery or an inverter hasn't answered
   for about 45 seconds. Without a reading of the charger or the heat pump, what they use counts as use.
 - A house without solar panels has no color and no line.

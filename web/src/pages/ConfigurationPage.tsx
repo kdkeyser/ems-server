@@ -46,7 +46,7 @@ export function ConfigurationPage() {
 
   const { config, version } = data;
   const canEdit = editable[data.source];
-  const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, ocpp: config.ocpp };
+  const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, spareFromWatts: config.spareFromWatts, ocpp: config.ocpp };
   const settingsFields = schema.settings.fields;
   const change = (next: Editing) => canEdit && <Button size="small" onClick={() => setEditing(next)}>{t.change}</Button>;
 

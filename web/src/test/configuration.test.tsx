@@ -160,6 +160,17 @@ describe('settings', () => {
     expect(server.config.config.grid).toEqual({ type: 'P1HomeWizard', host: '10.0.0.99' });
   });
 
+  test('change how much solar power is enough for a machine', async () => {
+    const { server, user } = await setup();
+    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
+    const limit = (await dialog()).getByRole('textbox', { name: /^Enough solar power for a machine/ });
+    await user.clear(limit);
+    await user.type(limit, '1500');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(server.config.config.spareFromWatts).toBe(1500);
+  });
+
   test('from a file are all visible, and nothing can be changed', async () => {
     await setup((s) => { s.config.source = 'file'; });
     expect(screen.getByText(/config\.yaml/)).toBeTruthy();

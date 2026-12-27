@@ -133,7 +133,7 @@ class ConfigApiTest {
         val store = ConfigStore(freshTestDb()).also { it.init() }
         installApi(ConfigService(baseConfig(ConfigSource.file), store).also { it.resolve() })
         val solar = json.encodeToString(Solar(SolarType.SMA_Sunny_Boy, "Roof", "127.0.0.1"))
-        val settings = json.encodeToString(Settings(OcppConfig(300), StrategyType.SurplusPriority, 5_000))
+        val settings = json.encodeToString(Settings(OcppConfig(300), StrategyType.SurplusPriority, 5_000, 1_000))
         val writes = listOf(
             Triple(HttpMethod.Put, "/grid", json.encodeToString(Grid(GridMeterType.P1HomeWizard, "10.0.0.9"))),
             Triple(HttpMethod.Put, "/settings", settings),
@@ -227,6 +227,22 @@ class ConfigApiTest {
         assertEquals(StrategyType.SimpleGridCompensation, service.current().strategy)
         assertEquals(HttpStatusCode.OK, save("/api/config/settings", settings("SurplusPriority", 60)).status, "scripts may leave it out")
         assertEquals(HttpStatusCode.UnprocessableEntity, save("/api/config/settings?version=x", settings("SurplusPriority", 60)).status)
+    }
+
+    @Test
+    fun `the power that is enough for a machine can be set, and older scripts may leave it out`() = testApplication {
+        val service = service(ConfigSource.database)
+        installApi(service)
+        suspend fun save(more: String) = client.put("/api/config/settings") {
+            basicAuth("admin", "secret")
+            contentType(ContentType.Application.Json)
+            setBody("""{"ocpp":{"heartbeatInterval":300},"strategy":"SurplusPriority","pollIntervalMs":5000$more}""")
+        }.status
+        assertEquals(HttpStatusCode.OK, save(""","spareFromWatts":1500"""))
+        assertEquals(1_500, service.current().spareFromWatts)
+        assertEquals(HttpStatusCode.OK, save(""))
+        assertEquals(1_000, service.current().spareFromWatts)
+        assertEquals(HttpStatusCode.UnprocessableEntity, save(""","spareFromWatts":99"""))
     }
 
     @Test

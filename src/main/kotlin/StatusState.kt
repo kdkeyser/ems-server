@@ -2,6 +2,9 @@ package io.konektis
 
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerConnection
+import io.konektis.ems.Spare
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -51,5 +54,11 @@ data class StatusState(
     val batteryCharge: Int?,
     val chargerW: Watt?,
     val heatpumpW: Watt?,
-    val chargerConnection: ChargerConnection? = null
+    val chargerConnection: ChargerConnection? = null,
+    /** Null without solar panels. */
+    val spare: Spare? = null,
 )
+
+/** Adds what the energy manager says about the power to spare; the readings themselves come from the DataCollector. */
+fun withSpare(status: Flow<StatusState?>, spare: Flow<Spare?>): Flow<StatusState?> =
+    combine(status, spare) { statusNow, spareNow -> statusNow?.copy(spare = spareNow) }

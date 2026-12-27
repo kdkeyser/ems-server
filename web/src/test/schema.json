@@ -92,6 +92,14 @@
                 "nullable": false,
                 "enumValues": null,
                 "fields": null
+            },
+            {
+                "name": "spareFromWatts",
+                "type": "int",
+                "required": false,
+                "nullable": false,
+                "enumValues": null,
+                "fields": null
             }
         ]
     },

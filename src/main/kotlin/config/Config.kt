@@ -128,6 +128,8 @@ enum class ConfigSource { file, database }
 @Serializable
 enum class StrategyType { SurplusPriority, SimpleGridCompensation }
 
+const val SPARE_FROM_WATTS_DEFAULT = 1_000
+
 @Serializable
 data class Config(
     val grid: Grid,
@@ -141,7 +143,7 @@ data class Config(
     val strategy: StrategyType = StrategyType.SurplusPriority,
     val pollIntervalMs: Long = 5_000,
     /** So much solar power to spare is enough to start a machine; see ems/SparePower.kt. */
-    val spareFromWatts: Int = 1_000,
+    val spareFromWatts: Int = SPARE_FROM_WATTS_DEFAULT,
 )
 
 /** Bootstrap/security fields are never taken from the DB document — always from the yaml file. */

@@ -176,6 +176,7 @@ class OcppWireTest {
         val service = service()
         val socket = mockk<DefaultWebSocketSession>(relaxed = true)
         io.mockk.every { socket.incoming } returns kotlinx.coroutines.channels.Channel()
+        io.mockk.every { socket.closeReason } returns kotlinx.coroutines.CompletableDeferred(value = null)
         var endedNormally = false
         val connection = launch { OcppMessageHandler(service).handleConnection("CP1", socket); endedNormally = true }
         kotlinx.coroutines.withTimeout(5_000) { service.stateFlow.first { it.chargePoints.size == 1 } }

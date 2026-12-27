@@ -140,6 +140,8 @@ Power is a `Watt`, current an `Ampere` (`devices/Devices.kt`; plain numbers in J
   (≥15 min) to rely on for crash recovery, so after a start the driver doesn't know who steers and
   its first release always writes 803. MANUAL asks for the release every cycle; the driver skips it
   once it succeeded. Stopping goes through `handBack()`, which first stops the control cycles for good.
+- **The charger speaks first** (`OcppService.answered`): send nothing on a new connection before its first message is
+  answered. A question before the BootNotification was settled came just before a Webasto Unite dropped the connection, over and over.
 - **Chargers don't prove who they are** (known, accepted for now): `/ocpp/{id}` has an allow-list by ID
   but no password, and a second connection takes over an ID. It is reachable from the home network only.
   See docs/adding-an-ocpp-charger.md. Don't expose `/ocpp` through the tunnel.

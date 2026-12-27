@@ -8,8 +8,10 @@ import io.ktor.websocket.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.serialization.json.*
+import kotlin.time.Duration.Companion.seconds
 
 private const val OCPP_SUBPROTOCOL = "ocpp1.6"
 
@@ -52,6 +54,7 @@ class OcppMessageHandler(private val service: OcppService) {
                         }.getOrDefault("unknown")
                         session.send(Frame.Text(errorResponse(messageId, ErrorCode.InternalError, e.message ?: "error")))
                     }
+                    service.answered(chargePointId, session)
                 }
             }
         } catch (e: CancellationException) {
@@ -62,7 +65,8 @@ class OcppMessageHandler(private val service: OcppService) {
             // Also when this connection's coroutine was cancelled, or the charger would stay listed as connected.
             withContext(NonCancellable) {
                 service.unregisterSession(chargePointId, session)
-                log.info("OCPP connection closed for {cp}", chargePointId)
+                val reason = withTimeoutOrNull(1.seconds) { session.closeReason.await() }
+                log.info("OCPP connection closed for {cp}: {reason}", chargePointId, reason?.toString() ?: "no reason given")
             }
         }
     }

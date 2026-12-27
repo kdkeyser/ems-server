@@ -301,19 +301,4 @@ class OcppServiceTest {
         svc.handleStopTransaction("CP1", StopTransactionRequest(id, 100))
         assertEquals(ChargePointStatus.Finishing, svc.connectorStatus("CP1", 1))
     }
-
-    @Test fun `an accepted charger that connects again is asked for its status, an unknown one is not`() = runTest {
-        val svc = newService()
-        fun connection(sent: java.util.concurrent.BlockingQueue<String>) = mockk<DefaultWebSocketSession>(relaxed = true).also {
-            coEvery { it.send(any()) } answers { sent.add((firstArg<Frame>() as Frame.Text).readText()); Unit }
-        }
-        val first = java.util.concurrent.LinkedBlockingQueue<String>()
-        svc.registerSession("CP1", connection(first))
-        svc.handleBootNotification("CP1", BootNotificationRequest("Acme", "X1"))
-        val second = java.util.concurrent.LinkedBlockingQueue<String>()
-        svc.registerSession("CP1", connection(second))
-        val asked = second.poll(5, java.util.concurrent.TimeUnit.SECONDS)
-        assertContains(asked!!, """"TriggerMessage",{"requestedMessage":"StatusNotification"}""")
-        assertTrue(first.isEmpty(), "after a boot it reports by itself")
-    }
 }

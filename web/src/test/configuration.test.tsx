@@ -160,10 +160,10 @@ describe('settings', () => {
     expect(server.config.config.grid).toEqual({ type: 'P1HomeWizard', host: '10.0.0.99' });
   });
 
-  test('change how much solar power is enough for a machine', async () => {
+  test('change from where solar power and use no longer count as equal', async () => {
     const { server, user } = await setup();
     await user.click(section('Settings').getByRole('button', { name: 'Change' }));
-    const limit = (await dialog()).getByRole('textbox', { name: /^Enough solar power for a machine/ });
+    const limit = (await dialog()).getByRole('textbox', { name: /^Solar power and use count as equal within \(W\)/ });
     await user.clear(limit);
     await user.type(limit, '1500');
     await user.click(screen.getByRole('button', { name: 'Save' }));

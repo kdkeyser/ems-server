@@ -11,14 +11,20 @@ import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
 import io.konektis.cardata.CarBattery
+import io.konektis.history.DayItem
+import io.konektis.history.DayPower
+import io.konektis.history.HistoryQueryException
+import io.konektis.history.historyDate
 import io.konektis.users.Permission
 import io.konektis.users.User
 import io.konektis.users.UserService
 import io.konektis.users.permissions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import io.konektis.users.UserException
+import java.time.LocalDate
 import kotlin.time.Duration
 import java.util.concurrent.atomic.AtomicReference
 
@@ -32,8 +38,14 @@ private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
 private suspend fun WebSocketSession.sendMessage(message: Message) = send(Json.encodeToString(message))
 
-/** `/ws`: the phone app's control connection. Closed when nobody logs in on it within [loginWithin]. */
-fun Application.configureSockets(energyManager: EnergyManager, users: UserService, loginWithin: Duration = 10.seconds) {
+/**
+ * `/ws`: the phone app's own connection, for commands and for what only users may see. Closed when nobody logs in on
+ * it within [loginWithin]. [days] gives one item during one day; null when no history is kept.
+ */
+fun Application.configureSockets(
+    energyManager: EnergyManager, users: UserService,
+    days: (suspend (DayItem, LocalDate) -> DayPower)?, loginWithin: Duration = 10.seconds,
+) {
     install(WebSockets) {
         pingPeriod = 30.seconds
         timeout = 30.seconds
@@ -47,6 +59,7 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
 
             // Shared across the collector coroutines below, which may run on different threads.
             val login = AtomicReference<SocketLogin?>(null)
+            var answeringDay: Job? = null
             fun isAuthenticated() = login.get()?.accessEnded?.isCompleted == false
 
             suspend fun refuse(username: String) {
@@ -113,7 +126,7 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                         login.getAndSet(SocketLogin(user, accessEnded, registration))?.close()
                                         if (!users.isCurrent(user)) accessEnded.complete(Unit)
                                         if (isAuthenticated()) {
-                                            sendMessage(Message.Authenticated(message.username, user.canChangeMode()))
+                                            sendMessage(Message.Authenticated(message.username, user.canChangeMode(), hasHistory = days != null))
                                             // Send the current mode immediately so the client reflects it on connect.
                                             sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
                                             sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value, energyManager.chargerAmps))
@@ -142,6 +155,24 @@ fun Application.configureSockets(energyManager: EnergyManager, users: UserServic
                                         close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
                                     } else {
                                         energyManager.setCharging(message.control)
+                                    }
+                                }
+                                is ClientMessage.GetDay -> {
+                                    if (!isAuthenticated()) {
+                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                                    } else {
+                                        val date = requireNotNull(historyDate(message.date)) { "Not a date" }
+                                        // On its own, as the database can be slow and commands can't wait. One at a time for each phone.
+                                        answeringDay?.cancel()
+                                        answeringDay = launch {
+                                            val day = try {
+                                                days?.invoke(message.item, date)
+                                            } catch (e: HistoryQueryException) {
+                                                logger.warn("History query failed: ${e.message}")
+                                                null
+                                            }
+                                            if (isAuthenticated()) sendMessage(Message.DayUpdate(message.item, message.date, day))
+                                        }
                                     }
                                 }
                             }

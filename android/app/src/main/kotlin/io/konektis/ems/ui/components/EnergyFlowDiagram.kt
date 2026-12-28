@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.StatusState
@@ -72,29 +73,29 @@ private const val LARGEST_FONT_SCALE = 1.3f
 
 /** One box of the drawing: all devices of a [category] together. */
 private class Node(
-    val category: DeviceCategory, val icon: ImageVector, val caption: String,
+    val category: DeviceCategory, val item: DayItem, val icon: ImageVector, val caption: String,
     val watts: Int?, val positiveIsConsumption: Boolean, val x: Float, val y: Dp,
 )
 
 /**
  * Where power comes from and goes to right now, with one box for each kind of device the house has. The
- * house's own number is everything it uses, charger and heat pump included. A tap on a box opens [onOpen].
+ * house's own number is everything it uses, charger and heat pump included. A tap on a box, the house too, calls [onOpen].
  */
 @Composable
-fun EnergyFlowDiagram(state: StatusState, onOpen: (DeviceCategory) -> Unit, modifier: Modifier = Modifier) {
+fun EnergyFlowDiagram(state: StatusState, onOpen: (DayItem) -> Unit, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val nodes = listOf(
-        Node(DeviceCategory.SOLAR, EmsIcons.Solar, stringResource(R.string.flow_solar),
+        Node(DeviceCategory.SOLAR, DayItem.SOLAR, EmsIcons.Solar, stringResource(R.string.flow_solar),
             state.totalSolarW, positiveIsConsumption = false, MIDDLE, SOLAR_Y),
-        Node(DeviceCategory.GRID, EmsIcons.Grid,
+        Node(DeviceCategory.GRID, DayItem.GRID, EmsIcons.Grid,
             stringResource(if ((state.gridW ?: 0) < 0) R.string.flow_grid_export else R.string.flow_grid_import),
             state.gridW, positiveIsConsumption = true, LEFT, ROW_Y),
-        Node(DeviceCategory.BATTERY, EmsIcons.Battery,
+        Node(DeviceCategory.BATTERY, DayItem.BATTERY, EmsIcons.Battery,
             state.batteryCharge?.let { stringResource(R.string.flow_battery_soc, it) } ?: stringResource(R.string.flow_battery),
             state.batteryW, positiveIsConsumption = true, RIGHT, ROW_Y),
-        Node(DeviceCategory.CHARGER, EmsIcons.Charger, stringResource(R.string.flow_charger),
+        Node(DeviceCategory.CHARGER, DayItem.CHARGER, EmsIcons.Charger, stringResource(R.string.flow_charger),
             state.chargerW, positiveIsConsumption = true, CHARGER_X, BELOW_Y),
-        Node(DeviceCategory.HEAT_PUMP, EmsIcons.HeatPump, stringResource(R.string.flow_heatpump),
+        Node(DeviceCategory.HEAT_PUMP, DayItem.HEAT_PUMP, EmsIcons.HeatPump, stringResource(R.string.flow_heatpump),
             state.heatpumpW, positiveIsConsumption = true, HEAT_PUMP_X, BELOW_Y),
     ).filter { node -> state.devices.any { it.category == node.category } }
     val colors = nodes.associateWith { powerColor(powerSign(it.watts, it.positiveIsConsumption)) }
@@ -121,14 +122,14 @@ fun EnergyFlowDiagram(state: StatusState, onOpen: (DeviceCategory) -> Unit, modi
                 }
             }
 
-            NodeTile(EmsIcons.House, stringResource(R.string.flow_home), HOUSE, ems.houseTileBg, centerX(MIDDLE), ROW_Y)
+            NodeTile(EmsIcons.House, stringResource(R.string.flow_home), HOUSE, ems.houseTileBg, centerX(MIDDLE), ROW_Y, onClick = { onOpen(DayItem.HOUSE) })
             ValueLabel(formatWatts(houseLoadW(state)), ems.onTile, centerX(MIDDLE), ROW_Y, HOUSE)
 
             for (node in nodes) {
                 val x = centerX(node.x)
                 val devices = state.devices.filter { it.category == node.category }
                 val offline = devices.filter { it.health is DeviceHealth.Offline }
-                NodeTile(node.icon, node.caption, NODE, MaterialTheme.colorScheme.surface, x, node.y, onClick = { onOpen(node.category) })
+                NodeTile(node.icon, node.caption, NODE, MaterialTheme.colorScheme.surface, x, node.y, onClick = { onOpen(node.item) })
                 if (offline.size == devices.size) {
                     ValueLabel(stringResource(R.string.status_offline), ems.consumption, x, node.y, NODE)
                 } else {
@@ -157,12 +158,12 @@ private fun edgeDistance(from: Offset, to: Offset, tile: Size): Float {
 
 @Composable
 private fun NodeTile(
-    icon: ImageVector, caption: String, tile: DpSize, color: Color, x: Dp, y: Dp, onClick: (() -> Unit)? = null,
+    icon: ImageVector, caption: String, tile: DpSize, color: Color, x: Dp, y: Dp, onClick: () -> Unit,
 ) {
     val ems = LocalEmsColors.current
     val place = Modifier.offset(x = x - tile.width / 2, y = y - tile.height / 2).size(tile)
     val shape = RoundedCornerShape(18.dp)
-    val content = @Composable {
+    Surface(onClick, place, shape = shape, color = color) {
         Column(
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -181,8 +182,6 @@ private fun NodeTile(
             )
         }
     }
-    if (onClick == null) Surface(place, shape, color, content = content)
-    else Surface(onClick, place, shape = shape, color = color, content = content)
 }
 
 @Composable

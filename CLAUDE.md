@@ -17,7 +17,7 @@ src/main/kotlin/
 ├── ControlApi.kt           # /api/charging (everyone), /api/mode (admins)
 ├── ApiErrors.kt            # Every error code of the API, with its HTTP status
 ├── WebApp.kt               # Serves the compiled web app (from web/) at /
-├── Sockets.kt              # WebSocket /ws — the phone app's control connection (login in the first message)
+├── Sockets.kt              # WebSocket /ws — the phone app's signed-in connection: commands, and the day of one item
 ├── StatusFeed.kt           # WebSocket /status-ws — open, read-only readings for the phone app (StatusState.kt)
 ├── ControlLoop.kt          # Repeats the control cycle; one that fails is logged and not the last
 ├── HandBack.kt             # Stopping: ends the control cycles, then releases battery and heat pump
@@ -51,7 +51,7 @@ src/main/kotlin/
 │   └── SparePower.kt       # Tells people whether there is sun to spare; steers nothing
 ├── dashboards/             # Dashboards users build themselves; isolated, see docs/dashboards.md
 ├── db/                     # openDatabase() and dbQuery(), for everything stored in SQLite
-├── history/                # ClickHouse history: writer, /api/history (web page /energy)
+├── history/                # ClickHouse history: writer, /api/history (web page /energy), ItemDay.kt for the phone app
 ├── logs/                   # The server's own log in ClickHouse: writer, /api/logs (web page /logs, admins)
 ├── users/                  # Accounts, roles, sessions, /api/login + /api/users, reset-password command
 └── ocpp/

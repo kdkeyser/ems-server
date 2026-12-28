@@ -24,4 +24,10 @@ class HistoryRepository(
         val points = parsePowerPoints(http.select(config, buildDayPowerSql(config.database, day)))
         return PowerHistory(day.fromEpoch, day.untilEpoch, fillGaps(points, day))
     }
+
+    /** One item during one day. */
+    suspend fun day(item: DayItem, date: LocalDate): DayPower {
+        val day = HistoryPeriod.DAY.spanAround(date)
+        return parseItemDay(http.select(config, buildItemDaySql(config.database, item, day)), item, day)
+    }
 }

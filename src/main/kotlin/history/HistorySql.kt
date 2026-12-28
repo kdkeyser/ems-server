@@ -44,6 +44,8 @@ private fun JsonObject.number(name: String): Double? = when (val value = this[na
 /** A whole number, rounded: the averages are fractions. Null without a value. */
 fun intField(row: JsonObject, name: String): Int? = row.number(name)?.roundToInt()
 
+fun doubleField(row: JsonObject, name: String): Double? = row.number(name)
+
 /** A number every row must have, such as its time: ClickHouse sends the large ones as text. */
 fun longField(row: JsonObject, name: String): Long =
     row.number(name)?.toLong() ?: throw HistoryQueryException("ClickHouse sent a row without '$name'")

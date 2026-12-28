@@ -40,7 +40,7 @@ class ModeSwitchScreenTest : ScreenTest() {
             chargerControl = MutableStateFlow(ChargerControl(charging = false)),
             sendCommand = { sent += it },
         )
-        show { DashboardScreen(vm, ConnectionState.Connected, onSettingsClick = {}) }
+        show { DashboardScreen(vm, ConnectionState.Connected, onSettingsClick = {}, onOpenDay = {}) }
     }
 
     /** The switch is on the Devices tab. */

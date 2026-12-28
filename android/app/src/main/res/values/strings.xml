@@ -98,6 +98,33 @@
     <string name="peak_month">Highest quarter-hour this month: %1$s</string>
     <string name="peak_month_at">Highest quarter-hour this month: %1$s, %2$s</string>
 
+    <!-- the day of one box of the overview -->
+    <string name="day_grid">Grid</string>
+    <string name="day_today">Today, %1$s</string>
+    <string name="day_earlier">Earlier</string>
+    <string name="day_later">Later</string>
+    <string name="day_used">%1$s used</string>
+    <string name="day_produced">%1$s produced</string>
+    <string name="day_imported">%1$s imported</string>
+    <string name="day_exported">%1$s exported</string>
+    <string name="day_charged">%1$s charged</string>
+    <string name="day_discharged">%1$s discharged</string>
+    <string name="day_at_least">At least %1$s</string>
+    <string name="day_moment" translatable="false">%1$s</string>
+    <string name="day_importing">%1$s importing</string>
+    <string name="day_exporting">%1$s exporting</string>
+    <string name="day_charging">%1$s charging</string>
+    <string name="day_discharging">%1$s discharging</string>
+    <string name="day_moment_unknown">no reading</string>
+    <string name="day_touch">Touch the chart for the power at a moment</string>
+    <string name="day_chart">Power during the day. Highest: %1$s at %2$s</string>
+    <string name="day_no_readings">There are no readings for this day.</string>
+    <string name="day_no_history">This server keeps no history, or is too old to show it here.</string>
+    <string name="day_no_connection">There is no connection to the server.</string>
+    <string name="day_failed">The history database does not answer.</string>
+    <string name="day_sign_in">Sign in via Settings to see the history</string>
+    <string name="day_try_again">Try again</string>
+
     <!-- settings -->
     <string name="settings_server">Server address</string>
     <string name="settings_server_hint">ems.kenas.be or 10.0.2.2:8080</string>

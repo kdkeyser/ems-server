@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import io.konektis.ems.R
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
@@ -27,7 +28,6 @@ import io.konektis.ems.data.model.GridPeak
 import io.konektis.ems.data.model.Spare
 import io.konektis.ems.data.model.SpareLevel
 import io.konektis.ems.data.model.StatusState
-import io.konektis.ems.ui.dashboard.Tab
 import io.konektis.ems.ui.overview.OverviewScreen
 import io.konektis.ems.ui.theme.LightEmsColors
 import kotlin.test.assertEquals
@@ -49,7 +49,7 @@ internal fun online(name: String, category: DeviceCategory, powerW: Int = 0) = D
 internal fun offline(name: String, category: DeviceCategory) = DeviceStatus(name, DeviceHealth.Offline(null, "no answer"), category)
 
 class OverviewScreenTest : ScreenTest() {
-    private val opened = mutableListOf<Tab>()
+    private val opened = mutableListOf<DayItem>()
 
     private fun open(state: StatusState?, connected: Boolean = true) =
         show { OverviewScreen(state, connected, onOpen = { opened += it }) }
@@ -185,11 +185,11 @@ class OverviewScreenTest : ScreenTest() {
         missing("Home")
     }
 
-    @Test fun `a box leads to its details`() {
+    @Test fun `a box leads to its day, also the house`() {
         open(wholeHouse)
-        for (box in listOf("Charger", "Heat pump", "Solar", "Battery · 64%", "Grid · import"))
+        for (box in listOf("Charger", "Heat pump", "Solar", "Battery · 64%", "Grid · import", "Home"))
             compose.onNode(hasClickAction() and hasText(box)).performClick()
-        assertEquals(listOf(Tab.Charger, Tab.Devices, Tab.Devices, Tab.Devices, Tab.Devices), opened)
+        assertEquals(listOf(DayItem.CHARGER, DayItem.HEAT_PUMP, DayItem.SOLAR, DayItem.BATTERY, DayItem.GRID, DayItem.HOUSE), opened)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "nl-w320dp-h891dp", fontScale = 2f)

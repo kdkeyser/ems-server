@@ -4,6 +4,9 @@ import io.konektis.devices.World
 import io.konektis.ems.EnergyManager
 import io.konektis.ems.FakeControlStore
 import io.konektis.ems.SurplusPriorityStrategy
+import io.konektis.history.DayItem
+import io.konektis.history.DayPower
+import io.konektis.history.HistoryQueryException
 import io.konektis.ocpp.freshTestDb
 import io.konektis.users.PasswordHasher
 import io.konektis.users.Role
@@ -15,8 +18,11 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.server.testing.*
 import io.ktor.websocket.*
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withTimeout
+import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.*
@@ -29,14 +35,15 @@ class SocketsAuthTest {
     private lateinit var energyManager: EnergyManager
 
     private fun phone(
-        users: UserService = accounts.users, loginWithin: Duration = 10.seconds, test: suspend DefaultClientWebSocketSession.() -> Unit,
+        users: UserService = accounts.users, loginWithin: Duration = 10.seconds,
+        days: (suspend (DayItem, LocalDate) -> DayPower)? = null, test: suspend DefaultClientWebSocketSession.() -> Unit,
     ) = testApplication {
         application {
             energyManager = EnergyManager(
                 World(mockk(relaxed = true), null, emptyMap(), null, null),
                 mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(),
             )
-            configureSockets(energyManager, users, loginWithin)
+            configureSockets(energyManager, users, days, loginWithin)
         }
         createClient { install(ClientWebSockets) }.webSocket("/ws") { withTimeout(5_000) { test() } }
     }
@@ -64,7 +71,7 @@ class SocketsAuthTest {
 
     @Test fun `any user gets Authenticated followed by the current state`() = phone {
         login("family", "family-pw")
-        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false}""", next())
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false}""", next())
         assertContains(next(), """"type":"ModeUpdate"""")
         assertContains(next(), """"type":"ChargerControlUpdate"""")
         assertContains(next(), """"type":"CarStateUpdate"""")
@@ -81,7 +88,7 @@ class SocketsAuthTest {
 
     @Test fun `an admin may change the mode, and is told so`() = phone {
         login("admin", "secret")
-        assertEquals("""{"type":"Authenticated","username":"admin","canChangeMode":true}""", next())
+        assertEquals("""{"type":"Authenticated","username":"admin","canChangeMode":true,"hasHistory":false}""", next())
         awaitType("CarStateUpdate")
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertContains(awaitType("ModeUpdate"), "MANUAL")
@@ -96,6 +103,67 @@ class SocketsAuthTest {
         assertEquals(ManagerMode.AUTO, energyManager.modeFlow.value)
         sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":false}}""")
         energyManager.awaitCharging(false)
+    }
+
+    // --- the day of one item ---
+
+    private fun ask(item: String, date: String) = """{"type":"GetDay","item":"$item","date":"$date"}"""
+    private val someDay = DayPower(1_798_239_600, 300, listOf(-1200, null), 100, 200)
+
+    @Test fun `any user can ask for the day of an item`() = phone(days = { item, date ->
+        assertEquals(DayItem.GRID to LocalDate.parse("2026-12-26"), item to date)
+        someDay
+    }) {
+        login("family", "family-pw")
+        assertContains(next(), """"hasHistory":true""")
+        sendJson(ask("grid", "2026-12-26"))
+        assertEquals(
+            """{"type":"DayUpdate","item":"grid","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[-1200,null],"positiveWh":100,"negativeWh":200}}""",
+            awaitType("DayUpdate"),
+        )
+    }
+
+    @Test fun `nobody sees a day without signing in`() = phone(days = { _, _ -> someDay }) {
+        sendJson(ask("house", "2026-12-26"))
+        assertClosed()
+    }
+
+    @Test fun `a database that doesn't answer is told, and the connection stays`() = phone(days = { _, date ->
+        if (date.dayOfMonth == 26) throw HistoryQueryException("down") else someDay
+    }) {
+        login("family", "family-pw")
+        sendJson(ask("solar", "2026-12-26"))
+        assertEquals("""{"type":"DayUpdate","item":"solar","date":"2026-12-26","day":null}""", awaitType("DayUpdate"))
+        sendJson(ask("solar", "2026-12-27"))
+        assertContains(awaitType("DayUpdate"), "2026-12-27")
+    }
+
+    @Test fun `a server that keeps no history says so`() = phone {
+        login("family", "family-pw")
+        sendJson(ask("solar", "2026-12-26"))
+        assertContains(awaitType("DayUpdate"), """"day":null""")
+    }
+
+    @Test fun `a slow day holds up nothing, and the next question replaces it`() {
+        val stopped = CompletableDeferred<Unit>()
+        phone(days = { _, date ->
+            if (date.dayOfMonth == 26) try { awaitCancellation() } finally { stopped.complete(Unit) } else someDay
+        }) {
+            login("family", "family-pw")
+            awaitType("CarStateUpdate")
+            sendJson(ask("solar", "2026-12-26"))
+            sendJson("""{"type":"SetCharging","control":{"mode":"SOLAR","fixedAmps":16,"charging":false}}""")
+            energyManager.awaitCharging(false)
+            sendJson(ask("solar", "2026-12-27"))
+            assertContains(awaitType("DayUpdate"), "2026-12-27")
+            stopped.await()
+        }
+    }
+
+    @Test fun `what is not a date ends the connection`() = phone(days = { _, _ -> someDay }) {
+        login("family", "family-pw")
+        sendJson(ask("solar", "0001-01-01"))
+        assertEquals(CloseReason.Codes.PROTOCOL_ERROR.code, closeReason.await()?.code)
     }
 
     @Test fun `a message far larger than any real one ends the connection, also before login`() = phone {
@@ -125,7 +193,7 @@ class SocketsAuthTest {
         login("admin", "secret")
         awaitType("CarStateUpdate")
         login("family", "family-pw")
-        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false}""", awaitType("Authenticated"))
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false}""", awaitType("Authenticated"))
         awaitType("CarStateUpdate")
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertContains(awaitType("ModeUpdate"), "AUTO")

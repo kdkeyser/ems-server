@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.konektis.ems.R
 import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.ui.charger.ChargerScreen
 import io.konektis.ems.ui.components.EmsIcons
 import io.konektis.ems.ui.devices.DevicesScreen
@@ -48,7 +49,8 @@ enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
 fun DashboardScreen(
     vm: DashboardViewModel,
     connectionState: ConnectionState,
-    onSettingsClick: () -> Unit
+    onSettingsClick: () -> Unit,
+    onOpenDay: (DayItem) -> Unit,
 ) {
     val status by vm.statusState.collectAsStateWithLifecycle()
     val controlState by vm.controlState.collectAsStateWithLifecycle()
@@ -112,7 +114,7 @@ fun DashboardScreen(
                 Tab.Overview -> OverviewScreen(
                     state = status,
                     connected = connectionState is ConnectionState.Connected,
-                    onOpen = { selectedTab = it },
+                    onOpen = onOpenDay,
                 )
                 Tab.Charger -> ChargerScreen(
                     statusState = status,

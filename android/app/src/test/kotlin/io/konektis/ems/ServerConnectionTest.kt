@@ -5,7 +5,9 @@ import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.ManagerMode
+import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.settings.Settings
 import io.konektis.ems.data.settings.SettingsRepository
 import io.konektis.ems.data.ws.ControlWsClient
@@ -24,6 +26,8 @@ import io.ktor.websocket.readText
 import io.ktor.websocket.send
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -164,5 +168,26 @@ class ServerConnectionTest {
             withTimeout(LIMIT) { while (received.none { "SetMode" in it }) delay(20) }
             assertEquals(listOf("Authenticate", "SetMode"), received.map { Regex(""""type":"(\w+)"""").find(it)!!.groupValues[1] })
         }
+    }
+
+    @Test
+    fun `knows whether the server has history, and hands on the days it sends`() = withServer({
+        send("""{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":true}""")
+        for (frame in incoming) if (frame is Frame.Text && "GetDay" in frame.readText())
+            send("""{"type":"DayUpdate","item":"solar","date":"2026-12-26","day":null}""")
+    }) { repo ->
+        val client = ControlWsClient(repo, http())
+        withTimeout(LIMIT) { client.hasHistory.first { it } }
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { client.days.first() }
+        withTimeout(LIMIT) { client.connectionState.first { it is ControlState.Authenticated } }
+        client.send(ClientMessage.GetDay(DayItem.SOLAR, "2026-12-26"))
+        assertEquals(Message.DayUpdate(DayItem.SOLAR, "2026-12-26", null), withTimeout(LIMIT) { answer.await() })
+    }
+
+    @Test
+    fun `an older server doesn't say that it has history`() = withServer({ send(authenticated); record() }) { repo ->
+        val client = ControlWsClient(repo, http())
+        withTimeout(LIMIT) { client.connectionState.first { it is ControlState.Authenticated } }
+        assertEquals(false, client.hasHistory.value)
     }
 }

@@ -9,6 +9,9 @@ fun formatWatts(w: Int?): String {
     return if (a >= 1000) "${"%.1f".format(a / 1000f)} kW" else "$a W"
 }
 
+/** Formats an amount of energy: "640 Wh", or "6.4 kWh" from 1000 up. */
+fun formatEnergy(wh: Int): String = if (wh >= 1000) "${"%.1f".format(wh / 1000f)} kWh" else "$wh Wh"
+
 /** Whether a device's power reads as producing, consuming, or idle. */
 enum class PowerSign { PRODUCING, CONSUMING, IDLE }
 

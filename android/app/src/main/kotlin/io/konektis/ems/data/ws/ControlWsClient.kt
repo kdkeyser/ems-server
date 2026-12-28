@@ -14,10 +14,14 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -44,6 +48,14 @@ class ControlWsClient(
     // the server says so, so that others never see the switch.
     private val _canChangeMode = MutableStateFlow(false)
     val canChangeMode: StateFlow<Boolean> = _canChangeMode.asStateFlow()
+
+    /** Whether [ClientMessage.GetDay] is of use. An older server doesn't say so, and ends the connection when asked. */
+    private val _hasHistory = MutableStateFlow(false)
+    val hasHistory: StateFlow<Boolean> = _hasHistory.asStateFlow()
+
+    private val _days = MutableSharedFlow<Message.DayUpdate>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** The answers to [ClientMessage.GetDay], for whoever listens when they come. */
+    val days: SharedFlow<Message.DayUpdate> = _days.asSharedFlow()
 
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()
@@ -93,6 +105,7 @@ class ControlWsClient(
                             when (msg) {
                                 is Message.Authenticated -> {
                                     _canChangeMode.value = msg.canChangeMode
+                                    _hasHistory.value = msg.hasHistory
                                     commands = commandChannel
                                     _connectionState.value = ControlState.Authenticated
                                 }
@@ -105,6 +118,7 @@ class ControlWsClient(
                                     _chargerAmps.value = msg.amps ?: AmpRange()
                                     _chargerControl.value = msg.control
                                 }
+                                is Message.DayUpdate -> _days.tryEmit(msg)
                                 is Message.CarStateUpdate -> _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
                             }
                         }

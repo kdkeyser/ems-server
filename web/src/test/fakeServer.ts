@@ -22,7 +22,7 @@ const fakeConfig = (): ConfigResponse => ({
     },
     strategy: 'SurplusPriority',
     pollIntervalMs: 5000,
-    spareFromWatts: 1000,
+    spareFromWatts: 1000, peakFromWatts: 2500,
     ocpp: {
       heartbeatInterval: 60, callTimeoutSeconds: 30,
       acceptUnknownChargePoints: false, acceptUnknownIdTags: true, autoProbeOnBoot: true,

@@ -13,6 +13,9 @@ export type DeviceStatus = {
 /** Whether there is solar power to spare for starting a machine; see docs/power-to-spare.md. */
 export type Spare = { type: 'known'; watts: number; level: SpareLevel } | { type: 'unknown' };
 
+/** The highest quarter-hour of import this month; `expectedW` only while a new one is coming. See docs/monthly-peak.md. */
+export type GridPeak = { monthW: number; monthAt?: number | null; expectedW?: number | null };
+
 /** Solar is positive while producing; everywhere else positive is consuming and negative is producing. */
 export type Status = {
   devices: DeviceStatus[];
@@ -25,6 +28,8 @@ export type Status = {
   chargerConnection?: ChargerConnection | null;
   /** Missing without solar panels. */
   spare?: Spare | null;
+  /** Missing when the grid meter doesn't keep it. */
+  peak?: GridPeak | null;
 };
 
 /** What the server's /api/live sends; see LiveFeed.kt. */

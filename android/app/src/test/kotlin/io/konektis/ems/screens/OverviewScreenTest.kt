@@ -23,6 +23,7 @@ import io.konektis.ems.R
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
+import io.konektis.ems.data.model.GridPeak
 import io.konektis.ems.data.model.Spare
 import io.konektis.ems.data.model.SpareLevel
 import io.konektis.ems.data.model.StatusState
@@ -106,6 +107,36 @@ class OverviewScreenTest : ScreenTest() {
         open(with(Spare.Known(-1_800, enough = false, SpareLevel.SHORT)))
         shown("1,8 kW meer verbruik dan zonne-energie")
         shown("Warmtepomp")
+    }
+
+    // --- the highest quarter-hour of the month ---
+
+    private val warning = "Heading for a new monthly peak: 4.6 kW"
+    private fun heading(expectedW: Int?) = wholeHouse.copy(spare = Spare.Known(-5_200, enough = false, SpareLevel.SHORT), peak = GridPeak(3_900, 1796757300000, expectedW))
+
+    @Test fun `warns while a new peak is coming, with the drawing still on the screen`() {
+        open(heading(4_600))
+        shown(warning)
+        shown("This month so far: 3.9 kW")
+        shown("Using 5.2 kW more than solar")
+        shown("4.0 kW")
+    }
+
+    @Test fun `is quiet about the peak otherwise`() {
+        open(heading(null))
+        compose.onNodeWithText("month", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `a warning from before the connection was lost is gone`() {
+        open(heading(4_600), connected = false)
+        missing(warning)
+    }
+
+    @Test @Config(qualifiers = "nl-w411dp-h891dp")
+    fun `warns in Dutch`() {
+        open(heading(4_600))
+        shown("Op weg naar een nieuwe maandpiek: 4,6 kW")
+        shown("Deze maand tot nu: 3,9 kW")
     }
 
     // --- the drawing ---

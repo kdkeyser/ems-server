@@ -75,7 +75,7 @@ describe('energy', () => {
 
 describe('solar power to spare', () => {
   const drawing = () => screen.getByRole('list', { name: /Energy|Energie/ }).parentElement!;
-  const looks = () => [drawing().dataset.spare, drawing().lastElementChild!.textContent];
+  const looks = () => [drawing().dataset.spare, drawing().children[1]!.textContent];
 
   test('is said by the color behind the drawing, and by a line below it', async () => {
     const { live } = await home();
@@ -102,7 +102,7 @@ describe('solar power to spare', () => {
     const { live } = await home();
     live.status({ spare: null });
     expect(drawing().dataset.spare).toBeUndefined();
-    expect(drawing().childElementCount).toBe(1);
+    expect(drawing().textContent).not.toMatch(/solar power|spare/);
   });
 
   test('in Dutch', async () => {
@@ -112,6 +112,41 @@ describe('solar power to spare', () => {
     expect(looks()[1]).toBe('3,4 kW zonne-energie over');
     live.status({ spare: { type: 'known', watts: -1800, level: 'short' } });
     expect(looks()[1]).toBe('1,8 kW meer verbruik dan zonne-energie');
+  });
+});
+
+describe('the highest quarter-hour of the month', () => {
+  const month = { monthW: 3900, monthAt: Date.parse('2026-12-08T19:15:00Z') };
+  const warning = () => screen.queryByRole('status')?.textContent;
+
+  test('is below the drawing, with a warning only when a new one is coming', async () => {
+    const { live } = await home();
+    expect(screen.queryByText(/this month/)).toBeNull();
+    live.status({ peak: { ...month, expectedW: null } });
+    expect(screen.getByText('Highest quarter-hour this month: 3.9 kW, 8 December at 20:15')).toBeTruthy();
+    expect(warning()).toBeFalsy();
+    live.status({ peak: { ...month, expectedW: 4600 } });
+    expect(warning()).toContain('Heading for a new monthly peak: 4.6 kW');
+    expect(screen.getByText(/^Highest quarter-hour this month: 3.9 kW/)).toBeTruthy();
+  });
+
+  test('a warning from before the connection was lost is gone', async () => {
+    const { live } = await home();
+    live.status({ peak: { ...month, expectedW: 4600 } });
+    live.refusing = true;
+    live.drop();
+    await waitFor(() => expect(warning()).toBeFalsy());
+    expect(screen.getByText(/^Highest quarter-hour this month/)).toBeTruthy();
+  });
+
+  test('in Dutch, and without a time', async () => {
+    language('nl-BE');
+    const { live } = await home();
+    live.status({ peak: { ...month, expectedW: 4600 } });
+    expect(warning()).toContain('Op weg naar een nieuwe maandpiek: 4,6 kW');
+    expect(screen.getByText(/^Hoogste kwartier deze maand: 3,9 kW, 8 december.* 20:15$/)).toBeTruthy();
+    live.status({ peak: { monthW: 0, monthAt: null, expectedW: null } });
+    expect(screen.getByText('Hoogste kwartier deze maand: 0 W')).toBeTruthy();
   });
 });
 

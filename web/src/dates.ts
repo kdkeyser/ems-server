@@ -71,6 +71,10 @@ export function barName(period: HistoryPeriod, day: Day, long: boolean): string 
 export const clock = (date: Date): string =>
   new Intl.DateTimeFormat(language(), { timeZone: HOME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
 
+/** "8 December at 20:15", by the clock at home. */
+export const dayAndTime = (at: number): string =>
+  new Intl.DateTimeFormat(language() === 'nl' ? 'nl-BE' : 'en-GB', { timeZone: HOME_ZONE, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(at);
+
 /** The moment at which clocks at home show `text`, "2026-12-26T22:31", or undefined if it isn't one. */
 export function homeMoment(text: string | null): number | undefined {
   if (!text || !/^20\d\d-\d\d-\d\dT\d\d:\d\d$/.test(text)) return undefined;

@@ -46,7 +46,7 @@ export function ConfigurationPage() {
 
   const { config, version } = data;
   const canEdit = editable[data.source];
-  const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, spareFromWatts: config.spareFromWatts, ocpp: config.ocpp };
+  const settings: Values = { strategy: config.strategy, pollIntervalMs: config.pollIntervalMs, spareFromWatts: config.spareFromWatts, peakFromWatts: config.peakFromWatts, ocpp: config.ocpp };
   // How the server talks to any charger has a section of its own, though it is stored with the settings.
   const ocppFields = schema.settings.fields.find(({ name }) => name === 'ocpp')?.fields ?? [];
   const settingsFields = schema.settings.fields.filter(({ name }) => name !== 'ocpp');

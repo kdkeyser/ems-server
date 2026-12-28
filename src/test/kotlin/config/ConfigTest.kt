@@ -173,4 +173,13 @@ class ConfigTest {
         for (ok in listOf(100, 1_000, 20_000)) assertEquals(emptyList(), problems(ok))
         for (bad in listOf(99, 20_001, -1)) assertEquals(listOf("spareFromWatts" to ValidationCode.bad_range), problems(bad))
     }
+
+    @Test
+    fun `the limit for a warning about the peak must be realistic`() {
+        val config = loadConfig("/config.yaml", filePath = null)
+        assertEquals(2_500, config.peakFromWatts)
+        fun problems(watts: Int) = config.copy(peakFromWatts = watts).validate().map { it.field to it.code }
+        for (ok in listOf(1_000, 2_500, 20_000)) assertEquals(emptyList(), problems(ok))
+        for (bad in listOf(999, 20_001, -1)) assertEquals(listOf("peakFromWatts" to ValidationCode.bad_range), problems(bad))
+    }
 }

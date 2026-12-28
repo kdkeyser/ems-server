@@ -8,6 +8,7 @@ import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
+import io.konektis.ems.data.model.GridPeak
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.model.Spare
@@ -59,5 +60,6 @@ class WireFramesTest {
         assertEquals(listOf(900, -120, 300, 50, 0, null), status.run { listOf(totalSolarW, gridW, batteryW, batteryCharge, chargerW, heatpumpW) })
         assertEquals(ChargerConnection.NotConnected, status.chargerConnection)
         assertEquals(Spare.Known(2400, enough = true, SpareLevel.EXCESS), status.spare)
+        assertEquals(GridPeak(5817, 1796757300000, 6200), status.peak)
     }
 }

@@ -230,7 +230,7 @@ class ConfigApiTest {
     }
 
     @Test
-    fun `the power that is enough for a machine can be set, and older scripts may leave it out`() = testApplication {
+    fun `the limits for the color and the peak can be set, and older scripts may leave it out`() = testApplication {
         val service = service(ConfigSource.database)
         installApi(service)
         suspend fun save(more: String) = client.put("/api/config/settings") {
@@ -243,6 +243,8 @@ class ConfigApiTest {
         assertEquals(HttpStatusCode.OK, save(""))
         assertEquals(1_000, service.current().spareFromWatts)
         assertEquals(HttpStatusCode.UnprocessableEntity, save(""","spareFromWatts":99"""))
+        assertEquals(HttpStatusCode.OK, save(""","peakFromWatts":4000"""))
+        assertEquals(4_000, service.current().peakFromWatts)
     }
 
     @Test

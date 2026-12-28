@@ -130,6 +130,9 @@ enum class StrategyType { SurplusPriority, SimpleGridCompensation }
 
 const val SPARE_FROM_WATTS_DEFAULT = 1_000
 
+/** In Flanders, every month counts as at least this much. */
+const val PEAK_FROM_WATTS_DEFAULT = 2_500
+
 @Serializable
 data class Config(
     val grid: Grid,
@@ -144,6 +147,8 @@ data class Config(
     val pollIntervalMs: Long = 5_000,
     /** So much solar power to spare is enough to start a machine; see ems/SparePower.kt. */
     val spareFromWatts: Int = SPARE_FROM_WATTS_DEFAULT,
+    /** A new monthly peak is only worth a warning above this; see ems/PeakWatch.kt. */
+    val peakFromWatts: Int = PEAK_FROM_WATTS_DEFAULT,
 )
 
 /** Bootstrap/security fields are never taken from the DB document — always from the yaml file. */

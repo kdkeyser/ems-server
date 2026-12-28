@@ -92,6 +92,12 @@
     <string name="spare_short">Using %1$s more than solar</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
 
+    <!-- the highest quarter-hour of the month -->
+    <string name="peak_expected">Heading for a new monthly peak: %1$s</string>
+    <string name="peak_so_far">This month so far: %1$s</string>
+    <string name="peak_month">Highest quarter-hour this month: %1$s</string>
+    <string name="peak_month_at">Highest quarter-hour this month: %1$s, %2$s</string>
+
     <!-- settings -->
     <string name="settings_server">Server address</string>
     <string name="settings_server_hint">ems.kenas.be or 10.0.2.2:8080</string>

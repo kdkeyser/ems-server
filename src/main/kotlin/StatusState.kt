@@ -2,6 +2,7 @@ package io.konektis
 
 import io.konektis.devices.Watt
 import io.konektis.devices.charger.ChargerConnection
+import io.konektis.ems.GridPeak
 import io.konektis.ems.Spare
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -57,8 +58,10 @@ data class StatusState(
     val chargerConnection: ChargerConnection? = null,
     /** Null without solar panels. */
     val spare: Spare? = null,
+    /** Null when the grid meter doesn't keep it. */
+    val peak: GridPeak? = null,
 )
 
-/** Adds what the energy manager says about the power to spare; the readings themselves come from the DataCollector. */
-fun withSpare(status: Flow<StatusState?>, spare: Flow<Spare?>): Flow<StatusState?> =
-    combine(status, spare) { statusNow, spareNow -> statusNow?.copy(spare = spareNow) }
+/** Adds what the energy manager says about the power to spare and the peak of the month; the readings themselves come from the DataCollector. */
+fun withAdvice(status: Flow<StatusState?>, spare: Flow<Spare?>, peak: Flow<GridPeak?>): Flow<StatusState?> =
+    combine(status, spare, peak) { statusNow, spareNow, peakNow -> statusNow?.copy(spare = spareNow, peak = peakNow) }

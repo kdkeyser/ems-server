@@ -171,6 +171,17 @@ describe('settings', () => {
     expect(server.config.config.spareFromWatts).toBe(1500);
   });
 
+  test('change from when the peak is worth a warning', async () => {
+    const { server, user } = await setup();
+    await user.click(section('Settings').getByRole('button', { name: 'Change' }));
+    const limit = (await dialog()).getByRole('textbox', { name: /^Warn about a new monthly peak above \(W\)/ });
+    await user.clear(limit);
+    await user.type(limit, '4000');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await closed();
+    expect(server.config.config.peakFromWatts).toBe(4000);
+  });
+
   test('change how the server talks to chargers, in a section of its own below the charger', async () => {
     const { server, user } = await setup((s) => { s.config.config.spareFromWatts = 1500; });
     const name = 'Charger connection (OCPP)';

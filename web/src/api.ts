@@ -31,7 +31,7 @@ export type ConfigSchema = { grid: ObjectSchema; settings: ObjectSchema; deviceK
 export type ConfigResponse = {
   source: ConfigSource;
   version: number;
-  config: { grid: Values; devices: Record<DeviceKind, (Values & { name: string })[]>; ocpp: Values; strategy: string; pollIntervalMs: number; spareFromWatts: number };
+  config: { grid: Values; devices: Record<DeviceKind, (Values & { name: string })[]>; ocpp: Values; strategy: string; pollIntervalMs: number; spareFromWatts: number; peakFromWatts: number };
 };
 /** `at`: microseconds since 1970, different for every line. `part`: the class that logged it. */
 export type LogLine = { at: number; level: LogLevel; part: string; message: string; details: string | null };

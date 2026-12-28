@@ -93,8 +93,8 @@ private fun carWords(state: StatusState): Int = when (state.chargerConnection) {
 
 /**
  * Where power comes from and goes to right now, with one circle for each kind of device the house has. The
- * house's own number is everything it uses, car and heat pump included. Dots move the way the power goes, unless
- * the readings are old ([live] is false). A tap on anything calls [onOpen].
+ * house's own number is everything it uses, car and heat pump included. Green brings power and red uses it. Dots
+ * move the way it goes, unless the readings are old ([live] is false). A tap on anything calls [onOpen].
  */
 @Composable
 fun EnergyFlowDiagram(state: StatusState, live: Boolean, onOpen: (DayItem) -> Unit, modifier: Modifier = Modifier) {
@@ -130,7 +130,7 @@ fun EnergyFlowDiagram(state: StatusState, live: Boolean, onOpen: (DayItem) -> Un
             Canvas(Modifier.matchParentSize()) {
                 for (node in nodes) {
                     val direction = flowFromHouse(node.category, node.watts)
-                    if (direction != FlowDirection.NONE) drawFlow(line(node.item, centerX(node.item), middle, sizes), ems.of(node.item), direction, moved.value)
+                    if (direction != FlowDirection.NONE) drawFlow(line(node.item, centerX(node.item), middle, sizes), ems.of(powerSign(node.category, node.watts)), direction, moved.value)
                 }
             }
 
@@ -140,13 +140,13 @@ fun EnergyFlowDiagram(state: StatusState, live: Boolean, onOpen: (DayItem) -> Un
                 val devices = state.devices.filter { it.category == node.category }
                 val offline = devices.filter { it.health is DeviceHealth.Offline }
                 val open = Modifier.clip(RoundedCornerShape(24.dp)).clickable { onOpen(node.item) }
-                val active = node.watts != null && node.watts != 0
+                val sign = powerSign(node.category, node.watts)
                 val texts = @Composable { align: TextAlign ->
                     if (offline.size == devices.size) {
                         Text(stringResource(R.string.status_offline), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
                         Explains(node.name, align)
                     } else {
-                        Text(formatWatts(node.watts), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Text(formatWatts(node.watts), color = ems.of(sign), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         Explains(node.name, align)
                         // Only inverters come in numbers, and there is room next to theirs.
                         if (offline.isEmpty()) Explains(stringResource(node.words), align)
@@ -162,7 +162,7 @@ fun EnergyFlowDiagram(state: StatusState, live: Boolean, onOpen: (DayItem) -> Un
                         Modifier.offset(x = x - sizes.circle / 2, y = SOLAR_Y - sizes.circle / 2).widthIn(max = width - x + sizes.circle / 2).then(open).padding(end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ItemIcon(node.item, sizes.circle, active = active, ring = 3.dp)
+                        ItemIcon(node.item, sizes.circle, sign = sign, ring = 3.dp)
                         Column { texts(TextAlign.Start) }
                     }
                     DayItem.GRID, DayItem.BATTERY, DayItem.HOUSE, DayItem.CHARGER, DayItem.HEAT_PUMP -> {
@@ -172,7 +172,7 @@ fun EnergyFlowDiagram(state: StatusState, live: Boolean, onOpen: (DayItem) -> Un
                             Modifier.offset(x = x - nodeWidth / 2, y = (if (nextToHouse) ROW_Y else BELOW_Y) - sizes.circle / 2).width(nodeWidth).then(open),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ItemIcon(node.item, sizes.circle, active = active, ring = 3.dp)
+                            ItemIcon(node.item, sizes.circle, sign = sign, ring = 3.dp)
                             Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { texts(TextAlign.Center) }
                         }
                     }
@@ -191,7 +191,8 @@ private fun House(power: String, modifier: Modifier, onClick: () -> Unit) {
     val name = stringResource(R.string.flow_home)
     Surface(
         onClick, modifier.semantics { contentDescription = name },
-        shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.primary,
+        // Not green or red: those tell what a device does.
+        shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
             Icon(EmsIcons.House, contentDescription = null, modifier = Modifier.size(30.dp))

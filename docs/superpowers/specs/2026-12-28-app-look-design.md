@@ -6,8 +6,10 @@ text, and red for everything that uses power, also for a battery that charges fr
 **Koen chose** the mock-ups of 28 December 2026, structure included.
 
 **Decisions**
-- Each device has a color of its own, close to those of the web app's charts. Green, grey and red only say whether it is
-  a good moment to start a machine; the error color is for a warning and for what is offline.
+- Green brings power and red uses it, on Home and in the list of devices, as before. A color for each device was tried
+  there and undone: Koen missed at a glance what produces and what uses. The device colors, close to those of the web
+  app's charts, are for the day charts only. The house is neutral.
+- The background of the drawing says whether it is a good moment to start a machine.
 - One set of line icons, drawn for this app (`EmsIcons.kt`), and a new app icon.
 - Manrope as font (SIL Open Font License, in `android/licenses/`).
 - Home: the drawing keeps its places and its colored background. The line about spare power is above it, dots move the

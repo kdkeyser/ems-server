@@ -25,6 +25,7 @@ fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = 
     val ems = LocalEmsColors.current
     val health = device.health
     val online = health is DeviceHealth.Online
+    val sign = powerSign(device.category, (health as? DeviceHealth.Online)?.powerW)
 
     Card(
         modifier = modifier
@@ -37,7 +38,7 @@ fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ItemIcon(itemOf(device.category), size = 40.dp, active = online)
+            ItemIcon(itemOf(device.category), size = 40.dp, sign = sign)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -54,6 +55,7 @@ fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = 
             if (health is DeviceHealth.Online) {
                 Text(
                     text = formatWatts(health.powerW),
+                    color = ems.of(sign),
                     style = MaterialTheme.typography.titleSmall,
                 )
             }

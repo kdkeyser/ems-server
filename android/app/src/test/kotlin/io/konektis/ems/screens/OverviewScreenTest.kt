@@ -183,6 +183,22 @@ class OverviewScreenTest : ScreenTest() {
         shown("not connected")
     }
 
+    private fun colorOf(text: String): Color {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(text), useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        return layouts.single().layoutInput.style.color
+    }
+
+    @Test @Config(qualifiers = "en-w411dp-h891dp-notnight")
+    fun `green brings power and red uses it`() {
+        open(wholeHouse.copy(totalSolarW = 4_000, gridW = -640, batteryW = 1_300, chargerW = 1_400, heatpumpW = 0))
+        assertEquals(LightEmsColors.producing, colorOf("4.0 kW"), "solar")
+        assertEquals(LightEmsColors.producing, colorOf("640 W"), "export")
+        assertEquals(LightEmsColors.consuming, colorOf("1.3 kW"), "a battery that charges")
+        assertEquals(LightEmsColors.consuming, colorOf("1.4 kW"), "car")
+        assertEquals(LightEmsColors.quiet, colorOf("0 W"), "heat pump")
+    }
+
     // --- today ---
 
     @Test fun `has the totals of today`() {

@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.ui.components.PowerSign
 
 // ---- Material's roles. All that the app uses are named, as the defaults are lilac. ----
 
@@ -39,13 +40,21 @@ val DarkColors = darkColorScheme(
 // ---- What Material has no role for ----
 
 data class EmsColors(
-    // One for each device, close to those of the web app's charts. They mark a device, never say whether something is good.
+    // What a device does with power: bring it or use it. Readable as text on each background below (contrast 4.5).
+    val producing: Color, val consuming: Color,
+    // One for each device, close to those of the web app's charts. For the chart of its day only.
     val solar: Color, val grid: Color, val battery: Color, val house: Color, val charger: Color, val heatPump: Color,
     /** Text that explains, next to text that tells. */
     val quiet: Color,
     // Behind the drawing: whether it is a good moment to start a machine. Text must stay readable on each (contrast 4.5).
     val excessBg: Color, val balancedBg: Color, val shortBg: Color,
 ) {
+    fun of(sign: PowerSign): Color = when (sign) {
+        PowerSign.PRODUCING -> producing
+        PowerSign.CONSUMING -> consuming
+        PowerSign.IDLE -> quiet
+    }
+
     fun of(item: DayItem): Color = when (item) {
         DayItem.SOLAR -> solar
         DayItem.GRID -> grid
@@ -57,6 +66,7 @@ data class EmsColors(
 }
 
 val LightEmsColors = EmsColors(
+    producing = Color(0xFF166534), consuming = Color(0xFFB91C1C),
     solar = Color(0xFFE59A00), grid = Color(0xFF257DE0), battery = Color(0xFF00A684),
     house = Color(0xFF6A4CE2), charger = Color(0xFFD9559A), heatPump = Color(0xFFEC6A2C),
     quiet = Color(0xFF4B5B54),
@@ -64,6 +74,7 @@ val LightEmsColors = EmsColors(
 )
 
 val DarkEmsColors = EmsColors(
+    producing = Color(0xFF34D399), consuming = Color(0xFFFF8A80),
     solar = Color(0xFFF2B233), grid = Color(0xFF5AA5F5), battery = Color(0xFF2CCBA6),
     house = Color(0xFFA897F5), charger = Color(0xFFEE7FAC), heatPump = Color(0xFFF58A54),
     quiet = Color(0xFFA9B8B1),

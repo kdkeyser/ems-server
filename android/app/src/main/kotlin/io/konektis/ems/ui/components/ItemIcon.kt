@@ -15,13 +15,13 @@ import androidx.compose.ui.unit.dp
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.ui.theme.LocalEmsColors
 
-/** An icon in a ring of the item's own color, or a grey ring when nothing happens there. The name is always next to it. */
+/** An icon in a ring that tells whether it uses power or brings it. The name is always next to it. */
 @Composable
-fun ItemIcon(item: DayItem?, size: Dp, modifier: Modifier = Modifier, active: Boolean = true, ring: Dp = 2.dp) = Surface(
+fun ItemIcon(item: DayItem?, size: Dp, sign: PowerSign, modifier: Modifier = Modifier, ring: Dp = 2.dp) = Surface(
     modifier = modifier.size(size),
     shape = CircleShape,
     color = MaterialTheme.colorScheme.surfaceContainer,
-    border = BorderStroke(ring, if (item != null && active) LocalEmsColors.current.of(item) else MaterialTheme.colorScheme.outlineVariant),
+    border = BorderStroke(ring, if (sign == PowerSign.IDLE) MaterialTheme.colorScheme.outlineVariant else LocalEmsColors.current.of(sign)),
 ) {
     Box(contentAlignment = Alignment.Center) {
         Icon(item?.let(::iconOf) ?: EmsIcons.UnknownDevice, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(size * 0.45f))

@@ -1,7 +1,9 @@
 package io.konektis.ems.ui.dashboard
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
@@ -16,29 +18,36 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.konektis.ems.R
 import io.konektis.ems.data.ConnectionState
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.charger.ChargerScreen
 import io.konektis.ems.ui.components.EmsIcons
-import io.konektis.ems.ui.devices.DevicesScreen
+import io.konektis.ems.ui.components.itemOf
+import io.konektis.ems.ui.day.DayViewModel
+import io.konektis.ems.ui.day.HistoryScreen
 import io.konektis.ems.ui.overview.OverviewScreen
 
 enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Overview(R.string.tab_overview, EmsIcons.House),
     Charger(R.string.tab_charger, EmsIcons.Car),
-    Devices(R.string.tab_devices, EmsIcons.Devices),
+    History(R.string.tab_history, EmsIcons.History),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,17 +55,18 @@ enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
 fun DashboardScreen(
     vm: DashboardViewModel,
     connectionState: ConnectionState,
-    onSettingsClick: () -> Unit,
-    onOpenDay: (DayItem) -> Unit,
+    history: DayViewModel,
+    onSystem: () -> Unit,
+    onSignIn: () -> Unit,
 ) {
     val status by vm.statusState.collectAsStateWithLifecycle()
     val controlState by vm.controlState.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
-    val canChangeMode by vm.canChangeMode.collectAsStateWithLifecycle()
     val chargerControl by vm.chargerControl.collectAsStateWithLifecycle()
     val chargerAmps by vm.chargerAmps.collectAsStateWithLifecycle()
     val carBattery by vm.carBattery.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Overview) }
+    BackHandler(enabled = selectedTab != Tab.Overview) { selectedTab = Tab.Overview }
 
     val statusBanner: String? = when (connectionState) {
         is ConnectionState.Connected -> null
@@ -69,14 +79,16 @@ fun DashboardScreen(
             TopAppBar(
                 title = { Text(stringResource(selectedTab.labelRes)) },
                 actions = {
-                    IconButton(onClick = onSettingsClick) {
-                        Icon(EmsIcons.Settings, contentDescription = stringResource(R.string.settings_title))
+                    IconButton(onClick = onSystem) {
+                        Icon(EmsIcons.Settings, contentDescription = stringResource(R.string.system_title))
                     }
                 }
             )
         },
         bottomBar = {
-            NavigationBar {
+            // The names have to fit next to each other.
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { NavigationBar {
                 Tab.entries.forEach { tab ->
                     val label = stringResource(tab.labelRes)
                     NavigationBarItem(
@@ -86,7 +98,7 @@ fun DashboardScreen(
                         onClick = { selectedTab = tab }
                     )
                 }
-            }
+            } }
         }
     ) { paddingValues ->
         Column(Modifier.padding(paddingValues)) {
@@ -97,43 +109,52 @@ fun DashboardScreen(
             ) {
                 Text(statusBanner, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
             }
-            val signedOut = controlState is ControlState.Unauthenticated
-            if (signedOut) SignInCard()
-            // Only for those who can change it; to others the mode is of no use.
-            val showMode = canChangeMode && !signedOut
+            if (controlState is ControlState.Unauthenticated) SignInCard(onSignIn)
             when (selectedTab) {
                 Tab.Overview -> {
                     val today by vm.today.collectAsStateWithLifecycle()
                     OverviewScreen(
-                    state = status,
-                    connected = connectionState is ConnectionState.Connected,
-                    onOpen = onOpenDay,
-                    today = today,
-                )
+                        state = status,
+                        connected = connectionState is ConnectionState.Connected,
+                        onOpen = { item -> history.open(item); selectedTab = Tab.History },
+                        today = today,
+                    )
                 }
-                Tab.Charger -> ChargerScreen(
-                    statusState = status,
-                    controlState = controlState,
-                    chargerControl = chargerControl,
-                    mode = mode,
-                    carBattery = carBattery,
-                    amps = chargerAmps,
-                    onSetCharging = vm::setCharging
-                )
-                Tab.Devices -> DevicesScreen(
-                    state = status,
-                    modeCard = if (showMode) {
-                        { ModeCard(controlState = controlState, mode = mode, onSetMode = vm::setMode) }
-                    } else null,
-                )
+                Tab.Charger -> {
+                    val today by vm.today.collectAsStateWithLifecycle()
+                    ChargerScreen(
+                        statusState = status,
+                        controlState = controlState,
+                        chargerControl = chargerControl,
+                        mode = mode,
+                        carBattery = carBattery,
+                        amps = chargerAmps,
+                        chargedWh = today?.chargedWh,
+                        onSetCharging = vm::setCharging,
+                    )
+                }
+                Tab.History -> {
+                    val day by history.state.collectAsStateWithLifecycle()
+                    LaunchedEffect(history) { history.keepCurrent() }
+                    HistoryScreen(day, itemsOf(status), history::select, history::earlier, history::later, history::tryAgain)
+                }
             }
         }
     }
 }
 
+/** What this house has, or everything as long as that isn't known. */
+private fun itemsOf(status: StatusState?): List<DayItem> {
+    val present = status?.devices.orEmpty().mapNotNull { itemOf(it.category) }.toSet()
+    return DayItem.entries.filter { present.isEmpty() || it in present || it == DayItem.HOUSE }
+}
+
 @Composable
-private fun SignInCard() {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(stringResource(R.string.sign_in_hint), fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+private fun SignInCard(onClick: () -> Unit) {
+    Card(onClick, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.sign_in_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Icon(EmsIcons.Forward, contentDescription = null)
+        }
     }
 }

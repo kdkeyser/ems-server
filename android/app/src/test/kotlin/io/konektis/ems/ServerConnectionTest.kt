@@ -140,7 +140,8 @@ class ServerConnectionTest {
 
         visible.value = false
         withTimeout(LIMIT) { while (ended.get() < 2) delay(20) }
-        assertEquals(false, control.send(ClientMessage.SetMode(ManagerMode.MANUAL)))
+        // The server can know it a moment before the app does.
+        withTimeout(LIMIT) { while (control.send(ClientMessage.SetMode(ManagerMode.MANUAL))) delay(20) }
         delay(1_500) // longer than the first wait before a new attempt
         assertEquals(2, connections.get())
 

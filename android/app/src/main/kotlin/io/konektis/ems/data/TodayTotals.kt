@@ -22,7 +22,7 @@ typealias AskDay = suspend (item: DayItem, date: String) -> Message.DayUpdate?
 val RENEW_AFTER = 5.minutes
 
 /** In watt-hours, since midnight. Null: no readings, or no such device. [usedAtLeast]: the house wasn't known all the time. */
-data class TodayTotals(val producedWh: Int?, val usedWh: Int?, val usedAtLeast: Boolean, val importedWh: Int?)
+data class TodayTotals(val producedWh: Int?, val usedWh: Int?, val usedAtLeast: Boolean, val importedWh: Int?, val chargedWh: Int? = null)
 
 /** The totals of today, again and again while someone looks. Null when the server keeps no history. */
 fun todayTotals(
@@ -35,10 +35,10 @@ fun todayTotals(
             if (signedIn && !history) emit(null)
             while (signedIn && history) {
                 val date = "${today()}"
-                val (solar, house, grid) = listOf(DayItem.SOLAR, DayItem.HOUSE, DayItem.GRID).map<DayItem, DayPower?> { ask(it, date)?.day }
+                val (solar, house, grid, car) = listOf(DayItem.SOLAR, DayItem.HOUSE, DayItem.GRID, DayItem.CHARGER).map<DayItem, DayPower?> { ask(it, date)?.day }
                 // All of the same moment, or the ones before.
-                if (solar != null && house != null && grid != null)
-                    emit(TodayTotals(solar.positiveWh, house.positiveWh, house.missingMinutes > 0, grid.positiveWh))
+                if (solar != null && house != null && grid != null && car != null)
+                    emit(TodayTotals(solar.positiveWh, house.positiveWh, house.missingMinutes > 0, grid.positiveWh, car.positiveWh))
                 delay(RENEW_AFTER)
             }
         }

@@ -31,7 +31,7 @@ class TodayTotalsTest {
         val collecting = launch {
             todayTotals(connection, hasHistory, { today }) { item, date ->
                 asked += "$item $date"
-                val wh = when (item) { DayItem.SOLAR -> 14_200; DayItem.HOUSE -> 11_800; DayItem.GRID -> 3_100; else -> error("not needed: $item") }
+                val wh = when (item) { DayItem.SOLAR -> 14_200; DayItem.HOUSE -> 11_800; DayItem.GRID -> 3_100; DayItem.CHARGER -> 8_200; else -> error("not needed: $item") }
                 Message.DayUpdate(item, date, if (fails) null else DayPower(0, 300, listOf(1), wh, 0, missingMinutes = if (item == DayItem.HOUSE) 20 else 0))
             }.toList(totals)
         }
@@ -40,17 +40,17 @@ class TodayTotalsTest {
         collecting.cancel()
     }
 
-    private val known = TodayTotals(14_200, 11_800, usedAtLeast = true, 3_100)
+    private val known = TodayTotals(14_200, 11_800, usedAtLeast = true, 3_100, 8_200)
 
-    @Test fun `adds what was produced, used and imported today`() = test {
+    @Test fun `adds what was produced, used, imported and charged today`() = test {
         assertEquals(listOf<TodayTotals?>(known), totals)
-        assertEquals(listOf("SOLAR 2026-12-28", "HOUSE 2026-12-28", "GRID 2026-12-28"), asked)
+        assertEquals(listOf("SOLAR 2026-12-28", "HOUSE 2026-12-28", "GRID 2026-12-28", "CHARGER 2026-12-28"), asked)
     }
 
     @Test fun `renews them every 5 minutes, also past midnight`() = test {
         today = LocalDate.parse("2026-12-29")
         advanceTimeBy(5 * 60_000L); runCurrent()
-        assertEquals("GRID 2026-12-29", asked.last())
+        assertEquals("CHARGER 2026-12-29", asked.last())
     }
 
     @Test fun `keeps the last ones when a renewal fails`() = test {
@@ -65,7 +65,7 @@ class TodayTotalsTest {
             assertEquals(emptyList(), asked)
             connection.value = ControlState.Authenticated
             runCurrent()
-            assertEquals(3, asked.size)
+            assertEquals(4, asked.size)
             hasHistory.value = false
             runCurrent()
             assertEquals(null, totals.last())

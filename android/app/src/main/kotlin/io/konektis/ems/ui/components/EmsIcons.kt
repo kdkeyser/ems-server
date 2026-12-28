@@ -31,8 +31,7 @@ object EmsIcons {
     val HeatPumpFan = lines("HeatPumpFan", HEAT_PUMP_FAN)
     /** A box on the wall with its cable. */
     val Charger = lines("Charger", "M6 3h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM10 7l-2 4.5h3L9 16M15 15h2.5a1.5 1.5 0 0 0 1.5-1.5V8M17 5v3h4V5")
-    val Charging = lines("Charging", "M13 3L6 13.5h5L10 21l8-11h-5.5z")
-    val Devices = lines("Devices", "M5.5 4h3A1.5 1.5 0 0 1 10 5.5v3A1.5 1.5 0 0 1 8.5 10h-3A1.5 1.5 0 0 1 4 8.5v-3A1.5 1.5 0 0 1 5.5 4zM15.5 4h3A1.5 1.5 0 0 1 20 5.5v3A1.5 1.5 0 0 1 18.5 10h-3A1.5 1.5 0 0 1 14 8.5v-3A1.5 1.5 0 0 1 15.5 4zM5.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3A1.5 1.5 0 0 1 8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3A1.5 1.5 0 0 1 5.5 14zM15.5 14h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5v-3a1.5 1.5 0 0 1 1.5-1.5z")
+    val History = lines("History", "M5 20v-6M10 20V9M15 20v-8M20 20V4")
     val Settings = lines("Settings", "M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20M13.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M5.5 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0")
     val UnknownDevice = lines("UnknownDevice", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8M12 16.6v.1")
     val Warning = lines("Warning", "M12 4l9 16H3zM12 10v4.5M12 17.3v.1")

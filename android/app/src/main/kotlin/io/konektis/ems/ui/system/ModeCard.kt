@@ -1,4 +1,4 @@
-package io.konektis.ems.ui.dashboard
+package io.konektis.ems.ui.system
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,9 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ManagerMode
@@ -38,23 +36,16 @@ fun ModeCard(
     mode: ManagerMode?,
     onSetMode: (ManagerMode) -> Unit,
 ) {
-    val ems = LocalEmsColors.current
     var confirmManual by rememberSaveable { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(),
-    ) {
+    Card(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
-                val subtitle = stringResource(when (controlState) {
+                val explanation = when (controlState) {
                     is ControlState.Connecting -> R.string.conn_connecting
                     is ControlState.Unauthenticated, is ControlState.Disconnected -> R.string.conn_disconnected
                     is ControlState.Authenticated -> when (mode) {
@@ -62,17 +53,9 @@ fun ModeCard(
                         ManagerMode.AUTO -> R.string.ems_mode_auto_subtitle
                         ManagerMode.MANUAL -> R.string.ems_mode_manual_subtitle
                     }
-                })
-                Text(
-                    when (mode) {
-                        ManagerMode.AUTO -> stringResource(R.string.ems_mode_auto)
-                        ManagerMode.MANUAL -> stringResource(R.string.ems_mode_manual)
-                        null -> "—"
-                    },
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(subtitle, fontSize = 12.sp, color = ems.quiet, modifier = Modifier.padding(top = 2.dp))
+                }
+                Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(explanation), style = MaterialTheme.typography.bodySmall, color = LocalEmsColors.current.quiet)
             }
             Switch(
                 checked = mode == ManagerMode.AUTO,

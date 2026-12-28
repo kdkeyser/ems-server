@@ -84,7 +84,7 @@ There is no address for raw readings: for those, use Grafana ([adding-grafana-da
 
 ## The days in the phone app
 
-A tap on a box of the app's Overview opens the day of that item. The app asks for it on `/ws`, where it is signed in:
+A tap on an item on the app's Home opens its day, on the History tab. The app asks for it on `/ws`, where it is signed in:
 only `/ws` and `/status-ws` can be reached from outside the home.
 
 - `Authenticated` has `hasHistory`: whether the server keeps history. The app doesn't ask a server that doesn't say so.

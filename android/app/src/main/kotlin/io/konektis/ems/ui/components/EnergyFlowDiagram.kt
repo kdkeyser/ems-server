@@ -77,7 +77,7 @@ private val GAP = 5.dp
 private val BEND = 20.dp
 private val LINE = 4.dp
 private val DOTS_APART = 12.dp
-/** Larger text wouldn't fit around the circles. The same numbers are on the Devices tab, in any size. */
+/** Larger text wouldn't fit around the circles. The same numbers are on the System screen, in any size. */
 private const val LARGEST_FONT_SCALE = 1.2f
 
 /** One circle of the drawing: all devices of a [category] together. [words] say what they do now, for who can't see the icon. */

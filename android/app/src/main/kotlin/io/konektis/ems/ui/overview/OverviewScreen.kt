@@ -1,5 +1,6 @@
 package io.konektis.ems.ui.overview
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,7 @@ private val WIDEST = 500.dp
 
 /**
  * The first screen, to be understood at a glance: the color behind the drawing tells whether this is a good
- * moment to start a machine. A tap on anything in it opens its day; the separate devices are on another tab.
+ * moment to start a machine. A tap on anything in it opens its day; the separate devices are on the System screen.
  * Without a connection the last readings stay readable but look old, and are no advice for now.
  */
 @Composable
@@ -123,21 +124,25 @@ private fun NewPeak(expectedW: Int, monthW: Int) {
 private fun Today(today: TodayTotals) {
     val totals = listOf(
         today.producedWh to R.string.today_produced,
-        today.usedWh to if (today.usedAtLeast) R.string.today_used_at_least else R.string.today_used,
+        today.usedWh to R.string.today_used,
         today.importedWh to R.string.today_imported,
     )
     if (totals.all { (wh) -> wh == null }) return
+
+    @Composable
+    fun nameOf(@StringRes name: Int) = stringResource(name).let { if (name == R.string.today_used && today.usedAtLeast) stringResource(R.string.day_at_least, it) else it }
+
     Surface(Modifier.widthIn(max = WIDEST).fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.today), style = MaterialTheme.typography.labelSmall)
             // Large text has no room for three next to each other.
             if (LocalDensity.current.fontScale > 1.15f) for ((wh, name) in totals) { if (wh != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(name), style = MaterialTheme.typography.bodySmall, color = LocalEmsColors.current.quiet, modifier = Modifier.weight(1f))
+                Text(nameOf(name), style = MaterialTheme.typography.bodySmall, color = LocalEmsColors.current.quiet, modifier = Modifier.weight(1f))
                 Text(formatEnergy(wh), style = MaterialTheme.typography.titleMedium)
             } } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for ((wh, name) in totals) if (wh != null) Column(Modifier.weight(1f)) {
                     Text(formatEnergy(wh), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(name), style = MaterialTheme.typography.labelMedium, color = LocalEmsColors.current.quiet)
+                    Text(nameOf(name), style = MaterialTheme.typography.labelMedium, color = LocalEmsColors.current.quiet)
                 }
             }
         }

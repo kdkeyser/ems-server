@@ -1,6 +1,14 @@
 package io.konektis.ems.screens
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -14,10 +22,14 @@ import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
+import io.konektis.ems.ui.day.DayViewModel
+import io.konektis.ems.ui.system.SystemScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Test
@@ -30,51 +42,61 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     private val connection = MutableStateFlow<ControlState>(ControlState.Authenticated)
 
-    private fun open(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
+    private var signIns = 0
+    private lateinit var back: OnBackPressedDispatcher
+    private var asked = mutableListOf<DayItem>()
+
+    private fun model(admin: Boolean, controlState: ControlState): DashboardViewModel {
         connection.value = controlState
-        val vm = DashboardViewModel(
-            statusFlow = flowOf(StatusState(emptyList(), null, null, null, null, chargerW = 0, null, ChargerConnection.Connected)),
+        return DashboardViewModel(
+            statusFlow = flowOf(StatusState(listOf(online("heatpump", DeviceCategory.HEAT_PUMP)), null, null, null, null, chargerW = 0, 110, ChargerConnection.Connected)),
             controlState = connection,
             mode = mode,
             canChangeMode = MutableStateFlow(admin),
             chargerControl = MutableStateFlow(ChargerControl(charging = false)),
             sendCommand = { sent += it },
         )
-        show { DashboardScreen(vm, ConnectionState.Connected, onSettingsClick = {}, onOpenDay = {}) }
     }
 
-    /** The switch is on the Devices tab. */
-    private fun openDevices(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
-        open(admin, controlState)
-        openTab(R.string.tab_devices)
+    private fun open(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
+        val vm = model(admin, controlState)
+        val history = DayViewModel(connection, MutableStateFlow(true)) { item, _ -> asked += item; null }
+        show {
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            DashboardScreen(vm, ConnectionState.Connected, history, onSystem = {}, onSignIn = { signIns++ })
+        }
+    }
+
+    private fun openSystem(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
+        val vm = model(admin, controlState)
+        show { SystemScreen(vm, onServer = {}, onBack = {}) }
     }
 
     private val switch get() = compose.onNode(isToggleable())
 
     private fun assertNoMode() {
-        for (shown in listOf(R.string.ems_mode_label, R.string.ems_mode_auto, R.string.ems_mode_manual))
-            compose.onNodeWithText(text(shown)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.ems_mode_label)).assertDoesNotExist()
         switch.assertDoesNotExist()
     }
 
     @Test
     fun `a normal user sees nothing about the mode`() {
-        openDevices(admin = false)
+        openSystem(admin = false)
         assertNoMode()
         compose.onNodeWithText(text(R.string.sign_in_hint)).assertDoesNotExist()
     }
 
     @Test
     fun `nothing about the mode appears while a normal user connects or is disconnected`() {
-        openDevices(admin = false, controlState = ControlState.Connecting)
+        openSystem(admin = false, controlState = ControlState.Connecting)
         assertNoMode()
     }
 
     @Test
     fun `an admin who loses the connection keeps the card, without a working switch`() {
-        openDevices(admin = true, controlState = ControlState.Disconnected())
-        compose.onNodeWithText(text(R.string.ems_mode_auto)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.conn_disconnected)).assertIsDisplayed()
+        openSystem(admin = true, controlState = ControlState.Disconnected())
+        compose.onNodeWithText(text(R.string.ems_mode_label)).assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.conn_disconnected)).assertCountEquals(2) // the card and the server
         switch.assertIsNotEnabled()
     }
 
@@ -97,7 +119,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `turning the phone keeps the question about manual open`() {
-        openDevices(admin = true)
+        openSystem(admin = true)
         switch.performClick()
         turnPhone()
         compose.onNodeWithText(text(R.string.manual_dialog_title)).assertIsDisplayed()
@@ -106,7 +128,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `the question about manual can't be confirmed once the connection is lost`() {
-        openDevices(admin = true)
+        openSystem(admin = true)
         switch.performClick()
         connection.value = ControlState.Disconnected()
         compose.onNodeWithText(text(R.string.manual_dialog_confirm)).assertIsNotEnabled()
@@ -116,7 +138,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `an admin confirms before switching to manual`() {
-        openDevices(admin = true)
+        openSystem(admin = true)
         switch.assertIsEnabled().performClick()
         assertEquals(emptyList(), sent)
         compose.onNodeWithText(text(R.string.manual_dialog_confirm)).performClick()
@@ -126,7 +148,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     @Test
     fun `cancelling the confirmation changes nothing`() {
-        openDevices(admin = true)
+        openSystem(admin = true)
         switch.performClick()
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         compose.onNodeWithText(text(R.string.manual_dialog_title)).assertDoesNotExist()
@@ -137,16 +159,17 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Test
     fun `an admin goes back to automatic without a confirmation`() {
         mode.value = ManagerMode.MANUAL
-        openDevices(admin = true)
+        openSystem(admin = true)
         switch.assertIsOff().performClick()
         compose.waitForIdle()
         assertEquals<List<ClientMessage>>(listOf(ClientMessage.SetMode(ManagerMode.AUTO)), sent)
     }
 
     @Test
-    fun `not signed in points to Settings, without the mode`() {
+    fun `not signed in leads to signing in, without the mode`() {
         open(admin = false, controlState = ControlState.Unauthenticated)
-        compose.onNodeWithText("Sign in via Settings to control the EMS").assertIsDisplayed()
+        compose.onNodeWithText("You are not signed in. Tap here to sign in.").performClick()
+        assertEquals(1, signIns)
         assertNoMode()
     }
 
@@ -154,7 +177,7 @@ class ModeSwitchScreenTest : ScreenTest() {
     @Config(qualifiers = "nl-w411dp-h891dp")
     fun `not signed in, in Dutch`() {
         open(admin = true, controlState = ControlState.Unauthenticated)
-        compose.onNodeWithText("Meld je aan via Instellingen om de EMS te bedienen").assertIsDisplayed()
+        compose.onNodeWithText("Je bent niet aangemeld. Tik hier om je aan te melden.").assertIsDisplayed()
         assertNoMode()
     }
 
@@ -164,5 +187,17 @@ class ModeSwitchScreenTest : ScreenTest() {
         open(admin = true)
         assertNoMode()
         compose.onNodeWithText("manual", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a tap on the first screen shows the history of that item, and back leads home again`() {
+        open(admin = false)
+        assertEquals(emptyList(), asked, "nothing is asked before someone looks")
+        compose.onNode(hasClickAction() and hasText("Heat pump")).performClick()
+        compose.onNodeWithContentDescription("Heat pump").assertIsSelected()
+        compose.onNodeWithContentDescription("Solar").assertDoesNotExist() // this house has no panels
+        assertEquals(DayItem.HEAT_PUMP, asked.last())
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.onNode(hasClickAction() and hasText("Heat pump")).assertIsDisplayed()
     }
 }

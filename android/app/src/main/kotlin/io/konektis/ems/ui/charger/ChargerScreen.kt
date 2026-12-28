@@ -1,12 +1,23 @@
 package io.konektis.ems.ui.charger
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,12 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
@@ -56,6 +62,7 @@ fun ChargerScreen(
     mode: ManagerMode?,
     carBattery: CarBattery? = null,
     amps: AmpRange = AmpRange(),
+    chargedWh: Int? = null,
     onSetCharging: (ChargerControl) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,15 +75,10 @@ fun ChargerScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ChargerHero(
-            uiState = uiState,
-            chargerW = chargerW,
-            sessionActive = chargerControl?.charging ?: false,
-            carBattery = carBattery,
-        )
+        ChargerHero(uiState, chargerW, session = chargerControl, carBattery, chargedWh)
 
         if (uiState != ChargerUiState.NO_CAR) {
             if (isAuthenticated && chargerControl != null) {
@@ -90,7 +92,7 @@ fun ChargerScreen(
             } else {
                 Text(
                     stringResource(R.string.charger_control_unavailable),
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = ems.quiet,
                 )
             }
@@ -138,63 +140,42 @@ private fun ChargerControls(
         if (pending != null) { delay(30_000); pending = null }
     }
 
-    Text(stringResource(R.string.charger_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        SegmentedButton(
-            selected = selectedMode == ChargerMode.SOLAR,
-            enabled = solarAllowed && available,
-            onClick = {
-                selectedMode = ChargerMode.SOLAR
-                liveChargingUpdate(sessionActive, ChargerMode.SOLAR, fixedAmps)?.let(onSetCharging)
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-        ) { Text(stringResource(R.string.charger_mode_solar)) }
-        SegmentedButton(
-            selected = selectedMode == ChargerMode.FIXED,
-            enabled = available,
-            onClick = {
-                selectedMode = ChargerMode.FIXED
-                liveChargingUpdate(sessionActive, ChargerMode.FIXED, fixedAmps)?.let(onSetCharging)
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-        ) { Text(stringResource(R.string.charger_mode_fixed)) }
+    Text(stringResource(R.string.charger_mode_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+    fun choose(mode: ChargerMode) {
+        selectedMode = mode
+        liveChargingUpdate(sessionActive, mode, fixedAmps)?.let(onSetCharging)
     }
-
-    if (!solarAllowed) {
-        Text(stringResource(R.string.charger_manual_note), fontSize = 12.sp, color = ems.quiet)
-    }
-
-    if (selectedMode == ChargerMode.FIXED) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.charger_fixed_current), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
-                    Text(stringResource(R.string.charger_amps, fixedAmps), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Slider(
-                    value = fixedAmps.toFloat(),
-                    enabled = available,
-                    onValueChange = { fixedAmps = it.toInt() },
-                    // Push the new current once, on release, so an active session retargets without
-                    // flooding the socket on every drag step.
-                    onValueChangeFinished = {
-                        liveChargingUpdate(sessionActive, ChargerMode.FIXED, fixedAmps)?.let(onSetCharging)
-                    },
-                    valueRange = amps.min.toFloat()..amps.max.toFloat(),
-                    steps = (amps.max - amps.min - 1).coerceAtLeast(0),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(stringResource(R.string.charger_amps, amps.min), fontSize = 11.sp, color = ems.quiet)
-                    Text(stringResource(R.string.charger_amps, amps.max), fontSize = 11.sp, color = ems.quiet)
-                }
+    Choice(
+        stringResource(R.string.charger_mode_solar), stringResource(if (solarAllowed) R.string.charger_solar_hint else R.string.charger_manual_note),
+        selected = selectedMode == ChargerMode.SOLAR, enabled = solarAllowed && available, onClick = { choose(ChargerMode.SOLAR) },
+    )
+    Choice(
+        stringResource(R.string.charger_mode_fixed), stringResource(R.string.charger_fixed_hint),
+        selected = selectedMode == ChargerMode.FIXED, enabled = available, onClick = { choose(ChargerMode.FIXED) },
+    ) {
+        if (selectedMode == ChargerMode.FIXED) Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.charger_fixed_current), style = MaterialTheme.typography.bodyMedium, color = ems.quiet)
+                Text(stringResource(R.string.charger_amps, fixedAmps), style = MaterialTheme.typography.titleMedium)
+            }
+            Slider(
+                value = fixedAmps.toFloat(),
+                enabled = available,
+                onValueChange = { fixedAmps = it.toInt() },
+                // Push the new current once, on release, so an active session retargets without
+                // flooding the socket on every drag step.
+                onValueChangeFinished = { liveChargingUpdate(sessionActive, ChargerMode.FIXED, fixedAmps)?.let(onSetCharging) },
+                valueRange = amps.min.toFloat()..amps.max.toFloat(),
+                steps = (amps.max - amps.min - 1).coerceAtLeast(0),
+                // A dot for every ampere is more than anyone can read.
+                colors = SliderDefaults.colors(
+                    activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
+                    disabledActiveTickColor = Color.Transparent, disabledInactiveTickColor = Color.Transparent,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (end in listOf(amps.min, amps.max)) Text(stringResource(R.string.charger_amps, end), style = MaterialTheme.typography.labelMedium, color = ems.quiet)
             }
         }
     }
@@ -206,28 +187,47 @@ private fun ChargerControls(
         ChargerButtonLabel.STARTING -> stringResource(R.string.charger_starting)
         ChargerButtonLabel.STOPPING -> stringResource(R.string.charger_stopping)
     }
-    Button(
-        onClick = {
-            val target = !sessionActive
-            pending = if (target) PendingChange.STARTING else PendingChange.STOPPING
-            onSetCharging(ChargerControl(mode = selectedMode, fixedAmps = fixedAmps, charging = target))
-        },
-        // Stopping is always possible: the server remembers it for when the charger is back.
-        enabled = btn.enabled && (available || sessionActive),
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (btn.stopStyle) MaterialTheme.colorScheme.error
-                             else MaterialTheme.colorScheme.primary,
-        ),
-    ) {
+    val color = MaterialTheme.colorScheme.error
+    val onClick = {
+        val target = !sessionActive
+        pending = if (target) PendingChange.STARTING else PendingChange.STOPPING
+        onSetCharging(ChargerControl(mode = selectedMode, fixedAmps = fixedAmps, charging = target))
+    }
+    // Stopping is always possible: the server remembers it for when the charger is back.
+    val enabled = btn.enabled && (available || sessionActive)
+    val size = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 56.dp)
+    val content: @Composable RowScope.() -> Unit = {
         if (!btn.enabled) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = if (btn.stopStyle) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
-            )
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
             Spacer(Modifier.width(10.dp))
         }
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(label)
+    }
+    if (btn.stopStyle) OutlinedButton(
+        onClick, size, enabled, border = BorderStroke(2.dp, color.copy(alpha = if (enabled) 1f else 0.4f)),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color), content = content,
+    )
+    else Button(onClick, size, enabled, content = content)
+}
+
+/** One way to charge, with what it means. [more] is below it, and not part of what can be tapped to choose it. */
+@Composable
+private fun Choice(title: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit, more: @Composable () -> Unit = {}) = Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.4f)) else null,
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).alpha(if (enabled) 1f else 0.5f)) {
+                Text(title, style = MaterialTheme.typography.labelLarge)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = LocalEmsColors.current.quiet)
+            }
+            RadioButton(selected, onClick = null, enabled = enabled)
+        }
+        more()
     }
 }

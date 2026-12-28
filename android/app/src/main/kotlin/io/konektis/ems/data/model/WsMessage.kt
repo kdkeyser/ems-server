@@ -27,7 +27,7 @@ data class CarBattery(val soc: Int, val updatedAt: Long?)
 @Serializable
 enum class ManagerMode { AUTO, MANUAL }
 
-/** What the Overview shows a box of, by its name on the server. */
+/** What Home shows a circle of, by its name on the server. */
 @Serializable
 enum class DayItem {
     @SerialName("solar") SOLAR,

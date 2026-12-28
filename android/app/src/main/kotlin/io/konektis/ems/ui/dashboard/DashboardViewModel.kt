@@ -36,7 +36,7 @@ class DashboardViewModel(
         null
     )
 
-    /** Asked for only while the first screen shows them. */
+    /** Asked for only while a screen shows them. */
     val today: StateFlow<TodayTotals?> = today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setCharging(control: ChargerControl) {

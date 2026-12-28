@@ -10,14 +10,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.konektis.ems.EmsApplication
-import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.todayTotals
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
-import io.konektis.ems.ui.day.DayScreen
 import io.konektis.ems.ui.day.DayViewModel
 import io.konektis.ems.ui.settings.SettingsScreen
 import io.konektis.ems.ui.settings.SettingsViewModel
+import io.konektis.ems.ui.system.SystemScreen
 
 private inline fun <reified T : ViewModel> factory(crossinline create: () -> T) =
     object : ViewModelProvider.Factory {
@@ -45,6 +44,10 @@ fun EmsNavHost(app: EmsApplication) {
         )
     })
 
+    val historyVm: DayViewModel = viewModel(factory = factory {
+        app.component.controlWsClient.run { DayViewModel(connectionState, hasHistory, ask = ::askDay) }
+    })
+
     val settingsVm: SettingsViewModel = viewModel(factory = factory {
         SettingsViewModel(app.component.settingsRepository)
     })
@@ -56,17 +59,13 @@ fun EmsNavHost(app: EmsApplication) {
             DashboardScreen(
                 vm = dashboardVm,
                 connectionState = connectionState,
-                onSettingsClick = { navController.navigate("settings") },
-                onOpenDay = { item -> navController.navigate("day/$item") { launchSingleTop = true } },
+                history = historyVm,
+                onSystem = { navController.navigate("system") { launchSingleTop = true } },
+                onSignIn = { navController.navigate("settings") { launchSingleTop = true } },
             )
         }
-        composable("day/{item}") { entry ->
-            val vm: DayViewModel = viewModel(factory = factory {
-                val control = app.component.controlWsClient
-                DayViewModel(DayItem.valueOf(entry.arguments!!.getString("item")!!), control.connectionState, control.hasHistory, ask = control::askDay)
-            })
-            val day by vm.state.collectAsStateWithLifecycle()
-            DayScreen(vm.item, day, vm::earlier, vm::later, vm::tryAgain, onBack = { navController.popBackStack() })
+        composable("system") {
+            SystemScreen(dashboardVm, onServer = { navController.navigate("settings") { launchSingleTop = true } }, onBack = { navController.popBackStack() })
         }
         composable("settings") {
             SettingsScreen(vm = settingsVm, onBack = { navController.popBackStack() })

@@ -111,9 +111,8 @@
     <string name="day_charging">%1$s laden</string>
     <string name="day_discharging">%1$s ontladen</string>
     <string name="day_moment_unknown">geen meting</string>
-    <string name="day_touch">Raak de grafiek aan voor het vermogen op een moment</string>
     <string name="day_chart">Vermogen doorheen de dag. Hoogste: %1$s om %2$s</string>
-    <string name="day_no_readings">Er zijn geen metingen voor deze dag.</string>
+    <string name="day_no_readings">Er zijn geen metingen.</string>
     <string name="day_no_history">Deze server houdt geen geschiedenis bij, of is te oud om ze hier te tonen.</string>
     <string name="day_no_connection">Er is geen verbinding met de server.</string>
     <string name="day_failed">De databank met de geschiedenis antwoordt niet.</string>
@@ -166,4 +165,17 @@
         <item quantity="one">%d antwoordt niet</item>
         <item quantity="other">%d antwoorden niet</item>
     </plurals>
+    <string name="period_day">Dag</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Maand</string>
+    <string name="period_year">Jaar</string>
+    <string name="energy_most">meeste, %1$s</string>
+    <string name="energy_most_import">meeste van het net, %1$s</string>
+    <string name="energy_most_export">meeste op het net, %1$s</string>
+    <string name="energy_most_charging">meeste geladen, %1$s</string>
+    <string name="energy_most_discharging">meeste ontladen, %1$s</string>
+    <string name="energy_average_day">gemiddeld per dag</string>
+    <string name="energy_average_month">gemiddeld per maand</string>
+    <string name="energy_chart_days">Energie per dag. Meeste: %1$s, %2$s</string>
+    <string name="energy_chart_months">Energie per maand. Meeste: %1$s, %2$s</string>
 </resources>

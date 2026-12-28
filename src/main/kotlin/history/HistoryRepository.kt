@@ -11,7 +11,7 @@ import java.time.LocalDate
 class HistoryRepository(
     private val config: ClickHouseConfig,
     private val http: HttpClient,
-) {
+) : ItemHistory {
     /** Energy per day of a day, week or month, or per month of a year. */
     suspend fun energy(period: HistoryPeriod, date: LocalDate): EnergyHistory {
         val span = period.spanAround(date)
@@ -25,8 +25,9 @@ class HistoryRepository(
         return PowerHistory(day.fromEpoch, day.untilEpoch, fillGaps(points, day))
     }
 
-    /** One item during one day. */
-    suspend fun day(item: DayItem, date: LocalDate): DayPower {
+    override suspend fun energy(item: DayItem, period: HistoryPeriod, date: LocalDate): List<ItemEnergy> = energy(period, date).bars.map { it.of(item) }
+
+    override suspend fun day(item: DayItem, date: LocalDate): DayPower {
         val day = HistoryPeriod.DAY.spanAround(date)
         return parseItemDay(http.select(config, buildItemDaySql(config.database, item, day)), item, day)
     }

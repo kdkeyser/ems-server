@@ -6,6 +6,7 @@ import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.model.HistoryPeriod
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.settings.Settings
@@ -209,6 +210,18 @@ class ServerConnectionTest {
     }
 
     @Test
+    fun `gets the energy it asks for, not that of another period`() = withServer({
+        send(withHistory.dropLast(1) + ""","hasPeriods":true}""")
+        for (frame in incoming) if (frame is Frame.Text && "GetEnergy" in frame.readText())
+            for (period in listOf("week", "year")) send("""{"type":"EnergyUpdate","item":"solar","period":"$period","date":"2026-01-01","bars":[]}""")
+    }) { repo ->
+        val client = ControlWsClient(repo, http())
+        client.awaitHistory()
+        assertEquals(true, client.hasPeriods.value)
+        assertEquals(HistoryPeriod.YEAR, withTimeout(LIMIT) { client.askEnergy(DayItem.SOLAR, HistoryPeriod.YEAR, "2026-01-01") }?.period)
+    }
+
+    @Test
     fun `asks one thing at a time, as the server only answers the latest question`() = withServer({
         send(withHistory)
         var waiting: Job? = null
@@ -233,6 +246,6 @@ class ServerConnectionTest {
     fun `an older server doesn't say that it has history`() = withServer({ send(authenticated); record() }) { repo ->
         val client = ControlWsClient(repo, http())
         withTimeout(LIMIT) { client.connectionState.first { it is ControlState.Authenticated } }
-        assertEquals(false, client.hasHistory.value)
+        assertEquals(listOf(false, false), listOf(client.hasHistory.value, client.hasPeriods.value))
     }
 }

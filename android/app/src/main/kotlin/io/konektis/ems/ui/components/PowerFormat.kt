@@ -10,8 +10,19 @@ fun formatWatts(w: Int?): String {
     return if (a >= 1000) "${"%.1f".format(a / 1000f)} kW" else "$a W"
 }
 
-/** Formats an amount of energy: "640 Wh", or "6.4 kWh" from 1000 up. */
-fun formatEnergy(wh: Int): String = if (wh >= 1000) "${"%.1f".format(wh / 1000f)} kWh" else "$wh Wh"
+/** Formats an amount of energy: "640 Wh", "6.4 kWh", or "1830 kWh": of a lot, the decimal says nothing. */
+fun formatEnergy(wh: Int): String = when {
+    wh >= 100_000 -> "${"%.0f".format(wh / 1000f)} kWh"
+    wh >= 1000 -> "${"%.1f".format(wh / 1000f)} kWh"
+    else -> "$wh Wh"
+}
+
+/** Next to a chart with a line every [step]: "0", "500 Wh", "2.5 kWh" or "150 kWh". */
+fun formatEnergyAxis(wh: Int, step: Int): String = when {
+    wh == 0 -> "0"
+    step % 1000 == 0 -> "${abs(wh) / 1000} kWh"
+    else -> formatEnergy(abs(wh))
+}
 
 /** What a device does with power, and so its color: green, red or grey. */
 enum class PowerSign { PRODUCING, CONSUMING, IDLE }

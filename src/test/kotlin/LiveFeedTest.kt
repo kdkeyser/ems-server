@@ -119,13 +119,16 @@ class LiveFeedTest {
             val port = runBlocking { server.engine.resolvedConnectors().single().port }
             test { headers ->
                 Socket("127.0.0.1", port).use { socket ->
-                    socket.soTimeout = 500
+                    socket.soTimeout = 5_000 // a busy computer can take a while to answer
                     val upgrade = listOf("GET /api/live HTTP/1.1", "Host: ems:8080", "Upgrade: websocket", "Connection: Upgrade",
                         "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==")
                     socket.outputStream.write((upgrade + headers + "\r\n").joinToString("\r\n").toByteArray())
                     buildString {
                         try {
-                            while (true) append(socket.inputStream.read().takeIf { it >= 0 }?.toChar() ?: break)
+                            while (true) {
+                                append(socket.inputStream.read().takeIf { it >= 0 }?.toChar() ?: break)
+                                socket.soTimeout = 500 // the rest comes at once, and the connection stays open
+                            }
                         } catch (_: SocketTimeoutException) {}
                     }
                 }

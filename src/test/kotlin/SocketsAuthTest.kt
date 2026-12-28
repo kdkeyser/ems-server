@@ -6,7 +6,10 @@ import io.konektis.ems.FakeControlStore
 import io.konektis.ems.SurplusPriorityStrategy
 import io.konektis.history.DayItem
 import io.konektis.history.DayPower
+import io.konektis.history.HistoryPeriod
 import io.konektis.history.HistoryQueryException
+import io.konektis.history.ItemEnergy
+import io.konektis.history.ItemHistory
 import io.konektis.ocpp.freshTestDb
 import io.konektis.users.PasswordHasher
 import io.konektis.users.Role
@@ -36,14 +39,19 @@ class SocketsAuthTest {
 
     private fun phone(
         users: UserService = accounts.users, loginWithin: Duration = 10.seconds,
-        days: (suspend (DayItem, LocalDate) -> DayPower)? = null, test: suspend DefaultClientWebSocketSession.() -> Unit,
+        days: (suspend (DayItem, LocalDate) -> DayPower)? = null,
+        energy: (suspend (DayItem, HistoryPeriod, LocalDate) -> List<ItemEnergy>)? = null, test: suspend DefaultClientWebSocketSession.() -> Unit,
     ) = testApplication {
         application {
             energyManager = EnergyManager(
                 World(mockk(relaxed = true), null, emptyMap(), null, null),
                 mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(),
             )
-            configureSockets(energyManager, users, days, loginWithin)
+            val history = object : ItemHistory {
+                override suspend fun day(item: DayItem, date: LocalDate) = days!!(item, date)
+                override suspend fun energy(item: DayItem, period: HistoryPeriod, date: LocalDate) = energy!!(item, period, date)
+            }
+            configureSockets(energyManager, users, history.takeIf { days != null || energy != null }, loginWithin)
         }
         createClient { install(ClientWebSockets) }.webSocket("/ws") { withTimeout(5_000) { test() } }
     }
@@ -71,7 +79,7 @@ class SocketsAuthTest {
 
     @Test fun `any user gets Authenticated followed by the current state`() = phone {
         login("family", "family-pw")
-        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false}""", next())
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false,"hasPeriods":false}""", next())
         assertContains(next(), """"type":"ModeUpdate"""")
         assertContains(next(), """"type":"ChargerControlUpdate"""")
         assertContains(next(), """"type":"CarStateUpdate"""")
@@ -88,7 +96,7 @@ class SocketsAuthTest {
 
     @Test fun `an admin may change the mode, and is told so`() = phone {
         login("admin", "secret")
-        assertEquals("""{"type":"Authenticated","username":"admin","canChangeMode":true,"hasHistory":false}""", next())
+        assertEquals("""{"type":"Authenticated","username":"admin","canChangeMode":true,"hasHistory":false,"hasPeriods":false}""", next())
         awaitType("CarStateUpdate")
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertContains(awaitType("ModeUpdate"), "MANUAL")
@@ -121,6 +129,30 @@ class SocketsAuthTest {
             """{"type":"DayUpdate","item":"grid","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[-1200,null],"positiveWh":100,"negativeWh":200}}""",
             awaitType("DayUpdate"),
         )
+    }
+
+    @Test fun `any user can ask for the energy of an item`() = phone(energy = { item, period, date ->
+        assertEquals(Triple(DayItem.HOUSE, HistoryPeriod.WEEK, LocalDate.parse("2026-12-26")), Triple(item, period, date))
+        listOf(ItemEnergy("2026-12-21", 9_000, missingMinutes = 3), ItemEnergy("2026-12-22", null))
+    }) {
+        login("family", "family-pw")
+        assertContains(next(), """"hasPeriods":true""")
+        sendJson("""{"type":"GetEnergy","item":"house","period":"week","date":"2026-12-26"}""")
+        assertEquals(
+            """{"type":"EnergyUpdate","item":"house","period":"week","date":"2026-12-26","bars":[{"date":"2026-12-21","positiveWh":9000,"missingMinutes":3},{"date":"2026-12-22","positiveWh":null}]}""",
+            awaitType("EnergyUpdate"),
+        )
+    }
+
+    @Test fun `the energy of a period also needs signing in`() = phone(energy = { _, _, _ -> emptyList() }) {
+        sendJson("""{"type":"GetEnergy","item":"house","period":"year","date":"2026-12-26"}""")
+        assertClosed()
+    }
+
+    @Test fun `energy that can't be read is told too`() = phone(energy = { _, _, _ -> throw HistoryQueryException("down") }) {
+        login("family", "family-pw")
+        sendJson("""{"type":"GetEnergy","item":"grid","period":"month","date":"2026-12-26"}""")
+        assertContains(awaitType("EnergyUpdate"), """"bars":null""")
     }
 
     @Test fun `nobody sees a day without signing in`() = phone(days = { _, _ -> someDay }) {
@@ -193,7 +225,7 @@ class SocketsAuthTest {
         login("admin", "secret")
         awaitType("CarStateUpdate")
         login("family", "family-pw")
-        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false}""", awaitType("Authenticated"))
+        assertEquals("""{"type":"Authenticated","username":"family","canChangeMode":false,"hasHistory":false,"hasPeriods":false}""", awaitType("Authenticated"))
         awaitType("CarStateUpdate")
         sendJson("""{"type":"SetMode","mode":"MANUAL"}""")
         assertContains(awaitType("ModeUpdate"), "AUTO")

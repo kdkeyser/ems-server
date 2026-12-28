@@ -40,8 +40,8 @@ import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.charger.ChargerScreen
 import io.konektis.ems.ui.components.EmsIcons
 import io.konektis.ems.ui.components.itemOf
-import io.konektis.ems.ui.day.DayViewModel
-import io.konektis.ems.ui.day.HistoryScreen
+import io.konektis.ems.ui.history.HistoryViewModel
+import io.konektis.ems.ui.history.HistoryScreen
 import io.konektis.ems.ui.overview.OverviewScreen
 
 enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
@@ -55,7 +55,7 @@ enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
 fun DashboardScreen(
     vm: DashboardViewModel,
     connectionState: ConnectionState,
-    history: DayViewModel,
+    history: HistoryViewModel,
     onSystem: () -> Unit,
     onSignIn: () -> Unit,
 ) {
@@ -136,7 +136,7 @@ fun DashboardScreen(
                 Tab.History -> {
                     val day by history.state.collectAsStateWithLifecycle()
                     LaunchedEffect(history) { history.keepCurrent() }
-                    HistoryScreen(day, itemsOf(status), history::select, history::earlier, history::later, history::tryAgain)
+                    HistoryScreen(day, itemsOf(status), history::select, history::show, history::earlier, history::later, history::tryAgain)
                 }
             }
         }

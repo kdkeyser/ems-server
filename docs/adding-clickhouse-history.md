@@ -82,9 +82,9 @@ out. Above 0 the house used more than `houseWh`; the page then says "at least" a
 
 There is no address for raw readings: for those, use Grafana ([adding-grafana-dashboards.md](adding-grafana-dashboards.md)).
 
-## The days in the phone app
+## The History tab of the phone app
 
-A tap on an item on the app's Home opens its day, on the History tab. The app asks for it on `/ws`, where it is signed in:
+The tab shows one item during a day, week, month or year. A tap on an item on the app's Home opens its day there. The app asks for it on `/ws`, where it is signed in:
 only `/ws` and `/status-ws` can be reached from outside the home.
 
 - `Authenticated` has `hasHistory`: whether the server keeps history. The app doesn't ask a server that doesn't say so.
@@ -92,6 +92,9 @@ only `/ws` and `/status-ws` can be reached from outside the home.
   replaces one that isn't answered yet.
 - `DayUpdate` is the answer: the average W per 5 minutes and the Wh above and below zero, counted as on the History page
   (`ItemDay.kt`). `day` is `null` when ClickHouse can't be read.
+- `GetEnergy` also has a `period` (`day`, `week`, `month` or `year`), around the `date`. `EnergyUpdate` is the answer:
+  the Wh of the item per day, or per month of a year, taken from the same `EnergyBar`s as the History page's.
+  `Authenticated` has `hasPeriods` when the server knows this question; without it the app only shows days.
 
 ## Developer note: the tests that need a real ClickHouse
 

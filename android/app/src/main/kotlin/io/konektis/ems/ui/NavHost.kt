@@ -13,7 +13,7 @@ import io.konektis.ems.EmsApplication
 import io.konektis.ems.data.todayTotals
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
-import io.konektis.ems.ui.day.DayViewModel
+import io.konektis.ems.ui.history.HistoryViewModel
 import io.konektis.ems.ui.settings.SettingsScreen
 import io.konektis.ems.ui.settings.SettingsViewModel
 import io.konektis.ems.ui.system.SystemScreen
@@ -44,8 +44,8 @@ fun EmsNavHost(app: EmsApplication) {
         )
     })
 
-    val historyVm: DayViewModel = viewModel(factory = factory {
-        app.component.controlWsClient.run { DayViewModel(connectionState, hasHistory, ask = ::askDay) }
+    val historyVm: HistoryViewModel = viewModel(factory = factory {
+        app.component.controlWsClient.run { HistoryViewModel(connectionState, hasHistory, hasPeriods, askDay = ::askDay, askEnergy = ::askEnergy) }
     })
 
     val settingsVm: SettingsViewModel = viewModel(factory = factory {

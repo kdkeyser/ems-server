@@ -1,10 +1,10 @@
 package io.konektis.ems
 
 import io.konektis.ems.data.model.DayPower
-import io.konektis.ems.ui.day.active
-import io.konektis.ems.ui.day.activeMinutes
-import io.konektis.ems.ui.day.highest
-import io.konektis.ems.ui.day.lowest
+import io.konektis.ems.ui.history.active
+import io.konektis.ems.ui.history.activeMinutes
+import io.konektis.ems.ui.history.highest
+import io.konektis.ems.ui.history.lowest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

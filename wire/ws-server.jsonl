@@ -1,5 +1,5 @@
-{"type":"Authenticated","username":"anna","canChangeMode":true,"hasHistory":true}
-{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":false}
+{"type":"Authenticated","username":"anna","canChangeMode":true,"hasHistory":true,"hasPeriods":true}
+{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":false,"hasPeriods":false}
 {"type":"Unauthorized","username":"anna"}
 {"type":"ModeUpdate","mode":"MANUAL"}
 {"type":"ChargerControlUpdate","control":{"mode":"FIXED","fixedAmps":10,"charging":false},"amps":{"min":6,"max":16}}
@@ -9,3 +9,6 @@
 {"type":"DayUpdate","item":"grid","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[-1200,null,400],"positiveWh":9000,"negativeWh":1000}}
 {"type":"DayUpdate","item":"house","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[null],"positiveWh":null,"negativeWh":null,"missingMinutes":20}}
 {"type":"DayUpdate","item":"heatpump","date":"2026-12-26","day":null}
+{"type":"EnergyUpdate","item":"grid","period":"year","date":"2026-12-26","bars":[{"date":"2026-01-01","positiveWh":90000,"negativeWh":1000},{"date":"2026-02-01","positiveWh":null}]}
+{"type":"EnergyUpdate","item":"house","period":"week","date":"2026-12-26","bars":[{"date":"2026-12-21","positiveWh":9000,"missingMinutes":20}]}
+{"type":"EnergyUpdate","item":"solar","period":"month","date":"2026-12-26","bars":null}

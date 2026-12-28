@@ -21,4 +21,4 @@ text, and red for everything that uses power, also for a battery that charges fr
 - Car instead of Charger; a History tab with the day charts; Devices, the mode and the settings together in System,
   behind the button at the top.
 
-**In two steps**, each tested by Koen: 1. colors, icons, font and Home. 2. Car, History and System.
+**In two steps**, each tested by Koen: 1. colors, icons, font and Home. 2. Car, History and System. On request, History also shows a week, month or year, as bars; the hint above its chart is gone.

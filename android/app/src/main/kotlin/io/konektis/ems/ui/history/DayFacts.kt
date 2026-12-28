@@ -1,4 +1,4 @@
-package io.konektis.ems.ui.day
+package io.konektis.ems.ui.history
 
 import io.konektis.ems.data.model.DayPower
 

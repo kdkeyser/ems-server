@@ -171,7 +171,7 @@ fun Application.module(
     install(ContentNegotiation) { json() }
     configureSecurity(users, sessions)
     configureUserApi(users, sessions)
-    configureSockets(energyManager, users, historyRepository::day.takeIf { clickhouse.enabled })
+    configureSockets(energyManager, users, historyRepository.takeIf { clickhouse.enabled })
     configureStatusFeed(statusFlow)
     configureLiveFeed(energyManager, statusFlow, users, sessions)
     configureControlApi(energyManager)

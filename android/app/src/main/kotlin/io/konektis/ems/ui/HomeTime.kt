@@ -15,3 +15,7 @@ fun homeTimeFormat(skeleton: String): DateTimeFormatter {
     val locale = LocalConfiguration.current.locales[0]
     return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).withZone(HOME_ZONE)
 }
+
+/** The same for a pattern that looks alike in every language, such as the name of a day. */
+@Composable
+fun homeDateFormat(pattern: String): DateTimeFormatter = DateTimeFormatter.ofPattern(pattern, LocalConfiguration.current.locales[0])

@@ -38,6 +38,27 @@ enum class DayItem {
     @SerialName("heatpump") HEAT_PUMP,
 }
 
+/** What History shows at once, by its name on the server. */
+@Serializable
+enum class HistoryPeriod {
+    @SerialName("day") DAY,
+    @SerialName("week") WEEK,
+    @SerialName("month") MONTH,
+    @SerialName("year") YEAR,
+}
+
+/** One item during the day, or month of a year, that starts on [date]. */
+@Serializable
+data class ItemEnergy(
+    val date: String,
+    /** What was produced, imported, charged or used. Null: no readings, or no such device. */
+    val positiveWh: Int?,
+    /** What was exported or discharged. Null for the items that go one way. */
+    val negativeWh: Int? = null,
+    /** Above 0, the house used more than [positiveWh]: it wasn't known all the time. */
+    val missingMinutes: Int = 0,
+)
+
 /** One item during one day: average watts per step, from midnight at home. Signs are those of [StatusState]. */
 @Serializable
 data class DayPower(
@@ -56,13 +77,15 @@ data class DayPower(
 
 @Serializable
 sealed class Message {
-    @Serializable @SerialName("Authenticated") data class Authenticated(val username: String, val canChangeMode: Boolean = false, val hasHistory: Boolean = false) : Message()
+    @Serializable @SerialName("Authenticated") data class Authenticated(val username: String, val canChangeMode: Boolean = false, val hasHistory: Boolean = false, val hasPeriods: Boolean = false) : Message()
     @Serializable @SerialName("Unauthorized") data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate") data class ModeUpdate(val mode: ManagerMode) : Message()
     @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl, val amps: AmpRange? = null) : Message()
     @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
     /** [day] is null when the server can't read its history. */
     @Serializable @SerialName("DayUpdate") data class DayUpdate(val item: DayItem, val date: String, val day: DayPower?) : Message()
+    /** [bars] is null when the server can't read its history. */
+    @Serializable @SerialName("EnergyUpdate") data class EnergyUpdate(val item: DayItem, val period: HistoryPeriod, val date: String, val bars: List<ItemEnergy>?) : Message()
 }
 
 @Serializable
@@ -72,4 +95,6 @@ sealed class ClientMessage {
     @Serializable @SerialName("SetMode") data class SetMode(val mode: ManagerMode) : ClientMessage()
     /** Only for a server with [Message.Authenticated.hasHistory]; an older one ends the connection. */
     @Serializable @SerialName("GetDay") data class GetDay(val item: DayItem, val date: String) : ClientMessage()
+    /** Only for a server with [Message.Authenticated.hasPeriods]. */
+    @Serializable @SerialName("GetEnergy") data class GetEnergy(val item: DayItem, val period: HistoryPeriod, val date: String) : ClientMessage()
 }

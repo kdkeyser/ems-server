@@ -1,5 +1,6 @@
 package io.konektis.history
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.DayOfWeek
@@ -12,9 +13,13 @@ val HOME_ZONE: ZoneId = ZoneId.of("Europe/Brussels")
 
 const val POWER_STEP_SECONDS = 300L
 
-/** What the web app's History page shows at once. */
+/** What the History pages of the web app and the phone app show at once. The phone app has the same names (WireNamesTest). */
+@Serializable
 enum class HistoryPeriod(val param: String) {
-    DAY("day"), WEEK("week"), MONTH("month"), YEAR("year");
+    @SerialName("day") DAY("day"),
+    @SerialName("week") WEEK("week"),
+    @SerialName("month") MONTH("month"),
+    @SerialName("year") YEAR("year");
 
     fun spanAround(date: LocalDate): DateSpan = when (this) {
         DAY -> DateSpan(date, date.plusDays(1))

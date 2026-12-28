@@ -28,7 +28,7 @@ import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
-import io.konektis.ems.ui.day.DayViewModel
+import io.konektis.ems.ui.history.HistoryViewModel
 import io.konektis.ems.ui.system.SystemScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -60,7 +60,7 @@ class ModeSwitchScreenTest : ScreenTest() {
 
     private fun open(admin: Boolean, controlState: ControlState = ControlState.Authenticated) {
         val vm = model(admin, controlState)
-        val history = DayViewModel(connection, MutableStateFlow(true)) { item, _ -> asked += item; null }
+        val history = HistoryViewModel(connection, MutableStateFlow(true), MutableStateFlow(true), askDay = { item, _ -> asked += item; null }, askEnergy = { _, _, _ -> null })
         show {
             back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             DashboardScreen(vm, ConnectionState.Connected, history, onSystem = {}, onSignIn = { signIns++ })

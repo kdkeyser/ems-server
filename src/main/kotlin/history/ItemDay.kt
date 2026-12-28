@@ -3,9 +3,10 @@ package io.konektis.history
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
-/** What the phone app's Overview shows a box of. Its own list has the same names (WireNamesTest compares the two). */
+/** What the phone app's Home shows a circle of. Its own list has the same names (WireNamesTest compares the two). */
 @Serializable
 enum class DayItem {
     @SerialName("solar") SOLAR,
@@ -32,6 +33,34 @@ data class DayPower(
     /** Only for the house, see [EnergyBar.houseMissingMinutes]: above 0 it used more than [positiveWh]. */
     val missingMinutes: Int = 0,
 )
+
+/** One item during one day, or one month of a year, starting on [date]. For the phone app; the amounts are those of [EnergyBar]. */
+@Serializable
+data class ItemEnergy(
+    val date: String,
+    /** What was produced, imported, charged or used. Null: no readings, or no such device. */
+    val positiveWh: Int?,
+    /** What was exported or discharged. Null for the items that go one way. */
+    val negativeWh: Int? = null,
+    /** Only for the house, see [EnergyBar.houseMissingMinutes]. */
+    val missingMinutes: Int = 0,
+)
+
+fun EnergyBar.of(item: DayItem): ItemEnergy = when (item) {
+    DayItem.SOLAR -> ItemEnergy(date, solarWh)
+    DayItem.GRID -> ItemEnergy(date, gridImportWh, gridExportWh)
+    DayItem.BATTERY -> ItemEnergy(date, batteryChargedWh, batteryDischargedWh)
+    DayItem.HOUSE -> ItemEnergy(date, houseWh, missingMinutes = houseMissingMinutes)
+    DayItem.CHARGER -> ItemEnergy(date, chargerWh)
+    DayItem.HEAT_PUMP -> ItemEnergy(date, heatpumpWh)
+}
+
+/** What the phone app can ask about one item. */
+interface ItemHistory {
+    suspend fun day(item: DayItem, date: LocalDate): DayPower
+    /** Per day of the week or month around [date], or per month of its year. */
+    suspend fun energy(item: DayItem, period: HistoryPeriod, date: LocalDate): List<ItemEnergy>
+}
 
 /** Averages per [POWER_STEP_SECONDS], and per step the energy above and below zero, counted per minute as in [buildEnergySql]. */
 fun buildItemDaySql(database: String, item: DayItem, day: DateSpan): String {

@@ -114,9 +114,8 @@
     <string name="day_charging">%1$s charging</string>
     <string name="day_discharging">%1$s discharging</string>
     <string name="day_moment_unknown">no reading</string>
-    <string name="day_touch">Touch the chart for the power at a moment</string>
     <string name="day_chart">Power during the day. Highest: %1$s at %2$s</string>
-    <string name="day_no_readings">There are no readings for this day.</string>
+    <string name="day_no_readings">There are no readings.</string>
     <string name="day_no_history">This server keeps no history, or is too old to show it here.</string>
     <string name="day_no_connection">There is no connection to the server.</string>
     <string name="day_failed">The history database does not answer.</string>
@@ -169,4 +168,17 @@
         <item quantity="one">%d doesn\'t answer</item>
         <item quantity="other">%d don\'t answer</item>
     </plurals>
+    <string name="period_day">Day</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Month</string>
+    <string name="period_year">Year</string>
+    <string name="energy_most">most, %1$s</string>
+    <string name="energy_most_import">most imported, %1$s</string>
+    <string name="energy_most_export">most exported, %1$s</string>
+    <string name="energy_most_charging">most charged, %1$s</string>
+    <string name="energy_most_discharging">most discharged, %1$s</string>
+    <string name="energy_average_day">average per day</string>
+    <string name="energy_average_month">average per month</string>
+    <string name="energy_chart_days">Energy per day. Most: %1$s, %2$s</string>
+    <string name="energy_chart_months">Energy per month. Most: %1$s, %2$s</string>
 </resources>

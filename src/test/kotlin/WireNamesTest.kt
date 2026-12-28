@@ -59,6 +59,7 @@ class WireNamesTest {
         assertEquals(LogLevel.entries.map { it.name }, web("logLevels").toList(), "in this order")
         assertEquals(names(ManagerMode.serializer()), web("managerModes"))
         assertEquals(HistoryPeriod.entries.map { it.param }.toSet(), web("historyPeriods"))
+        assertEquals(names(HistoryPeriod.serializer()), web("historyPeriods"))
         assertEquals(names(ChargerMode.serializer()), web("chargerModes"))
         assertEquals(names(DeviceCategory.serializer()), web("deviceCategories"))
         assertEquals(names(ChargerConnection.serializer()), web("chargerConnections"))
@@ -74,6 +75,7 @@ class WireNamesTest {
         assertEquals(names(ChargerConnection.serializer()), phoneNames("ChargerConnection", "ChargerConnection"))
         assertEquals(names(SpareLevel.serializer()), quoted(phone("StatusState", "SpareLevel"), '"'))
         assertEquals(names(DayItem.serializer()), quoted(phone("WsMessage", "DayItem"), '"'))
+        assertEquals(names(HistoryPeriod.serializer()), quoted(phone("WsMessage", "HistoryPeriod"), '"'))
         assertEquals(names(DeviceCategory.serializer()) + "unknown", quoted(phone("DeviceCategory", "DeviceCategory"), '"'))
     }
 }

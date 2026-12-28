@@ -4,6 +4,8 @@ import io.konektis.devices.Ampere
 import io.konektis.ems.AmpRange
 import io.konektis.history.DayItem
 import io.konektis.history.DayPower
+import io.konektis.history.HistoryPeriod
+import io.konektis.history.ItemEnergy
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
@@ -30,8 +32,8 @@ enum class ManagerMode { AUTO, MANUAL }
 sealed class Message {
     // Messages from server
     @Serializable @SerialName("Authenticated")
-    /** [canChangeMode]: whether this user may switch between automatic and manual. [hasHistory]: whether [ClientMessage.GetDay] is of use. */
-    data class Authenticated(val username: String, val canChangeMode: Boolean, val hasHistory: Boolean) : Message()
+    /** [canChangeMode]: whether this user may switch between automatic and manual. [hasHistory]: whether [ClientMessage.GetDay] is of use. [hasPeriods]: the same for [ClientMessage.GetEnergy]. */
+    data class Authenticated(val username: String, val canChangeMode: Boolean, val hasHistory: Boolean, val hasPeriods: Boolean) : Message()
     @Serializable @SerialName("Unauthorized")
     data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate")
@@ -45,6 +47,9 @@ sealed class Message {
     @Serializable @SerialName("DayUpdate")
     /** The answer to [ClientMessage.GetDay]. [day] is null when the history can't be read. */
     data class DayUpdate(val item: DayItem, val date: String, val day: DayPower?) : Message()
+    @Serializable @SerialName("EnergyUpdate")
+    /** The answer to [ClientMessage.GetEnergy]. [bars] is null when the history can't be read. */
+    data class EnergyUpdate(val item: DayItem, val period: HistoryPeriod, val date: String, val bars: List<ItemEnergy>?) : Message()
 }
 
 @Serializable
@@ -59,6 +64,9 @@ sealed class ClientMessage {
     @Serializable @SerialName("GetDay")
     /** [date] is a day at home, such as 2026-12-26. Asking again replaces a question that isn't answered yet. */
     data class GetDay(val item: DayItem, val date: String) : ClientMessage()
+    @Serializable @SerialName("GetEnergy")
+    /** [date] is any day of the period. Replaces an unanswered question as [GetDay] does. */
+    data class GetEnergy(val item: DayItem, val period: HistoryPeriod, val date: String) : ClientMessage()
 }
 
 fun deserializeClientMessage(json: String): ClientMessage {

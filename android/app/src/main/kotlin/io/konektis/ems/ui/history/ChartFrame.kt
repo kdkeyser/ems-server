@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +25,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 private const val MOST_INTERVALS = 3
+
+/** Lower than this it can't be read well. */
+private val LOWEST_CHART = 170.dp
 
 /** Round numbers from below the lowest to above the highest value, with zero among them. For watts and for watt-hours. */
 fun valueTicks(values: List<Int?>): List<Int> {
@@ -70,7 +73,7 @@ fun ChartFrame(
     }
 
     Canvas(
-        modifier.fillMaxWidth().height(260.dp).testTag("chart").semantics { contentDescription = description }
+        modifier.fillMaxWidth().heightIn(min = LOWEST_CHART).testTag("chart").semantics { contentDescription = description }
             .pointerInput(Unit) { detectTapGestures { select(it.x, size.width) } }
             // Only sideways: up and down scrolls the screen.
             .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> select(change.position.x, size.width) } },

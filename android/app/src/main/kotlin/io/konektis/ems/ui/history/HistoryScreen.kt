@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.R
 import io.konektis.ems.data.model.DayItem
@@ -96,41 +98,44 @@ private fun nameOf(item: DayItem): Int = when (item) {
 /** What one part of the house did during a day, week, month or year. [items]: those this house has. */
 @Composable
 fun HistoryScreen(state: HistoryState, items: List<DayItem>, onItem: (DayItem) -> Unit, onPeriod: (HistoryPeriod) -> Unit, onEarlier: () -> Unit, onLater: () -> Unit, onTryAgain: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Items(items, state.item, onItem)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (state.canChoosePeriod) Periods(state.period, onPeriod)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onEarlier) { Icon(EmsIcons.Back, contentDescription = stringResource(R.string.day_earlier)) }
-                    Text(
-                        titleOf(state),
-                        style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = onLater, enabled = !state.isCurrent) { Icon(EmsIcons.Forward, contentDescription = stringResource(R.string.day_later)) }
-                }
-                val key = "${state.item} ${state.period} ${state.period.startOf(state.date)}"
-                when (val view = state.view) {
-                    is HistoryView.Day -> if (view.day.watts.all { it == null }) Message(R.string.day_no_readings) else Day(state.item, view.day, key)
-                    is HistoryView.Energy -> if (view.bars.all { it.positiveWh == null }) Message(R.string.day_no_readings) else Energy(state.item, state.period, view.bars, key)
-                    HistoryView.Waiting -> Box(Modifier.heightIn(min = 200.dp), Alignment.Center) { CircularProgressIndicator() }
-                    HistoryView.SignIn -> Message(R.string.day_sign_in)
-                    HistoryView.NoConnection -> Message(R.string.day_no_connection)
-                    HistoryView.NoHistory -> Message(R.string.day_no_history)
-                    HistoryView.Failed -> {
-                        Message(R.string.day_failed)
-                        TextButton(onClick = onTryAgain) { Text(stringResource(R.string.day_try_again)) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            // As high as the screen, the chart taking what the rest leaves. Higher only when that is too little for it.
+            Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).height(IntrinsicSize.Min).padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Items(items, state.item, this@BoxWithConstraints.maxWidth - 32.dp, onItem)
+            Surface(Modifier.fillMaxWidth().weight(1f), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (state.canChoosePeriod) Periods(state.period, onPeriod)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onEarlier) { Icon(EmsIcons.Back, contentDescription = stringResource(R.string.day_earlier)) }
+                        Text(
+                            titleOf(state),
+                            style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = onLater, enabled = !state.isCurrent) { Icon(EmsIcons.Forward, contentDescription = stringResource(R.string.day_later)) }
+                    }
+                    val key = "${state.item} ${state.period} ${state.period.startOf(state.date)}"
+                    when (val view = state.view) {
+                        is HistoryView.Day -> if (view.day.watts.all { it == null }) Message(R.string.day_no_readings) else Day(state.item, view.day, key)
+                        is HistoryView.Energy -> if (view.bars.all { it.positiveWh == null }) Message(R.string.day_no_readings) else Energy(state.item, state.period, view.bars, key)
+                        HistoryView.Waiting -> Box(Modifier.heightIn(min = 200.dp), Alignment.Center) { CircularProgressIndicator() }
+                        HistoryView.SignIn -> Message(R.string.day_sign_in)
+                        HistoryView.NoConnection -> Message(R.string.day_no_connection)
+                        HistoryView.NoHistory -> Message(R.string.day_no_history)
+                        HistoryView.Failed -> {
+                            Message(R.string.day_failed)
+                            TextButton(onClick = onTryAgain) { Text(stringResource(R.string.day_try_again)) }
+                        }
                     }
                 }
             }
-        }
-        when (val view = state.view) {
-            is HistoryView.Day -> Facts(factsOf(state.item, view.day))
-            is HistoryView.Energy -> Facts(factsOf(state, view.bars))
-            HistoryView.Waiting, HistoryView.SignIn, HistoryView.NoConnection, HistoryView.NoHistory, HistoryView.Failed -> {}
+            when (val view = state.view) {
+                is HistoryView.Day -> Facts(factsOf(state.item, view.day))
+                is HistoryView.Energy -> Facts(factsOf(state, view.bars))
+                HistoryView.Waiting, HistoryView.SignIn, HistoryView.NoConnection, HistoryView.NoHistory, HistoryView.Failed -> {}
+            }
         }
     }
 }
@@ -176,42 +181,40 @@ private fun Periods(chosen: HistoryPeriod, onPeriod: (HistoryPeriod) -> Unit) = 
 
 /** One button for each item, next to each other. They scroll where they don't fit. */
 @Composable
-private fun Items(items: List<DayItem>, chosen: DayItem, onItem: (DayItem) -> Unit) {
+private fun Items(items: List<DayItem>, chosen: DayItem, room: Dp, onItem: (DayItem) -> Unit) {
     SmallerText(1.1f) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Where they don't fit, half of one shows that there are more.
-            val width = (maxWidth / items.size.coerceAtLeast(1)).let { if (it < 54.dp) maxWidth / 5.5f else it }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                for (item in items) {
-                    val isChosen = item == chosen
-                    val name = stringResource(nameOf(item))
-                    Column(
-                        Modifier.width(width).clip(MaterialTheme.shapes.small)
-                            .selectable(isChosen, role = Role.Tab) { onItem(item) }
-                            .semantics { contentDescription = name }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Surface(
-                            Modifier.size(46.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = if (isChosen) BorderStroke(3.dp, LocalEmsColors.current.of(item)) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) { Box(contentAlignment = Alignment.Center) { Icon(iconOf(item), contentDescription = null, modifier = Modifier.size(22.dp)) } }
-                        Text(
-                            if (item == DayItem.HEAT_PUMP) stringResource(R.string.history_heat) else name, maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium, fontWeight = if (isChosen) FontWeight.ExtraBold else null,
-                            color = if (isChosen) MaterialTheme.colorScheme.onSurface else LocalEmsColors.current.quiet,
-                        )
-                    }
+        // Where they don't fit, half of one shows that there are more.
+        val width = (room / items.size.coerceAtLeast(1)).let { if (it < 54.dp) room / 5.5f else it }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            for (item in items) {
+                val isChosen = item == chosen
+                val name = stringResource(nameOf(item))
+                Column(
+                    Modifier.width(width).clip(MaterialTheme.shapes.small)
+                        .selectable(isChosen, role = Role.Tab) { onItem(item) }
+                        .semantics { contentDescription = name }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Surface(
+                        Modifier.size(46.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = if (isChosen) BorderStroke(3.dp, LocalEmsColors.current.of(item)) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) { Box(contentAlignment = Alignment.Center) { Icon(iconOf(item), contentDescription = null, modifier = Modifier.size(22.dp)) } }
+                    Text(
+                        if (item == DayItem.HEAT_PUMP) stringResource(R.string.history_heat) else name, maxLines = 1,
+                        style = MaterialTheme.typography.labelMedium, fontWeight = if (isChosen) FontWeight.ExtraBold else null,
+                        color = if (isChosen) MaterialTheme.colorScheme.onSurface else LocalEmsColors.current.quiet,
+                    )
                 }
             }
         }
-    }
+}
 }
 
 @Composable
 private fun Message(@StringRes text: Int) = Text(stringResource(text), textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
 
 @Composable
-private fun Day(item: DayItem, day: DayPower, key: String) {
+private fun ColumnScope.Day(item: DayItem, day: DayPower, key: String) {
     val texts = textsOf(item)
     var selected by rememberSaveable(key) { mutableStateOf<Int?>(null) }
     val clock = homeTimeFormat("HHmm")
@@ -231,11 +234,12 @@ private fun Day(item: DayItem, day: DayPower, key: String) {
     DayChart(
         day, LocalEmsColors.current.of(item), selected, onSelect = { selected = it },
         description = stringResource(R.string.day_chart, power(day.watts[highest]!!), clock.format(day.timeOf(highest))),
+        modifier = Modifier.weight(1f),
     )
 }
 
 @Composable
-private fun Energy(item: DayItem, period: HistoryPeriod, bars: List<ItemEnergy>, key: String) {
+private fun ColumnScope.Energy(item: DayItem, period: HistoryPeriod, bars: List<ItemEnergy>, key: String) {
     val texts = textsOf(item)
     var selected by rememberSaveable(key) { mutableStateOf<Int?>(null) }
     val date = barFormat(period)
@@ -253,6 +257,7 @@ private fun Energy(item: DayItem, period: HistoryPeriod, bars: List<ItemEnergy>,
     EnergyChart(
         period, bars, LocalEmsColors.current.of(item), touched, onSelect = { selected = it },
         description = stringResource(if (period == HistoryPeriod.YEAR) R.string.energy_chart_months else R.string.energy_chart_days, formatEnergy(highest.positiveWh!!), date.format(highest.from)),
+        modifier = Modifier.weight(1f),
     )
 }
 

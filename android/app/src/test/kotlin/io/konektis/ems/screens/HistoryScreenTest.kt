@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DayPower
 import io.konektis.ems.data.model.HistoryPeriod
@@ -23,9 +25,11 @@ import io.konektis.ems.ui.history.HistoryState
 import io.konektis.ems.ui.history.HistoryView
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class HistoryScreenTest : ScreenTest() {
     private val done = mutableListOf<String>()
@@ -232,5 +236,23 @@ class HistoryScreenTest : ScreenTest() {
         shown("December 2026")
         shown("There are no readings.")
         compose.onNodeWithTag("chart").assertDoesNotExist()
+    }
+
+    /** What is left of a phone of 800 dp between the title and the tabs. With the real font, as it is about how text wraps. */
+    @Test @Config(qualifiers = "nl-w390dp-h620dp") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `everything fits on one screen, without scrolling`() {
+        open(DayItem.GRID, HistoryView.Energy((1..12).map { ItemEnergy("2026-%02d-01".format(it), it * 100_000, it * 90_000) }), period = HistoryPeriod.YEAR)
+        val bottom = compose.onRoot().getUnclippedBoundsInRoot().bottom
+        val facts = compose.onNode(hasText("meeste van het net, december")).getUnclippedBoundsInRoot()
+        assertTrue(facts.bottom <= bottom, "$facts of $bottom")
+        touchMiddle()
+        assertEquals(facts, compose.onNode(hasText("meeste van het net, december")).getUnclippedBoundsInRoot(), "nothing jumps")
+    }
+
+    @Test @Config(qualifiers = "en-w390dp-h1000dp")
+    fun `on a high screen the chart is higher`() {
+        open(DayItem.SOLAR, day(1_500))
+        val chart = compose.onNodeWithTag("chart").getUnclippedBoundsInRoot()
+        assertTrue(chart.bottom - chart.top > 400.dp, "$chart")
     }
 }

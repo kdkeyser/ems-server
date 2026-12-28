@@ -38,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -227,12 +226,13 @@ private fun ColumnScope.Day(item: DayItem, day: DayPower, key: String) {
     }
 
     Totals(texts, day.positiveWh, day.negativeWh, atLeast = day.missingMinutes > 0)
-    val moment = selected?.takeIf { it in day.watts.indices }
-    Touched(moment, day.watts.size, moment?.let { step -> "${clock.format(day.timeOf(step))} · ${day.watts[step]?.let { power(it) } ?: stringResource(R.string.day_moment_unknown)}" })
+    val touched = selected?.takeIf { it in day.watts.indices }?.let { step ->
+        Touched(step, "${clock.format(day.timeOf(step))} · ${day.watts[step]?.let { power(it) } ?: stringResource(R.string.day_moment_unknown)}")
+    }
 
     val highest = day.watts.indices.filter { day.watts[it] != null }.maxBy { abs(day.watts[it]!!) }
     DayChart(
-        day, LocalEmsColors.current.of(item), selected, onSelect = { selected = it },
+        day, LocalEmsColors.current.of(item), touched, onSelect = { selected = it },
         description = stringResource(R.string.day_chart, power(day.watts[highest]!!), clock.format(day.timeOf(highest))),
         modifier = Modifier.weight(1f),
     )
@@ -245,13 +245,17 @@ private fun ColumnScope.Energy(item: DayItem, period: HistoryPeriod, bars: List<
     val date = barFormat(period)
 
     Totals(texts, bars.total { it.positiveWh }, bars.total { it.negativeWh }, atLeast = bars.any { it.missingMinutes > 0 })
-    val touched = selected?.takeIf { it in bars.indices }
-    Touched(touched, bars.size, touched?.let { bars[it] }?.let { bar ->
-        val amounts = listOfNotNull(bar.positiveWh?.let { it to texts.positive }, bar.negativeWh?.let { wh -> texts.negative?.let { wh to it } })
-        val amount = if (amounts.isEmpty()) stringResource(R.string.day_moment_unknown)
-            else amounts.map { (wh, direction) -> if (texts.negative == null) formatEnergy(wh) else "${formatEnergy(wh)} ${stringResource(direction.total)}" }.joinToString(", ")
-        "${date.format(bar.from)} · $amount"
-    })
+    val touched = selected?.takeIf { it in bars.indices }?.let { i ->
+        val bar = bars[i]
+        val day = date.format(bar.from)
+        val into = bar.positiveWh?.let(::formatEnergy)
+        val out = bar.negativeWh?.let(::formatEnergy)
+        Touched(i, when {
+            into == null -> "$day · ${stringResource(R.string.day_moment_unknown)}"
+            texts.negative == null || out == null -> "$day · $into"
+            else -> "$day\n$into ${stringResource(texts.positive.total)}\n$out ${stringResource(texts.negative.total)}"
+        })
+    }
 
     val highest = bars.filter { it.positiveWh != null }.maxBy { it.positiveWh!! }
     EnergyChart(
@@ -274,17 +278,6 @@ private fun Totals(texts: ItemTexts, positiveWh: Int?, negativeWh: Int?, atLeast
         val name = stringResource(texts.positive.total)
         Total(positiveWh, if (atLeast) stringResource(R.string.day_at_least, name) else name, alone = texts.negative == null)
         texts.negative?.let { Total(negativeWh, stringResource(it.total), alone = false) }
-    }
-
-/** What was touched in the chart below, [step] of [steps]. Its room is always there, so that nothing jumps. */
-@Composable
-private fun Touched(step: Int?, steps: Int, text: String?) =
-    Box(Modifier.fillMaxWidth().heightIn(min = 34.dp), Alignment.Center) {
-        if (step != null && text != null) Surface(
-            // Above what was touched, as far as the sides allow.
-            Modifier.align(BiasAlignment(2f * step / steps - 1, 0f)),
-            shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
-        ) { Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
     }
 
 @Composable

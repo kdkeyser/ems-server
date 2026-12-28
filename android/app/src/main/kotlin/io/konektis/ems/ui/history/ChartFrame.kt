@@ -1,19 +1,25 @@
 package io.konektis.ems.ui.history
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.konektis.ems.ui.theme.LocalEmsColors
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private const val MOST_INTERVALS = 3
 
@@ -54,10 +61,13 @@ class Plot(val area: Rect, private val steps: Int, private val lowest: Int, priv
 /** A label below the chart, at [position] in steps from the left. With a [line], it marks a moment. */
 class TimeLabel(val position: Float, val text: String, val line: Boolean)
 
+/** The [step] that was touched, and what to say about it. */
+class Touched(val step: Int, val text: String)
+
 /** What the charts have in common: the values at the left, the time below, and a touch that selects a step. */
 @Composable
 fun ChartFrame(
-    steps: Int, ticks: List<Int>, tickLabel: (Int) -> String, times: List<TimeLabel>, onSelect: (Int) -> Unit,
+    steps: Int, ticks: List<Int>, tickLabel: (Int) -> String, times: List<TimeLabel>, touched: Touched?, onSelect: (Int) -> Unit,
     description: String, modifier: Modifier = Modifier, draw: DrawScope.(Plot) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
@@ -72,29 +82,51 @@ fun ChartFrame(
         onSelect(((x - left) / (width - left) * steps).toInt().coerceIn(0, steps - 1))
     }
 
-    Canvas(
-        modifier.fillMaxWidth().heightIn(min = LOWEST_CHART).testTag("chart").semantics { contentDescription = description }
-            .pointerInput(Unit) { detectTapGestures { select(it.x, size.width) } }
-            // Only sideways: up and down scrolls the screen.
-            .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> select(change.position.x, size.width) } },
-    ) {
-        val labelHeight = tickLabels.first().size.height.toFloat()
-        val area = Rect(left.toFloat(), labelHeight / 2, size.width, size.height - labelHeight - 6.dp.toPx())
-        val plot = Plot(area, steps, ticks.first(), ticks.last())
+    Box(modifier.fillMaxWidth().heightIn(min = LOWEST_CHART)) {
+        Canvas(
+            Modifier.matchParentSize().testTag("chart").semantics { contentDescription = description }
+                .pointerInput(Unit) { detectTapGestures { select(it.x, size.width) } }
+                // Only sideways: up and down scrolls the screen.
+                .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> select(change.position.x, size.width) } },
+        ) {
+            val labelHeight = tickLabels.first().size.height.toFloat()
+            val area = Rect(left.toFloat(), labelHeight / 2, size.width, size.height - labelHeight - 6.dp.toPx())
+            val plot = Plot(area, steps, ticks.first(), ticks.last())
 
-        for ((value, label) in ticks.zip(tickLabels)) {
-            drawLine(if (value == 0) ink else grid, Offset(area.left, plot.y(value)), Offset(area.right, plot.y(value)), 1.dp.toPx())
-            drawText(label, topLeft = Offset(area.left - 16 / 2 - label.size.width, plot.y(value) - label.size.height / 2))
+            for ((value, label) in ticks.zip(tickLabels)) {
+                drawLine(if (value == 0) ink else grid, Offset(area.left, plot.y(value)), Offset(area.right, plot.y(value)), 1.dp.toPx())
+                drawText(label, topLeft = Offset(area.left - 16 / 2 - label.size.width, plot.y(value) - label.size.height / 2))
+            }
+            var free = 0f // on a narrow screen with large text, a label without room is left out
+            for ((time, label) in timeLabels) {
+                val at = area.left + time.position * plot.stepWidth
+                val start = (at - label.size.width / 2).coerceIn(0f, maxOf(0f, size.width - label.size.width))
+                if (time.line) drawLine(grid, Offset(at, area.top), Offset(at, area.bottom), 1.dp.toPx())
+                if (start < free) continue
+                drawText(label, topLeft = Offset(start, size.height - label.size.height))
+                free = start + label.size.width + 4.dp.toPx()
+            }
+            draw(plot)
         }
-        var free = 0f // on a narrow screen with large text, a label without room is left out
-        for ((time, label) in timeLabels) {
-            val at = area.left + time.position * plot.stepWidth
-            val start = (at - label.size.width / 2).coerceIn(0f, maxOf(0f, size.width - label.size.width))
-            if (time.line) drawLine(grid, Offset(at, area.top), Offset(at, area.bottom), 1.dp.toPx())
-            if (start < free) continue
-            drawText(label, topLeft = Offset(start, size.height - label.size.height))
-            free = start + label.size.width + 4.dp.toPx()
-        }
-        draw(plot)
+        if (touched != null) Text(
+            touched.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.surface,
+            // Only drawn, so that a finger on it still touches the chart.
+            modifier = Modifier.beside(left, touched.step, steps).clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.onSurface).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** At the right of [step], or at the left where there is no room, so that it stays in sight itself. [left]: where the chart begins. */
+private fun Modifier.beside(left: Int, step: Int, steps: Int) = layout { measurable, constraints ->
+    val text = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else text.width
+    layout(width, text.height) {
+        val stepWidth = (width - left) / steps.toFloat()
+        val middle = left + (step + 0.5f) * stepWidth
+        val gap = stepWidth / 2 + 6.dp.toPx()
+        val right = (middle + gap).roundToInt()
+        val x = if (right + text.width <= width) right else (middle - gap - text.width).roundToInt()
+        text.place(x.coerceIn(0, maxOf(0, width - text.width)), 0)
     }
 }

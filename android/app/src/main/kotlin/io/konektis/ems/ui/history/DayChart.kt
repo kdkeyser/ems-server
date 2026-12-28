@@ -26,16 +26,16 @@ fun timeTicks(day: DayPower): List<Pair<Int, ZonedDateTime>> =
 
 /** The power through the day, above and below zero. A gap means there is no reading. */
 @Composable
-fun DayChart(day: DayPower, color: Color, selected: Int?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
+fun DayChart(day: DayPower, color: Color, touched: Touched?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
     val clock = homeTimeFormat("HHmm")
     val marker = MaterialTheme.colorScheme.onSurface
     val times = timeTicks(day).map { (step, time) -> TimeLabel(step.toFloat(), clock.format(time), line = true) }
-    ChartFrame(day.watts.size, valueTicks(day.watts), ::formatWatts, times, onSelect, description, modifier) { plot ->
+    ChartFrame(day.watts.size, valueTicks(day.watts), ::formatWatts, times, touched, onSelect, description, modifier) { plot ->
         drawPower(day, color, plot.y(0), plot::x, plot::y)
-        if (selected != null) {
-            val x = plot.x(selected)
+        if (touched != null) {
+            val x = plot.x(touched.step)
             drawLine(marker, Offset(x, plot.area.top), Offset(x, plot.area.bottom), 1.dp.toPx())
-            day.watts[selected]?.let { drawCircle(marker, 4.dp.toPx(), Offset(x, plot.y(it))) }
+            day.watts[touched.step]?.let { drawCircle(marker, 4.dp.toPx(), Offset(x, plot.y(it))) }
         }
     }
 }

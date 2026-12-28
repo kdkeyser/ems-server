@@ -213,7 +213,19 @@ class HistoryScreenTest : ScreenTest() {
         fact("5.5 kWh", "most imported, Dec 24")
         fact("700 Wh", "most exported, Dec 24")
         touchMiddle()
-        shown("Dec 24 · 5.5 kWh imported, 700 Wh exported")
+        shown("Dec 24\n5.5 kWh imported\n700 Wh exported")
+    }
+
+    @Test fun `what is touched is told inside the chart, next to it and never outside`() {
+        open(DayItem.HEAT_PUMP, week(ItemEnergy("2026-12-24", 5_500)), period = HistoryPeriod.WEEK)
+        val chart = compose.onNodeWithTag("chart").getUnclippedBoundsInRoot()
+        for ((where, text) in listOf(0.05f to "Dec 21 · 1.0 kWh", 0.98f to "Dec 27 · no reading")) {
+            compose.onNodeWithTag("chart").performTouchInput { down(center.copy(x = width * where)); up() }
+            val block = compose.onNodeWithText(text).getUnclippedBoundsInRoot()
+            assertTrue(block.left >= chart.left && block.right <= chart.right && block.top >= chart.top && block.bottom <= chart.bottom, "$text: $block in $chart")
+            val finger = chart.left + (chart.right - chart.left) * where
+            assertTrue(finger < block.left || finger > block.right, "$text: $block covers $finger")
+        }
     }
 
     @Test fun `a day without readings says so, and a house that wasn't known all the time used at least this`() {

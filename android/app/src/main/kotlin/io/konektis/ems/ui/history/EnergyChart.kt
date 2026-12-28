@@ -17,7 +17,7 @@ val ItemEnergy.from: LocalDate get() = LocalDate.parse(date)
 
 /** One bar for each day or month: up what came in or was used, down what was exported or discharged. */
 @Composable
-fun EnergyChart(period: HistoryPeriod, bars: List<ItemEnergy>, color: Color, selected: Int?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
+fun EnergyChart(period: HistoryPeriod, bars: List<ItemEnergy>, color: Color, touched: Touched?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
     val name = homeDateFormat(if (period == HistoryPeriod.WEEK) "EEE" else "LLLLL")
     val times = bars.mapIndexedNotNull { i, bar ->
         val text = when (period) {
@@ -27,11 +27,11 @@ fun EnergyChart(period: HistoryPeriod, bars: List<ItemEnergy>, color: Color, sel
         TimeLabel(i + 0.5f, text, line = false)
     }
     val ticks = valueTicks(bars.map { it.positiveWh } + bars.map { bar -> bar.negativeWh?.let { -it } })
-    ChartFrame(bars.size, ticks, { formatEnergyAxis(it, step = ticks[1] - ticks[0]) }, times, onSelect, description, modifier) { plot ->
+    ChartFrame(bars.size, ticks, { formatEnergyAxis(it, step = ticks[1] - ticks[0]) }, times, touched, onSelect, description, modifier) { plot ->
         val width = minOf(plot.stepWidth * 0.7f, 28.dp.toPx())
         bars.forEachIndexed { i, bar ->
             // The others step back, so that it is clear which one the numbers are of.
-            val alpha = if (selected == null || selected == i) 1f else 0.4f
+            val alpha = if (touched == null || touched.step == i) 1f else 0.4f
             for ((value, strength) in listOf(bar.positiveWh to 1f, bar.negativeWh?.let { -it } to 0.55f)) {
                 if (value == null || value == 0) continue
                 val top = minOf(plot.y(value), plot.y(0))

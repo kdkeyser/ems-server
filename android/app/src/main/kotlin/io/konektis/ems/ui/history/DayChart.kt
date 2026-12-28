@@ -30,7 +30,7 @@ fun DayChart(day: DayPower, color: Color, touched: Touched?, onSelect: (Int) -> 
     val clock = homeTimeFormat("HHmm")
     val marker = MaterialTheme.colorScheme.onSurface
     val times = timeTicks(day).map { (step, time) -> TimeLabel(step.toFloat(), clock.format(time), line = true) }
-    ChartFrame(day.watts.size, valueTicks(day.watts), ::formatWatts, times, touched, onSelect, description, modifier) { plot ->
+    ChartFrame(day.watts.size, scaleOf(day.watts), ::formatWatts, times, touched, onSelect, description, modifier) { plot ->
         drawPower(day, color, plot.y(0), plot::x, plot::y)
         if (touched != null) {
             val x = plot.x(touched.step)

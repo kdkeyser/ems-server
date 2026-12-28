@@ -1,25 +1,33 @@
 package io.konektis.ems
 
 import io.konektis.ems.data.model.DayPower
-import io.konektis.ems.ui.history.valueTicks
+import io.konektis.ems.ui.history.Scale
+import io.konektis.ems.ui.history.scaleOf
 import io.konektis.ems.ui.history.timeTicks
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DayChartMathTest {
-    @Test fun `the scale has a few round numbers around everything, zero included`() {
-        assertEquals(listOf(0, 1000, 2000, 3000), valueTicks(listOf(null, 0, 2300)))
-        assertEquals(listOf(0, 50, 100, 150), valueTicks(listOf(110)))
-        assertEquals(listOf(-4000, -2000, 0, 2000), valueTicks(listOf(-3100, 1200)))
-        assertEquals(listOf(-1000, -500, 0), valueTicks(listOf(-700, -100)))
-        assertEquals(listOf(0, 5000, 10000), valueTicks(listOf(9700)))
+    @Test fun `the scale goes no further than the values, with lines at a few round numbers`() {
+        assertEquals(Scale(0, 2300, 500), scaleOf(listOf(null, 0, 2300)))
+        assertEquals(listOf(0, 500, 1000, 1500, 2000), scaleOf(listOf(2300)).lines)
+        assertEquals(Scale(-5400, 14000, 5000), scaleOf(listOf(-5400, 14000)))
+        assertEquals(listOf(-5000, 0, 5000, 10000), scaleOf(listOf(-5400, 14000)).lines)
+        assertEquals(Scale(-700, 0, 200), scaleOf(listOf(-700, -100)), "zero included")
     }
 
-    @Test fun `a day of nothing still has a scale`() {
-        assertEquals(listOf(0, 50, 100), valueTicks(listOf(0, 0)))
-        assertEquals(listOf(0, 50, 100), valueTicks(listOf(null)))
+    @Test fun `there are always lines to compare with`() {
+        for (lowest in listOf(0, -30, -99, -480, -5_400, -2_000_000)) for (highest in listOf(0, 7, 110, 990, 4_999, 5_001, 3_000_000)) {
+            val lines = scaleOf(listOf(lowest, highest)).lines
+            assertTrue(0 in lines && lines.size in 2..5, "$lowest to $highest: $lines")
+        }
+    }
+
+    @Test fun `a day of nothing still has a scale, on which noise stays small`() {
+        for (nothing in listOf(listOf(0, 0), listOf(null), listOf(3))) assertEquals(listOf(0, 50, 100), scaleOf(nothing).lines)
     }
 
     /** Hours by the clock at home, with how many steps after midnight they are. */

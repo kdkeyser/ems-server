@@ -26,8 +26,8 @@ fun EnergyChart(period: HistoryPeriod, bars: List<ItemEnergy>, color: Color, tou
         }
         TimeLabel(i + 0.5f, text, line = false)
     }
-    val ticks = valueTicks(bars.map { it.positiveWh } + bars.map { bar -> bar.negativeWh?.let { -it } })
-    ChartFrame(bars.size, ticks, { formatEnergyAxis(it, step = ticks[1] - ticks[0]) }, times, touched, onSelect, description, modifier) { plot ->
+    val scale = scaleOf(bars.map { it.positiveWh } + bars.map { bar -> bar.negativeWh?.let { -it } })
+    ChartFrame(bars.size, scale, { formatEnergyAxis(it, scale.step) }, times, touched, onSelect, description, modifier) { plot ->
         val width = minOf(plot.stepWidth * 0.7f, 28.dp.toPx())
         bars.forEachIndexed { i, bar ->
             // The others step back, so that it is clear which one the numbers are of.

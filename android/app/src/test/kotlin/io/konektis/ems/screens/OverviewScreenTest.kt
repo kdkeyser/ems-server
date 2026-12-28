@@ -9,10 +9,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,9 +79,9 @@ class OverviewScreenTest : ScreenTest() {
         var spare by mutableStateOf<Spare?>(null)
         show { OverviewScreen(with(spare), connected = true, onOpen = {}) }
         val colors = listOf(
-            Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW of solar power to spare",
+            Spare.Known(3_400, enough = true, SpareLevel.EXCESS) to "3.4 kW net production",
             Spare.Known(-400, enough = false, SpareLevel.BALANCED) to "Solar power and use are about equal",
-            Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "Using 1.8 kW more than solar",
+            Spare.Known(-1_800, enough = false, SpareLevel.SHORT) to "1.8 kW net consumption",
         ).map { (case, line) ->
             spare = case
             compose.waitForIdle()
@@ -109,7 +109,7 @@ class OverviewScreenTest : ScreenTest() {
 
     @Test fun `an answer from before the connection was lost is no longer advice`() {
         open(with(Spare.Known(2_400, enough = true, SpareLevel.EXCESS)), connected = false)
-        missing("2.4 kW of solar power to spare")
+        missing("2.4 kW net production")
         shown("Unknown whether there is solar power to spare")
         shown("4.0 kW")
     }
@@ -123,7 +123,7 @@ class OverviewScreenTest : ScreenTest() {
     @Test @Config(qualifiers = "nl-w411dp-h891dp")
     fun `in Dutch`() {
         open(with(Spare.Known(-1_800, enough = false, SpareLevel.SHORT)))
-        shown("1,8 kW meer verbruik dan zonne-energie")
+        shown("1,8 kW netto verbruik")
         shown("Warmtepomp")
     }
 
@@ -136,7 +136,7 @@ class OverviewScreenTest : ScreenTest() {
         open(heading(4_600))
         shown(warning)
         shown("This month so far: 3.9 kW")
-        shown("Using 5.2 kW more than solar")
+        shown("5.2 kW net consumption")
         shown("4.0 kW")
     }
 
@@ -165,22 +165,35 @@ class OverviewScreenTest : ScreenTest() {
         shown("1.4 kW")
         shown("Heat pump")
         shown("110 W")
-        shown("Battery 64%")
+        shown("Battery")
+        shown("64%")
     }
 
-    @Test fun `says in words which way the power goes`() {
+    /** For who listens to the screen instead of seeing the icons. */
+    private fun says(box: String, words: String) = compose.onNode(hasClickAction() and hasText(box)).assert(hasStateDescription(words))
+
+    @Test fun `the icons tell what happens, without text under them`() {
         open(wholeHouse.copy(gridW = -640, batteryW = 2_000, chargerConnection = ChargerConnection.Charging))
-        shown("exporting")
-        shown("producing")
-        compose.onAllNodesWithText("charging").assertCountEquals(2)
+        says("Grid", "exporting")
+        says("Solar", "producing")
+        says("Battery", "charging")
+        says("Car", "charging")
+        says("Heat pump", "in use")
+        for (words in listOf("exporting", "producing", "charging", "in use")) missing(words)
     }
 
     @Test fun `also the other way, and for nothing`() {
-        open(wholeHouse.copy(totalSolarW = 0, gridW = 900, batteryW = -400, chargerW = 0, chargerConnection = ChargerConnection.NotConnected))
-        shown("importing")
-        shown("supplying")
-        shown("not producing")
-        shown("not connected")
+        open(wholeHouse.copy(totalSolarW = 0, gridW = 900, batteryW = -400, chargerW = 0, heatpumpW = 0, chargerConnection = ChargerConnection.NotConnected))
+        says("Grid", "importing")
+        says("Solar", "not producing")
+        says("Battery", "supplying")
+        says("Car", "not connected")
+        says("Heat pump", "idle")
+    }
+
+    @Test fun `tells that the heat pump stores heat`() {
+        open(wholeHouse.copy(storingHeat = true))
+        says("Heat pump", "storing heat")
     }
 
     private fun colorOf(text: String): Color {
@@ -254,7 +267,7 @@ class OverviewScreenTest : ScreenTest() {
 
     @Test fun `a box leads to its day, also the house`() {
         open(wholeHouse)
-        for (box in listOf("Car", "Heat pump", "Solar", "Battery 64%", "Grid"))
+        for (box in listOf("Car", "Heat pump", "Solar", "Battery", "Grid"))
             compose.onNode(hasClickAction() and hasText(box)).performClick()
         compose.onNode(hasClickAction() and hasContentDescription("Home")).performClick()
         assertEquals(listOf(DayItem.CHARGER, DayItem.HEAT_PUMP, DayItem.SOLAR, DayItem.BATTERY, DayItem.GRID, DayItem.HOUSE), opened)
@@ -263,7 +276,7 @@ class OverviewScreenTest : ScreenTest() {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "nl-w320dp-h891dp", fontScale = 2f)
     fun `no text in the boxes is cut off when text is large`() {
         open(wholeHouse.copy(batteryCharge = 100, gridW = -950, chargerW = 0, chargerConnection = ChargerConnection.NotConnected))
-        for (caption in listOf("Batterij 100%", "Net", "exporteert", "Warmtepomp", "Auto", "niet verbonden", "Zon", "2,0 kW")) {
+        for (caption in listOf("Batterij", "100%", "Net", "Warmtepomp", "Auto", "Zon", "2,0 kW")) {
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(caption), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

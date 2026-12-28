@@ -94,6 +94,7 @@ private fun SpareBackground(spare: Spare?, modifier: Modifier, drawing: @Composa
         modifier = modifier.widthIn(max = WIDEST).testTag("drawing"),
         shape = MaterialTheme.shapes.extraLarge,
         color = color,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (spare is Spare.Known) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 18.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {

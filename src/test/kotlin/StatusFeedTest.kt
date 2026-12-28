@@ -71,7 +71,8 @@ class StatusFeedTest {
     fun `the power to spare and the peak go along, and are left out when there is nothing to say`() = testApplication {
         val spare = MutableStateFlow<Spare?>(null)
         val peak = MutableStateFlow<GridPeak?>(null)
-        installStatusFeed(withAdvice(flowOf(StatusState(emptyList(), null, null, null, null, null, null)), spare, peak))
+        val storingHeat = MutableStateFlow(false)
+        installStatusFeed(withAdvice(flowOf(StatusState(emptyList(), null, null, null, null, null, null)), spare, peak, storingHeat))
 
         createClient { install(ClientWebSockets) }.webSocket("/status-ws") {
             assertFalse("spare" in (incoming.receive() as Frame.Text).readText())
@@ -79,6 +80,8 @@ class StatusFeedTest {
             assertTrue((incoming.receive() as Frame.Text).readText().endsWith(""","spare":{"type":"unknown"}}"""))
             peak.value = GridPeak(Watt(3_900), null)
             assertTrue((incoming.receive() as Frame.Text).readText().endsWith(""","peak":{"monthW":3900}}"""))
+            storingHeat.value = true
+            assertTrue((incoming.receive() as Frame.Text).readText().endsWith(""","storingHeat":true}"""))
         }
     }
 }

@@ -134,7 +134,7 @@ class Main : Klogging {
                 launch { component.carDataService.start() }
                 launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
                 launch { logWriter.run() }
-                val status = withAdvice(dataCollector.statusStateFlow, energyManager.spareFlow, energyManager.peakFlow).stateIn(this, SharingStarted.Eagerly, null)
+                val status = withAdvice(dataCollector.statusStateFlow, energyManager.spareFlow, energyManager.peakFlow, energyManager.storingHeatFlow).stateIn(this, SharingStarted.Eagerly, null)
                 launch {
                     val server = embeddedServer(Netty, port = 8080) {
                         module(

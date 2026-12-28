@@ -67,5 +67,6 @@ class WireFramesTest {
         assertEquals(ChargerConnection.NotConnected, status.chargerConnection)
         assertEquals(Spare.Known(2400, enough = true, SpareLevel.EXCESS), status.spare)
         assertEquals(GridPeak(5817, 1796757300000, 6200), status.peak)
+        assertEquals(true, status.storingHeat)
     }
 }

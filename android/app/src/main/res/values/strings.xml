@@ -81,13 +81,12 @@
     <string name="flow_heatpump">Heat pump</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Battery</string>
-    <string name="flow_battery_soc">Battery %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
-    <string name="spare_excess">%1$s of solar power to spare</string>
+    <string name="spare_excess">%1$s net production</string>
     <string name="spare_balanced">Solar power and use are about equal</string>
-    <string name="spare_short">Using %1$s more than solar</string>
+    <string name="spare_short">%1$s net consumption</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
     <string name="spare_excess_hint">A good moment to start a machine</string>
     <string name="spare_short_hint">Better to wait with a machine</string>
@@ -101,6 +100,7 @@
     <string name="flow_not_connected">not connected</string>
     <string name="flow_not_charging">not charging</string>
     <string name="flow_in_use">in use</string>
+    <string name="flow_storing_heat">storing heat</string>
     <string name="flow_idle">idle</string>
     <string name="today">Today</string>
     <string name="today_produced">produced</string>

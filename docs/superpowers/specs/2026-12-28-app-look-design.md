@@ -9,6 +9,9 @@ text, and red for everything that uses power, also for a battery that charges fr
 - Green brings power and red uses it, on Home and in the list of devices, as before. A color for each device was tried
   there and undone: Koen missed at a glance what produces and what uses. The device colors, close to those of the web
   app's charts, are for the day charts only. The house is neutral.
+- The icons of the drawing show the state instead of words (Koen's idea): lines and a percentage for the battery, a fan
+  that turns while the heat pump uses power, a bolt while it is asked to store heat, a charger, a car or a car with a
+  beating bolt, and an arrow along with the power of the grid. Screen readers still get the words.
 - The background of the drawing says whether it is a good moment to start a machine.
 - One set of line icons, drawn for this app (`EmsIcons.kt`), and a new app icon.
 - Manrope as font (SIL Open Font License, in `android/licenses/`).

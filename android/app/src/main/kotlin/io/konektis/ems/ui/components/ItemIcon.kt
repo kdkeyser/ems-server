@@ -17,13 +17,17 @@ import io.konektis.ems.ui.theme.LocalEmsColors
 
 /** An icon in a ring that tells whether it uses power or brings it. The name is always next to it. */
 @Composable
-fun ItemIcon(item: DayItem?, size: Dp, sign: PowerSign, modifier: Modifier = Modifier, ring: Dp = 2.dp) = Surface(
-    modifier = modifier.size(size),
+fun ItemIcon(item: DayItem?, size: Dp, sign: PowerSign) = Ring(size, sign, width = 2.dp) {
+    Icon(item?.let(::iconOf) ?: EmsIcons.UnknownDevice, contentDescription = null, modifier = Modifier.size(size * 0.45f))
+}
+
+@Composable
+fun Ring(size: Dp, sign: PowerSign, width: Dp, content: @Composable () -> Unit) = Surface(
+    modifier = Modifier.size(size),
     shape = CircleShape,
     color = MaterialTheme.colorScheme.surfaceContainer,
-    border = BorderStroke(ring, if (sign == PowerSign.IDLE) MaterialTheme.colorScheme.outlineVariant else LocalEmsColors.current.of(sign)),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    border = BorderStroke(width, if (sign == PowerSign.IDLE) MaterialTheme.colorScheme.outlineVariant else LocalEmsColors.current.of(sign)),
 ) {
-    Box(contentAlignment = Alignment.Center) {
-        Icon(item?.let(::iconOf) ?: EmsIcons.UnknownDevice, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(size * 0.45f))
-    }
+    Box(contentAlignment = Alignment.Center) { content() }
 }

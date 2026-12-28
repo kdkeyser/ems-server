@@ -79,13 +79,12 @@
     <string name="flow_heatpump">Warmtepomp</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Batterij</string>
-    <string name="flow_battery_soc">Batterij %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Wachten op gegevens…</string>
-    <string name="spare_excess">%1$s zonne-energie over</string>
+    <string name="spare_excess">%1$s netto productie</string>
     <string name="spare_balanced">Ongeveer evenveel zonne-energie als verbruik</string>
-    <string name="spare_short">%1$s meer verbruik dan zonne-energie</string>
+    <string name="spare_short">%1$s netto verbruik</string>
     <string name="spare_unknown">Onbekend of er zonne-energie over is</string>
     <string name="spare_excess_hint">Een goed moment om een toestel te starten</string>
     <string name="spare_short_hint">Wacht beter nog met een toestel</string>
@@ -99,6 +98,7 @@
     <string name="flow_not_connected">niet verbonden</string>
     <string name="flow_not_charging">laadt niet</string>
     <string name="flow_in_use">in gebruik</string>
+    <string name="flow_storing_heat">slaat warmte op</string>
     <string name="flow_idle">in rust</string>
     <string name="today">Vandaag</string>
     <string name="today_produced">opgewekt</string>

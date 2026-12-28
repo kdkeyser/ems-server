@@ -27,27 +27,27 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.ui.theme.LocalEmsColors
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
-private const val MOST_INTERVALS = 3
+private const val MOST_LINES = 5
 
 /** Lower than this it can't be read well. */
 private val LOWEST_CHART = 170.dp
 
-/** Round numbers from below the lowest to above the highest value, with zero among them. For watts and for watt-hours. */
-fun valueTicks(values: List<Int?>): List<Int> {
+/** The values a chart goes from and to, with a line at every [step]. */
+data class Scale(val lowest: Int, val highest: Int, val step: Int) {
+    /** Zero is always among them. */
+    val lines: List<Int> get() = (lowest / step..highest / step).map { it * step }
+}
+
+/** Just around the values and zero, so that they fill the chart, with a few lines at round numbers. For watts and for watt-hours. */
+fun scaleOf(values: List<Int?>): Scale {
     val known = values.filterNotNull()
-    val min = minOf(known.minOrNull() ?: 0, 0)
-    val max = maxOf(known.maxOrNull() ?: 0, 0).let { if (it == 0 && min == 0) 100 else it }
+    val lowest = minOf(known.minOrNull() ?: 0, 0)
+    // At least 100 from low to high: the noise of a day of nothing is no mountain.
+    val highest = maxOf(known.maxOrNull() ?: 0, 0, lowest + 100)
     val steps = generateSequence(10) { it * 10 }.flatMap { sequenceOf(it, 2 * it, 5 * it) }.dropWhile { it < 50 }
-    for (step in steps) {
-        val low = floor(min / step.toDouble()).toInt()
-        val high = ceil(max / step.toDouble()).toInt()
-        if (high - low <= MOST_INTERVALS) return (low..high).map { it * step }
-    }
-    error("steps never end")
+    return steps.map { Scale(lowest, highest, it) }.first { it.lines.size <= MOST_LINES }
 }
 
 /** Where things are in a chart of [steps] next to each other. */
@@ -67,7 +67,7 @@ class Touched(val step: Int, val text: String)
 /** What the charts have in common: the values at the left, the time below, and a touch that selects a step. */
 @Composable
 fun ChartFrame(
-    steps: Int, ticks: List<Int>, tickLabel: (Int) -> String, times: List<TimeLabel>, touched: Touched?, onSelect: (Int) -> Unit,
+    steps: Int, scale: Scale, valueLabel: (Int) -> String, times: List<TimeLabel>, touched: Touched?, onSelect: (Int) -> Unit,
     description: String, modifier: Modifier = Modifier, draw: DrawScope.(Plot) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
@@ -75,9 +75,9 @@ fun ChartFrame(
     val grid = MaterialTheme.colorScheme.outlineVariant
     val style = MaterialTheme.typography.labelMedium.copy(color = ink)
 
-    val tickLabels = ticks.map { measurer.measure(tickLabel(it), style, maxLines = 1) }
+    val valueLabels = scale.lines.map { measurer.measure(valueLabel(it), style, maxLines = 1) }
     val timeLabels = times.map { it to measurer.measure(it.text, style, maxLines = 1) }
-    val left = tickLabels.maxOf { it.size.width } + 16
+    val left = valueLabels.maxOf { it.size.width } + 16
     val select by rememberUpdatedState { x: Float, width: Int ->
         onSelect(((x - left) / (width - left) * steps).toInt().coerceIn(0, steps - 1))
     }
@@ -89,11 +89,11 @@ fun ChartFrame(
                 // Only sideways: up and down scrolls the screen.
                 .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> select(change.position.x, size.width) } },
         ) {
-            val labelHeight = tickLabels.first().size.height.toFloat()
+            val labelHeight = valueLabels.first().size.height.toFloat()
             val area = Rect(left.toFloat(), labelHeight / 2, size.width, size.height - labelHeight - 6.dp.toPx())
-            val plot = Plot(area, steps, ticks.first(), ticks.last())
+            val plot = Plot(area, steps, scale.lowest, scale.highest)
 
-            for ((value, label) in ticks.zip(tickLabels)) {
+            for ((value, label) in scale.lines.zip(valueLabels)) {
                 drawLine(if (value == 0) ink else grid, Offset(area.left, plot.y(value)), Offset(area.right, plot.y(value)), 1.dp.toPx())
                 drawText(label, topLeft = Offset(area.left - 16 / 2 - label.size.width, plot.y(value) - label.size.height / 2))
             }

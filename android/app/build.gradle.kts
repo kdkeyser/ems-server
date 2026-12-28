@@ -21,8 +21,8 @@ android {
         applicationId = "io.konektis.ems"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "1.10.2"
+        versionCode = 27
+        versionName = "1.10.3"
     }
 
     if (signingFile.exists()) {

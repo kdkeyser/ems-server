@@ -96,6 +96,32 @@
     <string name="peak_month">Hoogste kwartier deze maand: %1$s</string>
     <string name="peak_month_at">Hoogste kwartier deze maand: %1$s, %2$s</string>
 
+    <!-- the day of one box of the overview -->
+    <string name="day_grid">Net</string>
+    <string name="day_today">Vandaag, %1$s</string>
+    <string name="day_earlier">Vroeger</string>
+    <string name="day_later">Later</string>
+    <string name="day_used">%1$s verbruikt</string>
+    <string name="day_produced">%1$s opgewekt</string>
+    <string name="day_imported">%1$s van het net gehaald</string>
+    <string name="day_exported">%1$s op het net gezet</string>
+    <string name="day_charged">%1$s geladen</string>
+    <string name="day_discharged">%1$s ontladen</string>
+    <string name="day_at_least">Minstens %1$s</string>
+    <string name="day_importing">%1$s import</string>
+    <string name="day_exporting">%1$s export</string>
+    <string name="day_charging">%1$s laden</string>
+    <string name="day_discharging">%1$s ontladen</string>
+    <string name="day_moment_unknown">geen meting</string>
+    <string name="day_touch">Raak de grafiek aan voor het vermogen op een moment</string>
+    <string name="day_chart">Vermogen doorheen de dag. Hoogste: %1$s om %2$s</string>
+    <string name="day_no_readings">Er zijn geen metingen voor deze dag.</string>
+    <string name="day_no_history">Deze server houdt geen geschiedenis bij, of is te oud om ze hier te tonen.</string>
+    <string name="day_no_connection">Er is geen verbinding met de server.</string>
+    <string name="day_failed">De databank met de geschiedenis antwoordt niet.</string>
+    <string name="day_sign_in">Meld je aan via Instellingen om de geschiedenis te zien</string>
+    <string name="day_try_again">Opnieuw proberen</string>
+
     <!-- settings -->
     <string name="settings_server">Serveradres</string>
     <string name="settings_server_hint">ems.kenas.be of 10.0.2.2:8080</string>

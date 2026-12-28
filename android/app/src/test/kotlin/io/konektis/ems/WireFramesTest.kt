@@ -6,6 +6,8 @@ import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.model.DayPower
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.GridPeak
@@ -28,7 +30,7 @@ class WireFramesTest {
     @Test
     fun `the app reads every message the server sends`() {
         val expected: List<Message> = listOf(
-            Message.Authenticated("anna", canChangeMode = true),
+            Message.Authenticated("anna", canChangeMode = true, hasHistory = true),
             Message.Authenticated("anna", canChangeMode = false),
             Message.Unauthorized("anna"),
             Message.ModeUpdate(ManagerMode.MANUAL),
@@ -36,6 +38,9 @@ class WireFramesTest {
             Message.ChargerControlUpdate(control),
             Message.CarStateUpdate(62, 1_700_000_000_000),
             Message.CarStateUpdate(null),
+            Message.DayUpdate(DayItem.GRID, "2026-12-26", DayPower(1_798_239_600, 300, listOf(-1200, null, 400), 9_000, 1_000)),
+            Message.DayUpdate(DayItem.HOUSE, "2026-12-26", DayPower(1_798_239_600, 300, listOf(null), null, null, missingMinutes = 20)),
+            Message.DayUpdate(DayItem.HEAT_PUMP, "2026-12-26", null),
         )
         assertEquals(expected, wire.resolve("ws-server.jsonl").readLines().map { WS_JSON.decodeFromString<Message>(it) })
     }
@@ -46,6 +51,7 @@ class WireFramesTest {
             ClientMessage.Authenticate("anna", "secret"),
             ClientMessage.SetCharging(control),
             ClientMessage.SetMode(ManagerMode.MANUAL),
+            ClientMessage.GetDay(DayItem.HEAT_PUMP, "2026-12-26"),
         )
         assertEquals(wire.resolve("ws-phone.jsonl").readLines(), sent.map { WS_JSON.encodeToString(it) })
     }

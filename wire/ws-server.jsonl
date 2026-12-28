@@ -1,8 +1,11 @@
-{"type":"Authenticated","username":"anna","canChangeMode":true}
-{"type":"Authenticated","username":"anna","canChangeMode":false}
+{"type":"Authenticated","username":"anna","canChangeMode":true,"hasHistory":true}
+{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":false}
 {"type":"Unauthorized","username":"anna"}
 {"type":"ModeUpdate","mode":"MANUAL"}
 {"type":"ChargerControlUpdate","control":{"mode":"FIXED","fixedAmps":10,"charging":false},"amps":{"min":6,"max":16}}
 {"type":"ChargerControlUpdate","control":{"mode":"FIXED","fixedAmps":10,"charging":false}}
 {"type":"CarStateUpdate","soc":62,"updatedAt":1700000000000}
 {"type":"CarStateUpdate","soc":null}
+{"type":"DayUpdate","item":"grid","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[-1200,null,400],"positiveWh":9000,"negativeWh":1000}}
+{"type":"DayUpdate","item":"house","date":"2026-12-26","day":{"from":1798239600,"stepSeconds":300,"watts":[null],"positiveWh":null,"negativeWh":null,"missingMinutes":20}}
+{"type":"DayUpdate","item":"heatpump","date":"2026-12-26","day":null}

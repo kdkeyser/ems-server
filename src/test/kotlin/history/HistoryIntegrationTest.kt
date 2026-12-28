@@ -43,11 +43,23 @@ class HistoryIntegrationTest {
         assertEquals(PowerPoint(midnight.epochSecond, 2000, 1000, null, 600, -500, 40), power[0])
         assertEquals(listOf(-1000, null), listOf(power[11].gridPower, power[12].gridPower))
 
+        // The same day of each item, for the phone app.
+        suspend fun of(item: DayItem) = repo.day(item, date).run { listOf(watts[0], watts[11], watts[12], positiveWh, negativeWh) }
+        assertEquals(listOf(2000, -1000, null, 1000, 500), of(DayItem.GRID))
+        assertEquals(listOf(1000, 1000, null, 1000, 0), of(DayItem.SOLAR))
+        assertEquals(listOf(-500, -500, null, 0, 500), of(DayItem.BATTERY))
+        assertEquals(listOf(600, 600, null, 600, 0), of(DayItem.HEAT_PUMP))
+        assertEquals(listOf(null, null, null, null, null), of(DayItem.CHARGER))
+        assertEquals(listOf(3500, 500, null, 2000, 0), of(DayItem.HOUSE))
+        assertEquals(midnight.epochSecond, repo.day(DayItem.GRID, date).from)
+
         // A day with 20 minutes during which the solar panels gave no reading: the house is known for 40 of them.
         val gap = LocalDate.parse("2026-01-16")
         writer.writeMinutes(gap.atStartOfDay(HOME_ZONE).toInstant(), 60) { m -> grid(1000).copy(solarPower = if (m < 20) null else Watt(500), batteryPower = Watt(0), heatpumpPower = Watt(600)) }
         val partial = repo.energy(HistoryPeriod.DAY, gap).bars.single()
         assertEquals(listOf(1000, 600, 1000, 20), listOf(partial.gridImportWh, partial.heatpumpWh, partial.houseWh, partial.houseMissingMinutes))
+        val house = repo.day(DayItem.HOUSE, gap)
+        assertEquals(listOf(null, 1500, 1000, 20), listOf(house.watts[3], house.watts[4], house.positiveWh, house.missingMinutes))
     }
 
     /** The clock goes forward on 29 March 2026 and back on 25 October, both Sundays: days of 23 and 25 hours. */
@@ -66,6 +78,8 @@ class HistoryIntegrationTest {
             val power = repo.power(date)
             assertEquals(hours * 3600L, power.to - power.from, day)
             assertEquals(List(hours * 12) { 1000 }, power.points.map { it.gridPower }, day)
+            val item = repo.day(DayItem.GRID, date)
+            assertEquals(List(hours * 12) { 1000 } to hours * 1000, item.watts to item.positiveWh, day)
         }
     }
 }

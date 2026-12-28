@@ -2,6 +2,8 @@ package io.konektis
 
 import io.konektis.devices.Ampere
 import io.konektis.ems.AmpRange
+import io.konektis.history.DayItem
+import io.konektis.history.DayPower
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
 
@@ -28,8 +30,8 @@ enum class ManagerMode { AUTO, MANUAL }
 sealed class Message {
     // Messages from server
     @Serializable @SerialName("Authenticated")
-    /** [canChangeMode]: whether this user may switch between automatic and manual. */
-    data class Authenticated(val username: String, val canChangeMode: Boolean) : Message()
+    /** [canChangeMode]: whether this user may switch between automatic and manual. [hasHistory]: whether [ClientMessage.GetDay] is of use. */
+    data class Authenticated(val username: String, val canChangeMode: Boolean, val hasHistory: Boolean) : Message()
     @Serializable @SerialName("Unauthorized")
     data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate")
@@ -40,6 +42,9 @@ sealed class Message {
     @Serializable @SerialName("CarStateUpdate")
     /** [updatedAt]: when the car measured it, in epoch milliseconds. The level can be days old. */
     data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
+    @Serializable @SerialName("DayUpdate")
+    /** The answer to [ClientMessage.GetDay]. [day] is null when the history can't be read. */
+    data class DayUpdate(val item: DayItem, val date: String, val day: DayPower?) : Message()
 }
 
 @Serializable
@@ -51,6 +56,9 @@ sealed class ClientMessage {
     data class Authenticate(val username : String, val password: String) : ClientMessage()
     @Serializable @SerialName("SetMode")
     data class SetMode(val mode: ManagerMode) : ClientMessage()
+    @Serializable @SerialName("GetDay")
+    /** [date] is a day at home, such as 2026-12-26. Asking again replaces a question that isn't answered yet. */
+    data class GetDay(val item: DayItem, val date: String) : ClientMessage()
 }
 
 fun deserializeClientMessage(json: String): ClientMessage {

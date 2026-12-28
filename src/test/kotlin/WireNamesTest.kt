@@ -8,6 +8,7 @@ import io.konektis.config.FieldType
 import io.konektis.config.ValidationCode
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.ems.SpareLevel
+import io.konektis.history.DayItem
 import io.konektis.history.HistoryPeriod
 import io.konektis.logs.LogLevel
 import io.konektis.ocpp.ChargePointStatus
@@ -72,6 +73,7 @@ class WireNamesTest {
         assertEquals(names(ChargerMode.serializer()), phoneNames("WsMessage", "ChargerMode"))
         assertEquals(names(ChargerConnection.serializer()), phoneNames("ChargerConnection", "ChargerConnection"))
         assertEquals(names(SpareLevel.serializer()), quoted(phone("StatusState", "SpareLevel"), '"'))
+        assertEquals(names(DayItem.serializer()), quoted(phone("WsMessage", "DayItem"), '"'))
         assertEquals(names(DeviceCategory.serializer()) + "unknown", quoted(phone("DeviceCategory", "DeviceCategory"), '"'))
     }
 }

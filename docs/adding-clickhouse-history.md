@@ -82,6 +82,17 @@ out. Above 0 the house used more than `houseWh`; the page then says "at least" a
 
 There is no address for raw readings: for those, use Grafana ([adding-grafana-dashboards.md](adding-grafana-dashboards.md)).
 
+## The days in the phone app
+
+A tap on a box of the app's Overview opens the day of that item. The app asks for it on `/ws`, where it is signed in:
+only `/ws` and `/status-ws` can be reached from outside the home.
+
+- `Authenticated` has `hasHistory`: whether the server keeps history. The app doesn't ask a server that doesn't say so.
+- `GetDay` names an `item` (`solar`, `grid`, `battery`, `house`, `charger` or `heatpump`) and a `date`. A new question
+  replaces one that isn't answered yet.
+- `DayUpdate` is the answer: the average W per 5 minutes and the Wh above and below zero, counted as on the History page
+  (`ItemDay.kt`). `day` is `null` when ClickHouse can't be read.
+
 ## Developer note: the tests that need a real ClickHouse
 
 All SQL — of the History page, the dashboards and Grafana's panels — is only tested against a real ClickHouse, which

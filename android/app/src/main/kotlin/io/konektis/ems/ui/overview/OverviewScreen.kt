@@ -27,23 +27,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
-import io.konektis.ems.data.model.DeviceCategory
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.Spare
 import io.konektis.ems.data.model.SpareLevel
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.components.EnergyFlowDiagram
 import io.konektis.ems.ui.components.WaitingForData
 import io.konektis.ems.ui.components.formatWatts
-import io.konektis.ems.ui.dashboard.Tab
 import io.konektis.ems.ui.theme.LocalEmsColors
 
 /**
  * The first screen, to be understood at a glance: the color behind the drawing tells whether this is a good
- * moment to start a machine. Details are on the other tabs. Without a connection the last readings stay
+ * moment to start a machine. A tap on a box opens its day; the separate devices are on another tab. Without a connection the last readings stay
  * readable but look old, and are no advice for now.
  */
 @Composable
-fun OverviewScreen(state: StatusState?, connected: Boolean, onOpen: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun OverviewScreen(state: StatusState?, connected: Boolean, onOpen: (DayItem) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -55,7 +54,7 @@ fun OverviewScreen(state: StatusState?, connected: Boolean, onOpen: (Tab) -> Uni
             WaitingForData()
         } else {
             SpareBackground(if (connected || state.spare == null) state.spare else Spare.Unknown, Modifier.alpha(if (connected) 1f else 0.5f)) {
-                EnergyFlowDiagram(state, onOpen = { onOpen(tabOf(it)) })
+                EnergyFlowDiagram(state, onOpen)
             }
             state.peak?.expectedW?.takeIf { connected }?.let { NewPeak(it, state.peak.monthW) }
         }
@@ -111,10 +110,4 @@ private fun NewPeak(expectedW: Int, monthW: Int) {
             Text(stringResource(R.string.peak_so_far, formatWatts(monthW)), fontSize = 14.sp, textAlign = TextAlign.Center)
         }
     }
-}
-
-/** Where the details of these devices are. */
-private fun tabOf(category: DeviceCategory): Tab = when (category) {
-    DeviceCategory.CHARGER -> Tab.Charger
-    DeviceCategory.SOLAR, DeviceCategory.GRID, DeviceCategory.BATTERY, DeviceCategory.HEAT_PUMP, DeviceCategory.UNKNOWN -> Tab.Devices
 }

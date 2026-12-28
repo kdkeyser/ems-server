@@ -71,7 +71,7 @@ fun houseSql(database: String, grid: String, solar: String, battery: String): St
     return "$grid + ${reading(solar, "solar_power")} - ${reading(battery, "battery_power")}"
 }
 
-private fun window(span: DateSpan) = "ts >= toDateTime(${span.fromEpoch}) AND ts < toDateTime(${span.untilEpoch})"
+internal fun window(span: DateSpan) = "ts >= toDateTime(${span.fromEpoch}) AND ts < toDateTime(${span.untilEpoch})"
 
 /** Only dates, enums and the configured database name go into the SQL, no text of a user. */
 fun buildEnergySql(database: String, period: HistoryPeriod, span: DateSpan): String {

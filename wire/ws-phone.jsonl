@@ -1,3 +1,4 @@
 {"type":"Authenticate","username":"anna","password":"secret"}
 {"type":"SetCharging","control":{"mode":"FIXED","fixedAmps":10,"charging":false}}
 {"type":"SetMode","mode":"MANUAL"}
+{"type":"GetDay","item":"heatpump","date":"2026-12-26"}

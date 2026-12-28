@@ -49,8 +49,12 @@ private suspend fun RoutingCall.answeringHistory(config: ClickHouseConfig, block
 /** The database's times only go from 1970 to 2106. */
 private val DATES = LocalDate.of(2000, 1, 1)..LocalDate.of(2099, 12, 31)
 
-private fun RoutingCall.date(): LocalDate = try {
-    LocalDate.parse(request.queryParameters["date"] ?: "").takeIf { it in DATES }
+/** Null for what is not a date, or not one the database can have. */
+fun historyDate(text: String): LocalDate? = try {
+    LocalDate.parse(text).takeIf { it in DATES }
 } catch (_: DateTimeParseException) {
     null
-} ?: throw RefusedException(ApiError.invalid_input)
+}
+
+private fun RoutingCall.date(): LocalDate =
+    historyDate(request.queryParameters["date"] ?: "") ?: throw RefusedException(ApiError.invalid_input)

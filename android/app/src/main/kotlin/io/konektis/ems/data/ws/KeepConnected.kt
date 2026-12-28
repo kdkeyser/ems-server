@@ -8,6 +8,7 @@ import io.ktor.client.request.header
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 
 /** What to do after a connection ended. */
@@ -41,7 +42,9 @@ internal suspend fun HttpClient.keepConnected(
             }
             if (next == Next.Retry) down(null)
         } catch (e: CancellationException) {
-            throw e
+            // Ktor also throws this when the connection closes while something is sent. Only stop when told to.
+            currentCoroutineContext().ensureActive()
+            down(null)
         } catch (e: Exception) {
             down(e.message)
         }

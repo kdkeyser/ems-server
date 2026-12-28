@@ -1,0 +1,19 @@
+# A new look for the phone app: short design
+
+**Why:** the app looked like a default Android app: a lilac background with green, icons from different drawings, tiny
+text, and red for everything that uses power, also for a battery that charges from the sun.
+
+**Koen chose** the mock-ups of 28 December 2026, structure included.
+
+**Decisions**
+- Each device has a color of its own, close to those of the web app's charts. Green, grey and red only say whether it is
+  a good moment to start a machine; the error color is for a warning and for what is offline.
+- One set of line icons, drawn for this app (`EmsIcons.kt`), and a new app icon.
+- Manrope as font (SIL Open Font License, in `android/licenses/`).
+- Home: the drawing keeps its places and its colored background. The line about spare power is above it, dots move the
+  way the power goes, and the totals of today are below it. They come from the same questions as the day charts, so the
+  server doesn't change. The app asks one question at a time, because a new one replaces the one before it.
+- Car instead of Charger; a History tab with the day charts; Devices, the mode and the settings together in System,
+  behind the button at the top.
+
+**In two steps**, each tested by Koen: 1. colors, icons, font and Home. 2. Car, History and System.

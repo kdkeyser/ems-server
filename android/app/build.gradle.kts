@@ -21,8 +21,8 @@ android {
         applicationId = "io.konektis.ems"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.6.0"
+        versionCode = 20
+        versionName = "1.7.0"
     }
 
     if (signingFile.exists()) {
@@ -48,7 +48,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.compose.material.icons.extended)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.process)

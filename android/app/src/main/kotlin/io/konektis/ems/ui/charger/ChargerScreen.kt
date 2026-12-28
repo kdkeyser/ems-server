@@ -91,7 +91,7 @@ fun ChargerScreen(
                 Text(
                     stringResource(R.string.charger_control_unavailable),
                     fontSize = 14.sp,
-                    color = ems.idle,
+                    color = ems.quiet,
                 )
             }
         }
@@ -138,7 +138,7 @@ private fun ChargerControls(
         if (pending != null) { delay(30_000); pending = null }
     }
 
-    Text(stringResource(R.string.charger_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.idle)
+    Text(stringResource(R.string.charger_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         SegmentedButton(
             selected = selectedMode == ChargerMode.SOLAR,
@@ -161,7 +161,7 @@ private fun ChargerControls(
     }
 
     if (!solarAllowed) {
-        Text(stringResource(R.string.charger_manual_note), fontSize = 12.sp, color = ems.idle)
+        Text(stringResource(R.string.charger_manual_note), fontSize = 12.sp, color = ems.quiet)
     }
 
     if (selectedMode == ChargerMode.FIXED) {
@@ -172,7 +172,7 @@ private fun ChargerControls(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.charger_fixed_current), style = MaterialTheme.typography.labelSmall, color = ems.idle)
+                    Text(stringResource(R.string.charger_fixed_current), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
                     Text(stringResource(R.string.charger_amps, fixedAmps), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Slider(
@@ -192,8 +192,8 @@ private fun ChargerControls(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(stringResource(R.string.charger_amps, amps.min), fontSize = 11.sp, color = ems.idle)
-                    Text(stringResource(R.string.charger_amps, amps.max), fontSize = 11.sp, color = ems.idle)
+                    Text(stringResource(R.string.charger_amps, amps.min), fontSize = 11.sp, color = ems.quiet)
+                    Text(stringResource(R.string.charger_amps, amps.max), fontSize = 11.sp, color = ems.quiet)
                 }
             }
         }

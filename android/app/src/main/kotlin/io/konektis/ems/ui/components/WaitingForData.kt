@@ -16,7 +16,7 @@ import io.konektis.ems.ui.theme.LocalEmsColors
 fun WaitingForData() = Text(
     stringResource(R.string.overview_waiting),
     fontSize = 14.sp,
-    color = LocalEmsColors.current.idle,
+    color = LocalEmsColors.current.quiet,
     textAlign = TextAlign.Center,
     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
 )

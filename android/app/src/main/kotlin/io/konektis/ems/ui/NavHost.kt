@@ -11,6 +11,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.konektis.ems.EmsApplication
 import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.todayTotals
 import io.konektis.ems.ui.dashboard.DashboardScreen
 import io.konektis.ems.ui.dashboard.DashboardViewModel
 import io.konektis.ems.ui.day.DayScreen
@@ -39,6 +40,7 @@ fun EmsNavHost(app: EmsApplication) {
             chargerControl = app.component.controlWsClient.chargerControl,
             chargerAmps   = app.component.controlWsClient.chargerAmps,
             carBattery    = app.component.controlWsClient.carBattery,
+            today         = app.component.controlWsClient.run { todayTotals(connectionState, hasHistory, ask = ::askDay) },
             sendCommand   = { app.component.controlWsClient.send(it) }
         )
     })
@@ -61,7 +63,7 @@ fun EmsNavHost(app: EmsApplication) {
         composable("day/{item}") { entry ->
             val vm: DayViewModel = viewModel(factory = factory {
                 val control = app.component.controlWsClient
-                DayViewModel(DayItem.valueOf(entry.arguments!!.getString("item")!!), control.connectionState, control.hasHistory, control.days) { control.send(it) }
+                DayViewModel(DayItem.valueOf(entry.arguments!!.getString("item")!!), control.connectionState, control.hasHistory, ask = control::askDay)
             })
             val day by vm.state.collectAsStateWithLifecycle()
             DayScreen(vm.item, day, vm::earlier, vm::later, vm::tryAgain, onBack = { navController.popBackStack() })

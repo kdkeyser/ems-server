@@ -7,8 +7,8 @@
 
     <!-- nav / tabs -->
     <string name="settings_title">Instellingen</string>
-    <string name="tab_overview">Overzicht</string>
-    <string name="tab_charger">Lader</string>
+    <string name="tab_overview">Thuis</string>
+    <string name="tab_charger">Auto</string>
     <string name="tab_devices">Apparaten</string>
 
     <!-- connection banner -->
@@ -75,13 +75,11 @@
     <!-- energy flow diagram -->
     <string name="flow_solar">Zon</string>
     <string name="flow_home">Thuis</string>
-    <string name="flow_grid_export">Net · export</string>
-    <string name="flow_grid_import">Net · import</string>
-    <string name="flow_charger">Lader</string>
+    <string name="flow_charger">Auto</string>
     <string name="flow_heatpump">Warmtepomp</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Batterij</string>
-    <string name="flow_battery_soc">Batterij · %1$d%%</string>
+    <string name="flow_battery_soc">Batterij %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Wachten op gegevens…</string>
@@ -89,15 +87,32 @@
     <string name="spare_balanced">Ongeveer evenveel zonne-energie als verbruik</string>
     <string name="spare_short">%1$s meer verbruik dan zonne-energie</string>
     <string name="spare_unknown">Onbekend of er zonne-energie over is</string>
+    <string name="spare_excess_hint">Een goed moment om een toestel te starten</string>
+    <string name="spare_short_hint">Wacht beter nog met een toestel</string>
+    <string name="flow_grid">Net</string>
+    <string name="flow_producing">wekt op</string>
+    <string name="flow_not_producing">wekt niets op</string>
+    <string name="flow_importing">importeert</string>
+    <string name="flow_exporting">exporteert</string>
+    <string name="flow_charging">laadt</string>
+    <string name="flow_supplying">levert</string>
+    <string name="flow_not_connected">niet verbonden</string>
+    <string name="flow_not_charging">laadt niet</string>
+    <string name="flow_in_use">in gebruik</string>
+    <string name="flow_idle">in rust</string>
+    <string name="today">Vandaag</string>
+    <string name="today_produced">opgewekt</string>
+    <string name="today_used">verbruikt</string>
+    <string name="today_used_at_least">minstens verbruikt</string>
+    <string name="today_imported">van het net</string>
 
     <!-- the highest quarter-hour of the month -->
-    <string name="peak_expected">Op weg naar een nieuwe maandpiek: %1$s</string>
+    <string name="peak_expected">Nieuwe piek op komst: %1$s</string>
     <string name="peak_so_far">Deze maand tot nu: %1$s</string>
     <string name="peak_month">Hoogste kwartier deze maand: %1$s</string>
     <string name="peak_month_at">Hoogste kwartier deze maand: %1$s, %2$s</string>
 
     <!-- the day of one box of the overview -->
-    <string name="day_grid">Net</string>
     <string name="day_today">Vandaag, %1$s</string>
     <string name="day_earlier">Vroeger</string>
     <string name="day_later">Later</string>

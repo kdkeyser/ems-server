@@ -3,6 +3,7 @@ package io.konektis.ems.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.TodayTotals
 import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,6 +26,7 @@ class DashboardViewModel(
     val chargerControl: StateFlow<ChargerControl?> = MutableStateFlow(null),
     val chargerAmps: StateFlow<AmpRange> = MutableStateFlow(AmpRange()),
     val carBattery: StateFlow<CarBattery?> = MutableStateFlow(null),
+    today: Flow<TodayTotals?> = flowOf(null),
     private val sendCommand: suspend (ClientMessage) -> Unit
 ) : ViewModel() {
 
@@ -32,6 +35,9 @@ class DashboardViewModel(
         SharingStarted.WhileSubscribed(5_000),
         null
     )
+
+    /** Asked for only while the first screen shows them. */
+    val today: StateFlow<TodayTotals?> = today.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setCharging(control: ChargerControl) {
         viewModelScope.launch {

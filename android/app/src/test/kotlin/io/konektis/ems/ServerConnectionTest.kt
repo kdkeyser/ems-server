@@ -11,6 +11,7 @@ import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.settings.Settings
 import io.konektis.ems.data.settings.SettingsRepository
 import io.konektis.ems.data.ws.ControlWsClient
+import io.konektis.ems.data.ws.keepConnected
 import io.konektis.ems.data.ws.StatusWsClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -24,9 +25,10 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,6 +152,19 @@ class ServerConnectionTest {
         collecting.cancel()
     }
 
+    /** What Ktor throws when the server closes the connection just as the app sends something. */
+    @Test
+    fun `connects again when the connection closes while something is sent`() = withServer({ record() }) { repo ->
+        val connecting = launch {
+            http().keepConnected("/ws", repo.settingsFlow.first(), longArrayOf(10), connecting = {}, down = {}) {
+                throw CancellationException("WebSocket session is closed")
+            }
+        }
+        withTimeout(LIMIT) { while (connections.get() < 3) delay(20) }
+        connecting.cancel()
+        withTimeout(LIMIT) { connecting.join() }
+    }
+
     @Test
     fun `a command given while there is no connection is dropped, not sent after the next sign-in`() {
         val signIn = CompletableDeferred<Unit>()
@@ -170,18 +185,47 @@ class ServerConnectionTest {
         }
     }
 
+    private val withHistory = """{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":true}"""
+    private fun answer(item: String, date: String) = """{"type":"DayUpdate","item":"$item","date":"$date","day":null}"""
+
+    private suspend fun ControlWsClient.awaitHistory() = withTimeout(LIMIT) {
+        hasHistory.first { it }
+        connectionState.first { it is ControlState.Authenticated }
+    }
+
     @Test
-    fun `knows whether the server has history, and hands on the days it sends`() = withServer({
-        send("""{"type":"Authenticated","username":"anna","canChangeMode":false,"hasHistory":true}""")
-        for (frame in incoming) if (frame is Frame.Text && "GetDay" in frame.readText())
-            send("""{"type":"DayUpdate","item":"solar","date":"2026-12-26","day":null}""")
+    fun `knows whether the server has history, and gets the day it asks for, not another one`() = withServer({
+        send(withHistory)
+        for (frame in incoming) if (frame is Frame.Text && "GetDay" in frame.readText()) {
+            send(answer("solar", "2026-12-25"))
+            send(answer("grid", "2026-12-26"))
+            send(answer("solar", "2026-12-26"))
+        }
     }) { repo ->
         val client = ControlWsClient(repo, http())
-        withTimeout(LIMIT) { client.hasHistory.first { it } }
-        val answer = async(start = CoroutineStart.UNDISPATCHED) { client.days.first() }
-        withTimeout(LIMIT) { client.connectionState.first { it is ControlState.Authenticated } }
-        client.send(ClientMessage.GetDay(DayItem.SOLAR, "2026-12-26"))
-        assertEquals(Message.DayUpdate(DayItem.SOLAR, "2026-12-26", null), withTimeout(LIMIT) { answer.await() })
+        client.awaitHistory()
+        assertEquals(Message.DayUpdate(DayItem.SOLAR, "2026-12-26", null), withTimeout(LIMIT) { client.askDay(DayItem.SOLAR, "2026-12-26") })
+    }
+
+    @Test
+    fun `asks one thing at a time, as the server only answers the latest question`() = withServer({
+        send(withHistory)
+        var waiting: Job? = null
+        for (frame in incoming) {
+            val text = (frame as? Frame.Text)?.readText()?.takeIf { "GetDay" in it } ?: continue
+            waiting?.cancel()
+            waiting = launch { delay(200); send(answer(if ("solar" in text) "solar" else "grid", "2026-12-26")) }
+        }
+    }) { repo ->
+        val client = ControlWsClient(repo, http())
+        client.awaitHistory()
+        val answers = listOf(DayItem.SOLAR, DayItem.GRID).map { async { client.askDay(it, "2026-12-26") } }
+        assertEquals(listOf(DayItem.SOLAR, DayItem.GRID), withTimeout(LIMIT) { answers.map { it.await()?.item } })
+    }
+
+    @Test
+    fun `without a connection there is no answer to wait for`() = withServer({ record() }) { repo ->
+        assertEquals(null, withTimeout(LIMIT) { ControlWsClient(repo, http()).askDay(DayItem.SOLAR, "2026-12-26") })
     }
 
     @Test

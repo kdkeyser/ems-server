@@ -2,14 +2,14 @@ package io.konektis.ems.ui.day
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.konektis.ems.data.AskDay
 import io.konektis.ems.data.ControlState
-import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.RENEW_AFTER
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DayPower
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.ui.HOME_ZONE
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import kotlin.time.Duration.Companion.minutes
 
 data class DayState(val date: LocalDate, val isToday: Boolean, val view: DayView)
 
@@ -37,9 +36,8 @@ class DayViewModel(
     val item: DayItem,
     private val controlState: StateFlow<ControlState>,
     private val hasHistory: StateFlow<Boolean>,
-    answers: Flow<Message.DayUpdate>,
     private val today: () -> LocalDate = { LocalDate.now(HOME_ZONE) },
-    private val send: (ClientMessage) -> Unit,
+    private val ask: AskDay,
 ) : ViewModel() {
     /** Null follows today, also past midnight. */
     private val chosen = MutableStateFlow<LocalDate?>(null)
@@ -52,28 +50,28 @@ class DayViewModel(
 
     init {
         viewModelScope.launch {
-            answers.collect { new ->
-                val old = answer.value
-                val failsToRenew = new.day == null && old?.day != null && old.item == new.item && old.date == new.date
-                if (!failsToRenew) answer.value = new
-            }
-        }
-        viewModelScope.launch {
             val canAsk = combine(controlState, hasHistory) { state, history -> state is ControlState.Authenticated && history }
-            combine(chosen, canAsk, attempt, ::Triple).collectLatest { (day, ask) ->
+            combine(chosen, canAsk, attempt, ::Triple).collectLatest { (day, signedIn) ->
                 do {
                     date.value = day ?: today()
-                    if (ask) send(ClientMessage.GetDay(item, "${date.value}"))
+                    if (signedIn) renew("${date.value}")
                     delay(RENEW_AFTER)
                 } while (day == null)
             }
         }
     }
 
+    private suspend fun renew(date: String) {
+        val new = ask(item, date) ?: Message.DayUpdate(item, date, null)
+        val old = answer.value
+        val failsToRenew = new.day == null && old?.day != null && old.date == new.date
+        if (!failsToRenew) answer.value = new
+    }
+
     private fun now() = DayState(date.value, isToday = chosen.value == null, view())
 
     private fun view(): DayView {
-        val latest = answer.value?.takeIf { it.item == item && it.date == "${date.value}" }
+        val latest = answer.value?.takeIf { it.date == "${date.value}" }
         return when (controlState.value) {
             ControlState.Unauthenticated -> DayView.SignIn
             ControlState.Authenticated ->
@@ -96,9 +94,5 @@ class DayViewModel(
     fun tryAgain() {
         answer.value = null
         attempt.value++
-    }
-
-    private companion object {
-        val RENEW_AFTER = 5.minutes
     }
 }

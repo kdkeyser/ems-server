@@ -4,13 +4,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -23,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -40,8 +37,8 @@ import io.konektis.ems.ui.overview.OverviewScreen
 
 enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Overview(R.string.tab_overview, EmsIcons.House),
-    Charger(R.string.tab_charger, EmsIcons.Charger),
-    Devices(R.string.tab_devices, Icons.AutoMirrored.Filled.List),
+    Charger(R.string.tab_charger, EmsIcons.Car),
+    Devices(R.string.tab_devices, EmsIcons.Devices),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,21 +58,19 @@ fun DashboardScreen(
     val carBattery by vm.carBattery.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Overview) }
 
-    val statusBanner: Pair<Color, String>? = when (connectionState) {
+    val statusBanner: String? = when (connectionState) {
         is ConnectionState.Connected -> null
-        is ConnectionState.Connecting -> Color(0xFFFBBF24) to stringResource(R.string.conn_connecting)
-        is ConnectionState.Disconnected ->
-            Color(0xFFF87171) to (stringResource(R.string.conn_disconnected) +
-                (connectionState.error?.let { " — $it" } ?: ""))
+        is ConnectionState.Connecting -> stringResource(R.string.conn_connecting)
+        is ConnectionState.Disconnected -> stringResource(R.string.conn_disconnected) + (connectionState.error?.let { " — $it" } ?: "")
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("EMS") },
+                title = { Text(stringResource(selectedTab.labelRes)) },
                 actions = {
                     IconButton(onClick = onSettingsClick) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
+                        Icon(EmsIcons.Settings, contentDescription = stringResource(R.string.settings_title))
                     }
                 }
             )
@@ -85,7 +80,7 @@ fun DashboardScreen(
                 Tab.entries.forEach { tab ->
                     val label = stringResource(tab.labelRes)
                     NavigationBarItem(
-                        icon = { Icon(tab.icon, contentDescription = label) },
+                        icon = { Icon(tab.icon, contentDescription = null) },
                         label = { Text(label) },
                         selected = selectedTab == tab,
                         onClick = { selectedTab = tab }
@@ -95,27 +90,27 @@ fun DashboardScreen(
         }
     ) { paddingValues ->
         Column(Modifier.padding(paddingValues)) {
-            if (statusBanner != null) {
-                val (bannerColor, bannerText) = statusBanner
-                Surface(
-                    color = bannerColor.copy(alpha = 0.2f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Text(bannerText, color = bannerColor, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
-                }
+            if (statusBanner != null) Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(statusBanner, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
             }
             val signedOut = controlState is ControlState.Unauthenticated
             if (signedOut) SignInCard()
             // Only for those who can change it; to others the mode is of no use.
             val showMode = canChangeMode && !signedOut
             when (selectedTab) {
-                Tab.Overview -> OverviewScreen(
+                Tab.Overview -> {
+                    val today by vm.today.collectAsStateWithLifecycle()
+                    OverviewScreen(
                     state = status,
                     connected = connectionState is ConnectionState.Connected,
                     onOpen = onOpenDay,
+                    today = today,
                 )
+                }
                 Tab.Charger -> ChargerScreen(
                     statusState = status,
                     controlState = controlState,

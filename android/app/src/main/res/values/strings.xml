@@ -9,8 +9,8 @@
 
     <!-- nav / tabs -->
     <string name="settings_title">Settings</string>
-    <string name="tab_overview">Overview</string>
-    <string name="tab_charger">Charger</string>
+    <string name="tab_overview">Home</string>
+    <string name="tab_charger">Car</string>
     <string name="tab_devices">Devices</string>
 
     <!-- connection banner -->
@@ -77,13 +77,11 @@
     <!-- energy flow diagram -->
     <string name="flow_solar">Solar</string>
     <string name="flow_home">Home</string>
-    <string name="flow_grid_export">Grid · export</string>
-    <string name="flow_grid_import">Grid · import</string>
-    <string name="flow_charger">Charger</string>
+    <string name="flow_charger">Car</string>
     <string name="flow_heatpump">Heat pump</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Battery</string>
-    <string name="flow_battery_soc">Battery · %1$d%%</string>
+    <string name="flow_battery_soc">Battery %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
@@ -91,15 +89,32 @@
     <string name="spare_balanced">Solar power and use are about equal</string>
     <string name="spare_short">Using %1$s more than solar</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
+    <string name="spare_excess_hint">A good moment to start a machine</string>
+    <string name="spare_short_hint">Better to wait with a machine</string>
+    <string name="flow_grid">Grid</string>
+    <string name="flow_producing">producing</string>
+    <string name="flow_not_producing">not producing</string>
+    <string name="flow_importing">importing</string>
+    <string name="flow_exporting">exporting</string>
+    <string name="flow_charging">charging</string>
+    <string name="flow_supplying">supplying</string>
+    <string name="flow_not_connected">not connected</string>
+    <string name="flow_not_charging">not charging</string>
+    <string name="flow_in_use">in use</string>
+    <string name="flow_idle">idle</string>
+    <string name="today">Today</string>
+    <string name="today_produced">produced</string>
+    <string name="today_used">used</string>
+    <string name="today_used_at_least">used, at least</string>
+    <string name="today_imported">from the grid</string>
 
     <!-- the highest quarter-hour of the month -->
-    <string name="peak_expected">Heading for a new monthly peak: %1$s</string>
+    <string name="peak_expected">Heading for a new peak: %1$s</string>
     <string name="peak_so_far">This month so far: %1$s</string>
     <string name="peak_month">Highest quarter-hour this month: %1$s</string>
     <string name="peak_month_at">Highest quarter-hour this month: %1$s, %2$s</string>
 
     <!-- the day of one box of the overview -->
-    <string name="day_grid">Grid</string>
     <string name="day_today">Today, %1$s</string>
     <string name="day_earlier">Earlier</string>
     <string name="day_later">Later</string>

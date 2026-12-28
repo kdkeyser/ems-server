@@ -5,6 +5,7 @@ import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.settings.SettingsRepository
@@ -19,14 +20,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
+import kotlin.time.Duration.Companion.seconds
+
+/** Longer than the server waits for its database. */
+private val ANSWER_WITHIN = 40.seconds
 
 class ControlWsClient(
     private val settings: SettingsRepository,
@@ -54,8 +62,16 @@ class ControlWsClient(
     val hasHistory: StateFlow<Boolean> = _hasHistory.asStateFlow()
 
     private val _days = MutableSharedFlow<Message.DayUpdate>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    /** The answers to [ClientMessage.GetDay], for whoever listens when they come. */
-    val days: SharedFlow<Message.DayUpdate> = _days.asSharedFlow()
+    private val asking = Mutex()
+
+    /** One [item] on one [date], such as 2026-12-26. Null without a connection or an answer. Others wait, as the server drops a question when a new one comes. */
+    suspend fun askDay(item: DayItem, date: String): Message.DayUpdate? = asking.withLock {
+        withTimeoutOrNull(ANSWER_WITHIN) {
+            var sent = true
+            _days.onSubscription { sent = send(ClientMessage.GetDay(item, date)); if (!sent) emit(Message.DayUpdate(item, date, null)) }
+                .first { it.item == item && it.date == date }.takeIf { sent }
+        }
+    }
 
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()

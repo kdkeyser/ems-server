@@ -18,16 +18,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.konektis.ems.data.model.DayPower
 import io.konektis.ems.ui.HOME_ZONE
 import io.konektis.ems.ui.components.formatWatts
@@ -60,14 +57,14 @@ fun DayPower.timeOf(step: Int): ZonedDateTime = Instant.ofEpochSecond(from + ste
 fun timeTicks(day: DayPower): List<Pair<Int, ZonedDateTime>> =
     day.watts.indices.map { it to day.timeOf(it) }.filter { (_, time) -> time.hour % 6 == 0 && time.minute == 0 }
 
-/** The power through the day: [above] zero in one color and [below] it in another. A gap means there is no reading. */
+/** The power through the day, above and below zero. A gap means there is no reading. */
 @Composable
-fun DayChart(day: DayPower, above: Color, below: Color, selected: Int?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
+fun DayChart(day: DayPower, color: Color, selected: Int?, onSelect: (Int) -> Unit, description: String, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val ink = LocalEmsColors.current.idle
+    val ink = LocalEmsColors.current.quiet
     val grid = MaterialTheme.colorScheme.outlineVariant
     val marker = MaterialTheme.colorScheme.onSurface
-    val labels = TextStyle(fontSize = 12.sp, color = ink)
+    val labels = MaterialTheme.typography.labelMedium.copy(color = ink)
     val clock = homeTimeFormat("HHmm")
 
     val ticks = powerTicks(day.watts)
@@ -103,8 +100,7 @@ fun DayChart(day: DayPower, above: Color, below: Color, selected: Int?, onSelect
             free = start + label.size.width + 8.dp.toPx()
         }
 
-        clipRect(bottom = y(0)) { drawPower(day, above, y(0), ::x, ::y) }
-        clipRect(top = y(0)) { drawPower(day, below, y(0), ::x, ::y) }
+        drawPower(day, color, y(0), ::x, ::y)
 
         if (selected != null) {
             drawLine(marker, Offset(x(selected), plot.top), Offset(x(selected), plot.bottom), 1.dp.toPx())
@@ -137,5 +133,5 @@ private fun DrawScope.drawPower(day: DayPower, color: Color, zero: Float, x: (In
     }
     close()
     drawPath(area, color.copy(alpha = 0.25f))
-    drawPath(line, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }

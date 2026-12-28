@@ -4,7 +4,6 @@ package io.konektis.ems
 
 import androidx.lifecycle.viewModelScope
 import io.konektis.ems.data.ControlState
-import io.konektis.ems.data.model.ClientMessage
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DayPower
 import io.konektis.ems.data.model.Message
@@ -14,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -40,15 +40,15 @@ class DayViewModelTest {
     @AfterTest fun tearDown() = Dispatchers.resetMain()
 
     private fun test(block: suspend TestScope.(DayViewModel) -> Unit) = runTest(dispatcher) {
-        val vm = DayViewModel(DayItem.SOLAR, connection, hasHistory, answers, { today }) { message ->
-            message as ClientMessage.GetDay
-            assertEquals(DayItem.SOLAR, message.item)
-            asked += message.date
+        val vm = DayViewModel(DayItem.SOLAR, connection, hasHistory, { today }) { item, date ->
+            assertEquals(DayItem.SOLAR, item)
+            asked += date
+            answers.first { it.date == date }
         }
         try { block(vm) } finally { vm.viewModelScope.cancel() } // today asks again and again
     }
 
-    private suspend fun answer(date: String, day: DayPower? = someDay, item: DayItem = DayItem.SOLAR) = answers.emit(Message.DayUpdate(item, date, day))
+    private suspend fun answer(date: String, day: DayPower? = someDay) = answers.emit(Message.DayUpdate(DayItem.SOLAR, date, day))
 
     @Test fun `starts with today, and shows the answer`() = test { vm ->
         assertEquals(listOf("2026-12-28"), asked)
@@ -66,10 +66,9 @@ class DayViewModelTest {
         assertEquals(listOf("28", "27", "26", "27", "28"), asked.map { it.takeLast(2) })
     }
 
-    @Test fun `an answer for another day or item is not shown`() = test { vm ->
+    @Test fun `an answer for another day is not shown`() = test { vm ->
         vm.earlier()
         answer("2026-12-28")
-        answer("2026-12-27", item = DayItem.GRID)
         assertEquals(DayView.Waiting, vm.state.value.view)
         answer("2026-12-27")
         assertEquals(DayView.Shown(someDay), vm.state.value.view)
@@ -80,6 +79,7 @@ class DayViewModelTest {
         advanceTimeBy(5 * 60_000L); runCurrent()
         assertEquals(2, asked.size)
         assertEquals(DayView.Shown(someDay), vm.state.value.view, "the old one stays until the new one is there")
+        answer("2026-12-28")
         today = LocalDate.parse("2026-12-29")
         advanceTimeBy(5 * 60_000L); runCurrent()
         assertEquals("2026-12-29", asked.last())
@@ -100,6 +100,7 @@ class DayViewModelTest {
 
     @Test fun `a renewal that fails leaves what is shown`() = test { vm ->
         answer("2026-12-28")
+        advanceTimeBy(5 * 60_000L); runCurrent()
         answer("2026-12-28", day = null)
         assertEquals(DayView.Shown(someDay), vm.state.value.view)
     }

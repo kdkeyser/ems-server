@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,20 +15,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
-import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
 import io.konektis.ems.ui.theme.LocalEmsColors
-import io.konektis.ems.ui.theme.powerColor
 
 @Composable
 fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = Modifier) {
     val ems = LocalEmsColors.current
     val health = device.health
     val online = health is DeviceHealth.Online
-    val positiveIsConsumption = device.category != DeviceCategory.SOLAR
 
     Card(
         modifier = modifier
@@ -40,30 +37,24 @@ fun DeviceCard(device: DeviceStatus, note: String? = null, modifier: Modifier = 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(
-                icon = iconForCategory(device.category),
-                contentDescription = device.category.wire,
-                size = 40.dp,
-                cornerRadius = 12.dp,
-            )
+            ItemIcon(itemOf(device.category), size = 40.dp, active = online)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(device.name, fontSize = 14.sp)
+                Text(device.name, style = MaterialTheme.typography.titleSmall)
                 val subtitle = when (health) {
                     is DeviceHealth.Online -> stringResource(R.string.status_online) + (health.extraInfo?.let { " · $it" } ?: "")
                     is DeviceHealth.Offline -> health.lastError?.let { "${stringResource(R.string.status_offline)} · $it" } ?: stringResource(R.string.status_offline)
                 }
-                val subtitleColor = if (online) ems.idle else ems.consumption
-                Text(subtitle, fontSize = 11.sp, color = subtitleColor)
-                note?.let { Text(it, fontSize = 11.sp, color = ems.idle) }
+                val subtitleColor = if (online) ems.quiet else MaterialTheme.colorScheme.error
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subtitleColor)
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = ems.quiet) }
             }
             if (health is DeviceHealth.Online) {
                 Text(
                     text = formatWatts(health.powerW),
-                    fontSize = 14.sp,
-                    color = powerColor(powerSign(health.powerW, positiveIsConsumption)),
+                    style = MaterialTheme.typography.titleSmall,
                 )
             }
         }

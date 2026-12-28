@@ -53,7 +53,7 @@ fun ModeCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.idle)
+                Text(stringResource(R.string.ems_mode_label), style = MaterialTheme.typography.labelSmall, color = ems.quiet)
                 val subtitle = stringResource(when (controlState) {
                     is ControlState.Connecting -> R.string.conn_connecting
                     is ControlState.Unauthenticated, is ControlState.Disconnected -> R.string.conn_disconnected
@@ -72,7 +72,7 @@ fun ModeCard(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(subtitle, fontSize = 12.sp, color = ems.idle, modifier = Modifier.padding(top = 2.dp))
+                Text(subtitle, fontSize = 12.sp, color = ems.quiet, modifier = Modifier.padding(top = 2.dp))
             }
             Switch(
                 checked = mode == ManagerMode.AUTO,

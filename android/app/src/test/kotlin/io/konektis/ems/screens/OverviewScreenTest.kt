@@ -9,7 +9,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +24,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import io.konektis.ems.R
+import io.konektis.ems.data.TodayTotals
+import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
@@ -32,6 +38,7 @@ import io.konektis.ems.ui.overview.OverviewScreen
 import io.konektis.ems.ui.theme.LightEmsColors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -63,8 +70,8 @@ class OverviewScreenTest : ScreenTest() {
 
     // --- solar power to spare: the color behind the drawing, and the line below it ---
 
-    /** Between the solar box and the edge there is nothing but the background. */
-    private fun background(): Color = compose.onNodeWithTag("drawing").captureToImage().toPixelMap().let { it[it.width / 10, it.height / 10] }
+    /** Between the grid and the edge there is nothing but the background. */
+    private fun background(): Color = compose.onNodeWithTag("drawing").captureToImage().toPixelMap().let { it[it.width / 40, it.height / 2] }
     private fun with(spare: Spare?) = wholeHouse.copy(spare = spare)
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-w411dp-h891dp-notnight")
@@ -87,6 +94,17 @@ class OverviewScreenTest : ScreenTest() {
     @Test fun `says when it is unknown`() {
         open(with(Spare.Unknown))
         shown("Unknown whether there is solar power to spare")
+        compose.onNodeWithText("machine", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `says what that means for a machine`() {
+        open(with(Spare.Known(3_400, enough = true, SpareLevel.EXCESS)))
+        shown("A good moment to start a machine")
+    }
+
+    @Test fun `or that it is better to wait`() {
+        open(with(Spare.Known(-1_800, enough = false, SpareLevel.SHORT)))
+        shown("Better to wait with a machine")
     }
 
     @Test fun `an answer from before the connection was lost is no longer advice`() {
@@ -111,7 +129,7 @@ class OverviewScreenTest : ScreenTest() {
 
     // --- the highest quarter-hour of the month ---
 
-    private val warning = "Heading for a new monthly peak: 4.6 kW"
+    private val warning = "Heading for a new peak: 4.6 kW"
     private fun heading(expectedW: Int?) = wholeHouse.copy(spare = Spare.Known(-5_200, enough = false, SpareLevel.SHORT), peak = GridPeak(3_900, 1796757300000, expectedW))
 
     @Test fun `warns while a new peak is coming, with the drawing still on the screen`() {
@@ -135,7 +153,7 @@ class OverviewScreenTest : ScreenTest() {
     @Test @Config(qualifiers = "nl-w411dp-h891dp")
     fun `warns in Dutch`() {
         open(heading(4_600))
-        shown("Op weg naar een nieuwe maandpiek: 4,6 kW")
+        shown("Nieuwe piek op komst: 4,6 kW")
         shown("Deze maand tot nu: 3,9 kW")
     }
 
@@ -143,11 +161,44 @@ class OverviewScreenTest : ScreenTest() {
 
     @Test fun `has a box for the charger and one for the heat pump, with what they use`() {
         open(wholeHouse)
-        shown("Charger")
+        shown("Car")
         shown("1.4 kW")
         shown("Heat pump")
         shown("110 W")
-        shown("Battery · 64%")
+        shown("Battery 64%")
+    }
+
+    @Test fun `says in words which way the power goes`() {
+        open(wholeHouse.copy(gridW = -640, batteryW = 2_000, chargerConnection = ChargerConnection.Charging))
+        shown("exporting")
+        shown("producing")
+        compose.onAllNodesWithText("charging").assertCountEquals(2)
+    }
+
+    @Test fun `also the other way, and for nothing`() {
+        open(wholeHouse.copy(totalSolarW = 0, gridW = 900, batteryW = -400, chargerW = 0, chargerConnection = ChargerConnection.NotConnected))
+        shown("importing")
+        shown("supplying")
+        shown("not producing")
+        shown("not connected")
+    }
+
+    // --- today ---
+
+    @Test fun `has the totals of today`() {
+        show { OverviewScreen(wholeHouse, connected = true, onOpen = {}, today = TodayTotals(14_200, 11_800, usedAtLeast = false, 3_100)) }
+        for (text in listOf("Today", "14.2 kWh", "produced", "11.8 kWh", "used", "3.1 kWh", "from the grid")) shown(text)
+    }
+
+    @Test fun `leaves out a total that isn't known, and says when one is a minimum`() {
+        show { OverviewScreen(wholeHouse, connected = true, onOpen = {}, today = TodayTotals(null, 11_800, usedAtLeast = true, 3_100)) }
+        missing("produced")
+        shown("used, at least")
+    }
+
+    @Test fun `without history there is nothing about today`() {
+        open(wholeHouse)
+        missing("Today")
     }
 
     @Test fun `the whole first screen fits on a phone`() {
@@ -157,7 +208,7 @@ class OverviewScreenTest : ScreenTest() {
 
     @Test fun `leaves out what the house doesn't have`() {
         open(wholeHouse.without(DeviceCategory.CHARGER, DeviceCategory.HEAT_PUMP, DeviceCategory.BATTERY))
-        missing("Charger")
+        missing("Car")
         missing("Heat pump")
         compose.onNodeWithText("Battery", substring = true).assertDoesNotExist()
         shown("Solar")
@@ -182,32 +233,37 @@ class OverviewScreenTest : ScreenTest() {
     @Test fun `waits for the first readings`() {
         open(null)
         shown(text(R.string.overview_waiting))
-        missing("Home")
+        compose.onNodeWithContentDescription("Home").assertDoesNotExist()
     }
 
     @Test fun `a box leads to its day, also the house`() {
         open(wholeHouse)
-        for (box in listOf("Charger", "Heat pump", "Solar", "Battery · 64%", "Grid · import", "Home"))
+        for (box in listOf("Car", "Heat pump", "Solar", "Battery 64%", "Grid"))
             compose.onNode(hasClickAction() and hasText(box)).performClick()
+        compose.onNode(hasClickAction() and hasContentDescription("Home")).performClick()
         assertEquals(listOf(DayItem.CHARGER, DayItem.HEAT_PUMP, DayItem.SOLAR, DayItem.BATTERY, DayItem.GRID, DayItem.HOUSE), opened)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "nl-w320dp-h891dp", fontScale = 2f)
     fun `no text in the boxes is cut off when text is large`() {
-        open(wholeHouse.copy(batteryCharge = 100, gridW = -950))
-        for (caption in listOf("Batterij · 100%", "Net · export", "Warmtepomp", "Lader", "Zon", "Thuis")) {
+        open(wholeHouse.copy(batteryCharge = 100, gridW = -950, chargerW = 0, chargerConnection = ChargerConnection.NotConnected))
+        for (caption in listOf("Batterij 100%", "Net", "exporteert", "Warmtepomp", "Auto", "niet verbonden", "Zon", "2,0 kW")) {
             val layouts = mutableListOf<TextLayoutResult>()
             compose.onNode(hasText(caption), useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertFalse(layouts.single().hasVisualOverflow, caption)
+            // Not hasVisualOverflow: that is also true for a text narrower than the space it gets.
+            val layout = layouts.single()
+            assertFalse(layout.didOverflowHeight, caption)
+            assertEquals(1, layout.lineCount, caption)
+            assertTrue(layout.multiParagraph.maxIntrinsicWidth <= layout.layoutInput.constraints.maxWidth, caption)
         }
     }
 
-    @Test @Config(qualifiers = "en-w320dp-h400dp", fontScale = 2f)
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-w320dp-h400dp", fontScale = 2f)
     fun `everything can be reached on a small phone with large text`() {
         open(wholeHouse.copy(spare = Spare.Known(2_400, enough = true, SpareLevel.EXCESS)))
-        compose.onNodeWithText("2.4 kW of solar power to spare").assertIsNotDisplayed()
-        compose.onRoot().performTouchInput { swipeUp() }
-        shown("2.4 kW of solar power to spare")
+        compose.onNodeWithText("Heat pump").assertIsNotDisplayed()
+        repeat(2) { compose.onRoot().performTouchInput { swipeUp() } }
+        shown("Heat pump")
     }
 }

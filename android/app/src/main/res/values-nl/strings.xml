@@ -130,8 +130,9 @@
     <string name="charger_solar_hint">Start en stopt met de zon</string>
     <string name="charger_fixed_hint">Dag en nacht, ook van het net</string>
     <string name="charger_charging_with">Laadt met %1$s</string>
-    <string name="charger_no_car">Geen auto verbonden</string>
-    <string name="charger_not_charging">Verbonden, laadt niet</string>
+    <string name="charger_no_car">Niet aan de lader</string>
+    <string name="charger_not_charging">Aan de lader, laadt niet</string>
+    <string name="charger_link_lost">Geen contact met BMW</string>
     <string name="charger_ready">Klaar om te laden</string>
     <string name="charger_waits_for_sun">Wacht op meer zon, of de auto is vol</string>
     <string name="charger_takes_nothing">De auto neemt nu geen stroom</string>

@@ -18,6 +18,7 @@ import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.AmpRange
+import io.konektis.ems.data.model.Car
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
@@ -44,6 +45,8 @@ class ChargerScreenTest : ScreenTest() {
         mode: ManagerMode = ManagerMode.AUTO,
         controlState: ControlState = ControlState.Authenticated,
         carBattery: CarBattery? = null,
+        carName: String? = null,
+        linkLost: Boolean = false,
         amps: AmpRange = AmpRange(),
         chargerW: Int? = 0,
         chargedWh: Int? = null,
@@ -55,7 +58,7 @@ class ChargerScreenTest : ScreenTest() {
         )
         show {
             DisposableEffect(Unit) { onDispose { whileAway() } }
-            ChargerScreen(status, controlState, control, mode, carBattery, amps, chargedWh, onSetCharging = { sent += it })
+            ChargerScreen(status, controlState, control, mode, Car(carName, carBattery, linkLost), amps, chargedWh, onSetCharging = { sent += it })
         }
     }
 
@@ -215,6 +218,28 @@ class ChargerScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `the car has its name, and a working link is not worth a word`() {
+        open(ChargerControl(), connection = ChargerConnection.NotConnected, carBattery = measured(3.hours + 1.minutes), carName = "BMW iX1")
+        compose.onNodeWithText("BMW iX1").assertExists()
+        compose.onNodeWithText("Not plugged in").assertExists()
+        compose.onNodeWithText("No contact with BMW").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a lost link is told beside the last known level`() {
+        open(ChargerControl(), carBattery = measured(3.hours + 1.minutes), linkLost = true)
+        compose.onNodeWithText("No contact with BMW").assertExists()
+        compose.onNodeWithText("64%").assertExists()
+        compose.onNodeWithText("3 hours ago").assertExists()
+    }
+
+    @Test
+    fun `a lost link is told before there was ever a level`() {
+        open(ChargerControl(), linkLost = true)
+        compose.onNodeWithText("No contact with BMW").assertExists()
+    }
+
+    @Test
     fun `not signed in explains why there are no controls`() {
         open(ChargerControl(charging = false), controlState = ControlState.Unauthenticated)
         button(R.string.charger_control_unavailable).assertExists()
@@ -240,7 +265,7 @@ class ChargerScreenTest : ScreenTest() {
     @Test
     fun `a day without charging is not mentioned`() {
         open(ChargerControl(charging = false), chargedWh = 0)
-        compose.onNodeWithText("Connected, not charging").assertExists()
+        compose.onNodeWithText("Plugged in, not charging").assertExists()
         compose.onNodeWithText("today", substring = true).assertDoesNotExist()
     }
 }

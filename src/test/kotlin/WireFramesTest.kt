@@ -26,6 +26,7 @@ class WireFramesTest {
             Message.ChargerControlUpdate(control),
             Message.CarStateUpdate(62, 1_700_000_000_000),
             Message.CarStateUpdate(null),
+            Message.CarStateUpdate(62, 1_700_000_000_000, name = "BMW iX1", linkLost = true),
             Message.DayUpdate(DayItem.GRID, "2026-12-26", DayPower(1_798_239_600, 300, listOf(-1200, null, 400), 9_000, 1_000)),
             Message.DayUpdate(DayItem.HOUSE, "2026-12-26", DayPower(1_798_239_600, 300, listOf(null), null, null, missingMinutes = 20)),
             Message.DayUpdate(DayItem.HEAT_PUMP, "2026-12-26", null),

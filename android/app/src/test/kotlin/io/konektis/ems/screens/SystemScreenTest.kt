@@ -32,7 +32,7 @@ class SystemScreenTest : ScreenTest() {
         open(wholeHouse.copy(devices = wholeHouse.devices + offline("Shed", DeviceCategory.SOLAR), chargerConnection = ChargerConnection.NotConnected))
         for (name in listOf("Grid meter", "Roof", "Garage", "Battery", "Charger", "Heat pump", "Shed")) shown(name)
         shown("1.1 kW")
-        shown("No car connected")
+        shown("Not plugged in")
         shown("Offline, no answer")
         shown("1 doesn't answer")
     }

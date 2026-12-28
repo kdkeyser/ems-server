@@ -1,5 +1,7 @@
 package io.konektis.cardata
 
+import io.konektis.config.Car
+import io.konektis.config.CarType
 import kotlin.test.*
 
 class CarDataConfigTest {
@@ -18,6 +20,12 @@ class CarDataConfigTest {
             CarDataConfig(enabled = true, vin = "WBA1", socDescriptor = "x").validated()
         }
         assertTrue(ex.message!!.contains("clientId"))
+    }
+
+    @Test
+    fun `the name everyone starts with is no name`() {
+        assertEquals("", Car(CarType.BMW).toCarDataConfig().name)
+        assertEquals("BMW iX1", Car(CarType.BMW, name = " BMW iX1 ").toCarDataConfig().name)
     }
 
     @Test

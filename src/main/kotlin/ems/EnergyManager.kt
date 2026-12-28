@@ -4,6 +4,7 @@ import io.konektis.devices.sumOrNull
 import io.klogging.Klogging
 import io.konektis.cardata.CarBattery
 import io.konektis.cardata.CarDataService
+import io.konektis.cardata.CarView
 import io.konektis.ChargerControl
 import io.konektis.ChargerMode
 import io.konektis.GlobalTimeSource
@@ -22,6 +23,8 @@ import io.konektis.ocpp.db.ControlStore
 import io.konektis.devices.DeviceUpdate
 import io.konektis.history.TimestampedEmsState
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -101,6 +104,9 @@ class EnergyManager(
 
     /** Latest car battery level for the socket to push; a constant null flow when CarData is disabled. */
     val carBatteryFlow: StateFlow<CarBattery?> = carDataService?.batteryFlow ?: MutableStateFlow<CarBattery?>(null)
+
+    /** The car with its name and the state of its link, for the phone app. */
+    val carFlow: Flow<CarView> get() = carDataService?.viewFlow ?: flowOf(CarView())
 
     private val chargerKey: String?
         get() = config.devices.charger.firstOrNull()?.chargePointId

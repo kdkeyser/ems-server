@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -11,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.time.Instant
 import kotlin.test.*
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CarDataServiceTest {
@@ -227,6 +229,63 @@ class CarDataServiceTest {
         runCurrent()
         assertEquals(CarState.Connecting, svc.stateFlow.value)
         assertEquals("open WBA1", connections.log.last())
+    }
+
+    @Test
+    fun `tells the car's name, and a new one doesn't cost the connection`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        assertNull(svc.viewFlow.first().name)
+        cars.value = config.copy(name = "BMW iX1")
+        runCurrent()
+        assertEquals("BMW iX1", svc.viewFlow.first().name)
+        assertEquals(listOf("open WBA1"), connections.log)
+        cars.value = config.copy(name = "BMW iX1", enabled = false)
+        runCurrent()
+        assertNull(svc.viewFlow.first().name)
+    }
+
+    @Test
+    fun `the link is lost once it has been down for five minutes, until it is back`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        suspend fun lost() = svc.viewFlow.first().linkLost
+        connections.report(CarState.Connected)
+        runCurrent()
+        connections.report(CarState.Retrying)
+        advanceTimeBy(4.minutes)
+        assertFalse(lost())
+        connections.report(CarState.Connected)
+        runCurrent()
+        connections.report(CarState.Retrying)
+        advanceTimeBy(4.minutes)
+        assertFalse(lost(), "a new drop counts from the start")
+        connections.report(CarState.Connecting)
+        advanceTimeBy(2.minutes)
+        assertTrue(lost(), "trying is still down")
+        connections.report(CarState.Connected)
+        runCurrent()
+        assertFalse(lost())
+    }
+
+    @Test
+    fun `the link is lost at once when it needs a person, and stays so while trying again`() = runTest {
+        val connections = Connections()
+        val svc = started(service(connect = connections::open))
+        suspend fun lost() = svc.viewFlow.first().linkLost
+        for (state in listOf(CarState.ApprovalNeeded(null, "ABCD", 0), CarState.Failed(CarFailure.login_refused))) {
+            connections.report(CarState.Connected)
+            runCurrent()
+            connections.report(state)
+            runCurrent()
+            assertTrue(lost(), "$state")
+            connections.report(CarState.Connecting)
+            runCurrent()
+            assertTrue(lost(), "trying again after $state")
+        }
+        cars.value = config.copy(enabled = false)
+        runCurrent()
+        assertFalse(lost(), "switched off on purpose")
     }
 
     @Test

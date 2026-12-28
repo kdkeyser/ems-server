@@ -24,6 +24,9 @@ data class AmpRange(val min: Int = 6, val max: Int = 32)
 /** The car's charge level in %, and when the car measured it (epoch ms; null from an older server). */
 data class CarBattery(val soc: Int, val updatedAt: Long?)
 
+/** [name]: null when nobody gave the car one. [linkLost]: its maker can't be reached, so no new level comes. An older server tells neither. */
+data class Car(val name: String? = null, val battery: CarBattery? = null, val linkLost: Boolean = false)
+
 @Serializable
 enum class ManagerMode { AUTO, MANUAL }
 
@@ -81,7 +84,7 @@ sealed class Message {
     @Serializable @SerialName("Unauthorized") data class Unauthorized(val username: String) : Message()
     @Serializable @SerialName("ModeUpdate") data class ModeUpdate(val mode: ManagerMode) : Message()
     @Serializable @SerialName("ChargerControlUpdate") data class ChargerControlUpdate(val control: ChargerControl, val amps: AmpRange? = null) : Message()
-    @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
+    @Serializable @SerialName("CarStateUpdate") data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null, val name: String? = null, val linkLost: Boolean = false) : Message()
     /** [day] is null when the server can't read its history. */
     @Serializable @SerialName("DayUpdate") data class DayUpdate(val item: DayItem, val date: String, val day: DayPower?) : Message()
     /** [bars] is null when the server can't read its history. */

@@ -72,3 +72,11 @@ the value flows as a `CarStateUpdate` WebSocket message (pushed when it changes 
 
 If the percentage never appears, check the logs: confirm the device approval succeeded, the MQTT
 connection is up, and that the descriptor above is ticked in the portal.
+
+## What the app shows
+
+- The car's **name** from the Configuration page is above its battery level. The name every car starts with, `Car`,
+  isn't shown.
+- **No contact with BMW**, with a grey ring, once the connection to BMW has been down for five minutes, or at once
+  when BMW needs a new approval. The level is then the last one known. A car that is parked sends nothing for hours;
+  that is normal, and only makes the level older.

@@ -8,7 +8,7 @@
     <!-- nav / tabs -->
     <string name="settings_title">Server en aanmelden</string>
     <string name="tab_overview">Thuis</string>
-    <string name="tab_charger">Auto</string>
+    <string name="tab_charger">Laden</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Verbinden…</string>

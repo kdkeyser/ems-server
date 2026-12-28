@@ -46,7 +46,7 @@ import io.konektis.ems.ui.overview.OverviewScreen
 
 enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Overview(R.string.tab_overview, EmsIcons.House),
-    Charger(R.string.tab_charger, EmsIcons.Car),
+    Charger(R.string.tab_charger, EmsIcons.Charger),
     History(R.string.tab_history, EmsIcons.History),
 }
 

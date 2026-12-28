@@ -10,7 +10,7 @@
     <!-- nav / tabs -->
     <string name="settings_title">Server and sign-in</string>
     <string name="tab_overview">Home</string>
-    <string name="tab_charger">Car</string>
+    <string name="tab_charger">Charging</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Connecting…</string>

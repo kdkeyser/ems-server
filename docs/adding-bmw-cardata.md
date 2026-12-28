@@ -1,6 +1,6 @@
 # Showing the car's charge level (BMW CarData)
 
-The app's Car tab can show the BMW i5's battery percentage, streamed live from **BMW CarData** over
+The app's Charging tab can show the BMW i5's battery percentage, streamed live from **BMW CarData** over
 MQTT. This is **read-only** — the EMS only displays the value, it never controls the car. The OCPP
 charger cannot provide this (AC charging has no channel for State-of-Charge), so it comes from the car's
 own cloud instead.

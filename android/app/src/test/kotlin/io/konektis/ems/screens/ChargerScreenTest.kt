@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -45,6 +46,7 @@ class ChargerScreenTest : ScreenTest() {
         carBattery: CarBattery? = null,
         amps: AmpRange = AmpRange(),
         chargerW: Int? = 0,
+        chargedWh: Int? = null,
     ) {
         control = initial
         val status = StatusState(
@@ -53,7 +55,7 @@ class ChargerScreenTest : ScreenTest() {
         )
         show {
             DisposableEffect(Unit) { onDispose { whileAway() } }
-            ChargerScreen(status, controlState, control, mode, carBattery, amps, onSetCharging = { sent += it })
+            ChargerScreen(status, controlState, control, mode, carBattery, amps, chargedWh, onSetCharging = { sent += it })
         }
     }
 
@@ -176,7 +178,7 @@ class ChargerScreenTest : ScreenTest() {
     @Test
     fun `without a car there is nothing to start`() {
         open(ChargerControl(charging = false), connection = ChargerConnection.NotConnected)
-        button(R.string.charger_status_no_car).assertExists()
+        button(R.string.charger_no_car).assertExists()
         button(R.string.charger_start).assertDoesNotExist()
     }
 
@@ -185,29 +187,31 @@ class ChargerScreenTest : ScreenTest() {
     @Test
     fun `the car battery shows with its age when the car is away`() {
         open(ChargerControl(), connection = ChargerConnection.NotConnected, carBattery = measured(3.hours + 1.minutes))
-        compose.onNodeWithText("Car battery: 64% (3 hours ago)").assertExists()
+        compose.onNodeWithText("3 hours ago").assertExists()
     }
 
     @Test
     @Config(qualifiers = "nl-w411dp-h891dp")
     fun `the car battery age in Dutch`() {
         open(ChargerControl(), connection = ChargerConnection.NotConnected, carBattery = measured(49.hours))
-        compose.onNodeWithText("Accuniveau auto: 64% (2 dagen geleden)").assertExists()
+        compose.onNodeWithText("2 dagen geleden").assertExists()
     }
 
     @Test
     fun `a current car battery level shows without an age, which appears as time passes`() {
         open(ChargerControl(), carBattery = measured(4.minutes + 59.5.seconds))
-        compose.onNodeWithText("Car battery: 64%").assertExists()
+        compose.onNodeWithText("64%").assertExists()
+        compose.onNodeWithText("ago", substring = true).assertDoesNotExist()
         Thread.sleep(600)
         compose.mainClock.advanceTimeBy(61_000)
-        compose.onNodeWithText("Car battery: 64% (5 minutes ago)").assertExists()
+        compose.onNodeWithText("5 minutes ago").assertExists()
     }
 
     @Test
     fun `nothing is shown before the car has ever sent a level`() {
         open(ChargerControl())
-        compose.onNodeWithText("Car battery", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Car battery").assertDoesNotExist()
+        compose.onNodeWithText("%", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -215,5 +219,28 @@ class ChargerScreenTest : ScreenTest() {
         open(ChargerControl(charging = false), controlState = ControlState.Unauthenticated)
         button(R.string.charger_control_unavailable).assertExists()
         button(R.string.charger_start).assertDoesNotExist()
+    }
+
+    @Test
+    fun `tells how fast it charges and what went into the car today`() {
+        open(ChargerControl(), connection = ChargerConnection.Charging, chargerW = 1_400, chargedWh = 8_200)
+        compose.onNodeWithText("Charging with 1.4 kW").assertExists()
+        compose.onNodeWithText("8.2 kWh today").assertExists()
+    }
+
+    @Test
+    fun `a car that is told to charge but doesn't says why`() {
+        open(ChargerControl(ChargerMode.SOLAR, 16, charging = true))
+        compose.onNodeWithText("Ready to charge").assertExists()
+        compose.onNodeWithText("Waiting for more sun, or the car is full").assertExists()
+        control = ChargerControl(ChargerMode.FIXED, 16, charging = true)
+        compose.onNodeWithText("The car takes no power now").assertExists()
+    }
+
+    @Test
+    fun `a day without charging is not mentioned`() {
+        open(ChargerControl(charging = false), chargedWh = 0)
+        compose.onNodeWithText("Connected, not charging").assertExists()
+        compose.onNodeWithText("today", substring = true).assertDoesNotExist()
     }
 }

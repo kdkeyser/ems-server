@@ -5,6 +5,8 @@ import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
+import io.konektis.ems.data.model.DayItem
+import io.konektis.ems.data.model.HistoryPeriod
 import io.konektis.ems.data.model.ManagerMode
 import io.konektis.ems.data.model.Message
 import io.konektis.ems.data.settings.SettingsRepository
@@ -19,14 +21,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
+import kotlin.time.Duration.Companion.seconds
+
+/** Longer than the server waits for its database. */
+private val ANSWER_WITHIN = 40.seconds
 
 class ControlWsClient(
     private val settings: SettingsRepository,
@@ -53,9 +62,28 @@ class ControlWsClient(
     private val _hasHistory = MutableStateFlow(false)
     val hasHistory: StateFlow<Boolean> = _hasHistory.asStateFlow()
 
-    private val _days = MutableSharedFlow<Message.DayUpdate>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    /** The answers to [ClientMessage.GetDay], for whoever listens when they come. */
-    val days: SharedFlow<Message.DayUpdate> = _days.asSharedFlow()
+    /** The same for [ClientMessage.GetEnergy]. */
+    private val _hasPeriods = MutableStateFlow(false)
+    val hasPeriods: StateFlow<Boolean> = _hasPeriods.asStateFlow()
+
+    /** What the server answers to a question about its history. */
+    private val answers = MutableSharedFlow<Message?>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val asking = Mutex()
+
+    /** Null without a connection or an answer. Others wait, as the server drops a question when a new one comes. */
+    private suspend fun ask(question: ClientMessage, isAnswer: (Message) -> Boolean): Message? = asking.withLock {
+        withTimeoutOrNull(ANSWER_WITHIN) {
+            answers.onSubscription { if (!send(question)) emit(null) }.first { it == null || isAnswer(it) }
+        }
+    }
+
+    /** One [item] on one [date], such as 2026-12-26. */
+    suspend fun askDay(item: DayItem, date: String): Message.DayUpdate? =
+        ask(ClientMessage.GetDay(item, date)) { it is Message.DayUpdate && it.item == item && it.date == date } as Message.DayUpdate?
+
+    /** One [item] during the [period] around [date]. */
+    suspend fun askEnergy(item: DayItem, period: HistoryPeriod, date: String): Message.EnergyUpdate? =
+        ask(ClientMessage.GetEnergy(item, period, date)) { it is Message.EnergyUpdate && it.item == item && it.period == period && it.date == date } as Message.EnergyUpdate?
 
     private val _chargerControl = MutableStateFlow<ChargerControl?>(null)
     val chargerControl: StateFlow<ChargerControl?> = _chargerControl.asStateFlow()
@@ -106,6 +134,7 @@ class ControlWsClient(
                                 is Message.Authenticated -> {
                                     _canChangeMode.value = msg.canChangeMode
                                     _hasHistory.value = msg.hasHistory
+                                    _hasPeriods.value = msg.hasPeriods
                                     commands = commandChannel
                                     _connectionState.value = ControlState.Authenticated
                                 }
@@ -118,7 +147,7 @@ class ControlWsClient(
                                     _chargerAmps.value = msg.amps ?: AmpRange()
                                     _chargerControl.value = msg.control
                                 }
-                                is Message.DayUpdate -> _days.tryEmit(msg)
+                                is Message.DayUpdate, is Message.EnergyUpdate -> answers.tryEmit(msg)
                                 is Message.CarStateUpdate -> _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
                             }
                         }

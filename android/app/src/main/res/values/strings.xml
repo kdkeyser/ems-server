@@ -8,52 +8,41 @@
     <string name="action_back">Back</string>
 
     <!-- nav / tabs -->
-    <string name="settings_title">Settings</string>
-    <string name="tab_overview">Overview</string>
-    <string name="tab_charger">Charger</string>
-    <string name="tab_devices">Devices</string>
+    <string name="settings_title">Server and sign-in</string>
+    <string name="tab_overview">Home</string>
+    <string name="tab_charger">Car</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Connecting…</string>
     <string name="conn_disconnected">Disconnected</string>
 
     <!-- EMS mode card -->
-    <string name="ems_mode_label">EMS MODE</string>
-    <string name="sign_in_hint">Sign in via Settings to control the EMS</string>
-    <string name="ems_mode_waiting">Waiting for mode…</string>
-    <string name="ems_mode_auto_subtitle">Automatic — EMS optimises power</string>
-    <string name="ems_mode_manual_subtitle">Manual — devices left to their own control</string>
-    <string name="ems_mode_auto">Automatic</string>
-    <string name="ems_mode_manual">Manual</string>
+    <string name="ems_mode_label">Automatic control</string>
+    <string name="sign_in_hint">You are not signed in. Tap here to sign in.</string>
+    <string name="ems_mode_waiting">Waiting for the server…</string>
+    <string name="ems_mode_auto_subtitle">Divides solar power between car, battery and hot water</string>
+    <string name="ems_mode_manual_subtitle">Off. The devices control themselves.</string>
     <string name="manual_dialog_title">Switch to manual?</string>
     <string name="manual_dialog_body">The EMS stops steering the battery, charger and heat pump, and hands the battery back to the inverter. You become responsible for control.</string>
     <string name="manual_dialog_confirm">Switch to manual</string>
 
     <!-- charger controls -->
-    <string name="charger_mode_label">MODE</string>
-    <string name="charger_mode_solar">Solar surplus</string>
+    <string name="charger_mode_label">Charge with</string>
+    <string name="charger_mode_solar">Solar power</string>
     <string name="charger_mode_fixed">Fixed power</string>
-    <string name="charger_fixed_current">Fixed current</string>
+    <string name="charger_fixed_current">Current</string>
     <string name="charger_amps">%1$d A</string>
-    <string name="charger_manual_note">EMS is in manual mode — only fixed power applies to the charger.</string>
-    <string name="charger_control_unavailable">Charger control unavailable — check credentials in Settings.</string>
-    <string name="charger_start">START CHARGING</string>
-    <string name="charger_stop">STOP CHARGING</string>
+    <string name="charger_manual_note">Not possible while automatic control is off</string>
+    <string name="charger_control_unavailable">Charging can only be controlled when you are signed in and connected.</string>
+    <string name="charger_start">Start charging</string>
+    <string name="charger_stop">Stop charging</string>
     <string name="charger_starting">Starting…</string>
     <string name="charger_stopping">Stopping…</string>
-    <string name="charger_value_ready">Ready</string>
-    <string name="charger_status_session_not_drawing">Session active — car not drawing</string>
 
     <!-- charger hero -->
-    <string name="charger_value_no_car">No car</string>
     <string name="charger_charging">Charging</string>
-    <string name="charger_value_idle">Idle</string>
-    <string name="charger_status_no_car">No car connected</string>
-    <string name="charger_status_connected_idle">Connected — not charging</string>
-    <string name="charger_status_online">Charger online</string>
-    <string name="charger_status_unavailable">Status unavailable</string>
-    <string name="charger_car_soc">Car battery: %1$d%%</string>
-    <string name="charger_car_soc_age">Car battery: %1$d%% (%2$s)</string>
+    <string name="charger_status_online">Charger is online</string>
+    <string name="charger_status_unavailable">The charger does not answer</string>
     <plurals name="age_minutes">
         <item quantity="one">%d minute ago</item>
         <item quantity="other">%d minutes ago</item>
@@ -66,9 +55,6 @@
         <item quantity="one">%d day ago</item>
         <item quantity="other">%d days ago</item>
     </plurals>
-    <string name="cd_charger">Charger</string>
-    <string name="cd_car">Car</string>
-    <string name="cd_charging">Charging</string>
 
     <!-- device status -->
     <string name="status_online">Online</string>
@@ -77,52 +63,63 @@
     <!-- energy flow diagram -->
     <string name="flow_solar">Solar</string>
     <string name="flow_home">Home</string>
-    <string name="flow_grid_export">Grid · export</string>
-    <string name="flow_grid_import">Grid · import</string>
-    <string name="flow_charger">Charger</string>
+    <string name="flow_charger">Car</string>
     <string name="flow_heatpump">Heat pump</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Battery</string>
-    <string name="flow_battery_soc">Battery · %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Waiting for data…</string>
-    <string name="spare_excess">%1$s of solar power to spare</string>
+    <string name="spare_excess">%1$s net production</string>
     <string name="spare_balanced">Solar power and use are about equal</string>
-    <string name="spare_short">Using %1$s more than solar</string>
+    <string name="spare_short">%1$s net consumption</string>
     <string name="spare_unknown">Unknown whether there is solar power to spare</string>
+    <string name="spare_excess_hint">A good moment to start a machine</string>
+    <string name="spare_short_hint">Better to wait with a machine</string>
+    <string name="flow_grid">Grid</string>
+    <string name="flow_producing">producing</string>
+    <string name="flow_not_producing">not producing</string>
+    <string name="flow_importing">importing</string>
+    <string name="flow_exporting">exporting</string>
+    <string name="flow_charging">charging</string>
+    <string name="flow_supplying">supplying</string>
+    <string name="flow_not_connected">not connected</string>
+    <string name="flow_not_charging">not charging</string>
+    <string name="flow_in_use">in use</string>
+    <string name="flow_storing_heat">storing heat</string>
+    <string name="flow_idle">idle</string>
+    <string name="today">Today</string>
+    <string name="today_produced">produced</string>
+    <string name="today_used">used</string>
+    <string name="today_imported">from the grid</string>
 
     <!-- the highest quarter-hour of the month -->
-    <string name="peak_expected">Heading for a new monthly peak: %1$s</string>
+    <string name="peak_expected">Heading for a new peak: %1$s</string>
     <string name="peak_so_far">This month so far: %1$s</string>
     <string name="peak_month">Highest quarter-hour this month: %1$s</string>
     <string name="peak_month_at">Highest quarter-hour this month: %1$s, %2$s</string>
 
     <!-- the day of one box of the overview -->
-    <string name="day_grid">Grid</string>
     <string name="day_today">Today, %1$s</string>
     <string name="day_earlier">Earlier</string>
     <string name="day_later">Later</string>
-    <string name="day_used">%1$s used</string>
-    <string name="day_produced">%1$s produced</string>
-    <string name="day_imported">%1$s imported</string>
-    <string name="day_exported">%1$s exported</string>
-    <string name="day_charged">%1$s charged</string>
-    <string name="day_discharged">%1$s discharged</string>
-    <string name="day_at_least">At least %1$s</string>
+    <string name="day_imported">imported</string>
+    <string name="day_exported">exported</string>
+    <string name="day_charged">charged</string>
+    <string name="day_discharged">discharged</string>
+    <string name="day_at_least">%1$s, at least</string>
     <string name="day_moment" translatable="false">%1$s</string>
     <string name="day_importing">%1$s importing</string>
     <string name="day_exporting">%1$s exporting</string>
     <string name="day_charging">%1$s charging</string>
     <string name="day_discharging">%1$s discharging</string>
     <string name="day_moment_unknown">no reading</string>
-    <string name="day_touch">Touch the chart for the power at a moment</string>
     <string name="day_chart">Power during the day. Highest: %1$s at %2$s</string>
-    <string name="day_no_readings">There are no readings for this day.</string>
+    <string name="day_no_readings">There are no readings.</string>
     <string name="day_no_history">This server keeps no history, or is too old to show it here.</string>
     <string name="day_no_connection">There is no connection to the server.</string>
     <string name="day_failed">The history database does not answer.</string>
-    <string name="day_sign_in">Sign in via Settings to see the history</string>
+    <string name="day_sign_in">Sign in to see the history</string>
     <string name="day_try_again">Try again</string>
 
     <!-- settings -->
@@ -133,4 +130,55 @@
     <string name="settings_edge_key">Edge key (X-EMS-Edge-Key)</string>
     <string name="settings_tls_off_warning">Without TLS your password is sent unprotected. Use this only on your home network.</string>
     <string name="settings_use_tls">Use TLS (wss)</string>
+    <string name="charger_solar_hint">Starts and stops with the sun</string>
+    <string name="charger_fixed_hint">Day and night, also from the grid</string>
+    <string name="charger_charging_with">Charging with %1$s</string>
+    <string name="charger_no_car">No car connected</string>
+    <string name="charger_not_charging">Connected, not charging</string>
+    <string name="charger_ready">Ready to charge</string>
+    <string name="charger_waits_for_sun">Waiting for more sun, or the car is full</string>
+    <string name="charger_takes_nothing">The car takes no power now</string>
+    <string name="charger_today">%1$s today</string>
+    <string name="charger_car_battery">Car battery</string>
+    <string name="tab_history">History</string>
+    <string name="history_heat">Heat</string>
+    <string name="day_highest">highest, at %1$s</string>
+    <string name="day_lowest">lowest, at %1$s</string>
+    <string name="day_highest_import">highest import, at %1$s</string>
+    <string name="day_highest_export">highest export, at %1$s</string>
+    <string name="day_highest_charging">highest charging, at %1$s</string>
+    <string name="day_highest_discharging">highest discharging, at %1$s</string>
+    <string name="day_from_to">%1$s to %2$s</string>
+    <string name="day_sun">with sun</string>
+    <string name="day_duration">%1$d h %2$d min</string>
+    <string name="day_in_use">in use</string>
+    <string name="system_title">System</string>
+    <string name="system_devices">Devices</string>
+    <string name="system_grid_meter">Grid meter</string>
+    <string name="system_charger">Charger</string>
+    <string name="system_inverter">Solar inverter</string>
+    <string name="system_battery_full">%1$d%% full</string>
+    <string name="system_storing_heat">Storing heat</string>
+    <string name="system_running">Running</string>
+    <string name="system_off">Off</string>
+    <string name="status_no_answer">no answer</string>
+    <string name="conn_connected">Connected</string>
+    <string name="conn_not_signed_in">Not signed in</string>
+    <plurals name="system_offline">
+        <item quantity="one">%d doesn\'t answer</item>
+        <item quantity="other">%d don\'t answer</item>
+    </plurals>
+    <string name="period_day">Day</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Month</string>
+    <string name="period_year">Year</string>
+    <string name="energy_most">most, %1$s</string>
+    <string name="energy_most_import">most imported, %1$s</string>
+    <string name="energy_most_export">most exported, %1$s</string>
+    <string name="energy_most_charging">most charged, %1$s</string>
+    <string name="energy_most_discharging">most discharged, %1$s</string>
+    <string name="energy_average_day">average per day</string>
+    <string name="energy_average_month">average per month</string>
+    <string name="energy_chart_days">Energy per day. Most: %1$s, %2$s</string>
+    <string name="energy_chart_months">Energy per month. Most: %1$s, %2$s</string>
 </resources>

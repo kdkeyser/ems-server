@@ -1,8 +1,8 @@
 package io.konektis.ems
 
-import io.konektis.ems.ui.components.PowerSign
-import io.konektis.ems.ui.components.flowSign
 import io.konektis.ems.ui.components.formatWatts
+import io.konektis.ems.data.model.DeviceCategory
+import io.konektis.ems.ui.components.PowerSign
 import io.konektis.ems.ui.components.powerSign
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,25 +20,18 @@ class PowerFormatTest {
         assertEquals("1.0 kW", formatWatts(1000))
     }
 
-    @Test fun `powerSign zero or null is idle`() {
-        assertEquals(PowerSign.IDLE, powerSign(null, positiveIsConsumption = true))
-        assertEquals(PowerSign.IDLE, powerSign(0, positiveIsConsumption = true))
+    private val batteryAndGrid = listOf(DeviceCategory.BATTERY, DeviceCategory.GRID)
+
+    @Test fun `what uses power is told from what brings it`() {
+        assertEquals(PowerSign.PRODUCING, powerSign(DeviceCategory.SOLAR, 3200))
+        for (it in batteryAndGrid) {
+            assertEquals(PowerSign.CONSUMING, powerSign(it, 600), "$it")
+            assertEquals(PowerSign.PRODUCING, powerSign(it, -600), "$it")
+        }
+        for (it in listOf(DeviceCategory.CHARGER, DeviceCategory.HEAT_PUMP)) assertEquals(PowerSign.CONSUMING, powerSign(it, 1400), "$it")
     }
 
-    @Test fun `powerSign solar positive produces`() {
-        // solar reports positive when producing; positiveIsConsumption = false
-        assertEquals(PowerSign.PRODUCING, powerSign(3200, positiveIsConsumption = false))
-    }
-
-    @Test fun `powerSign grid import consumes, export produces`() {
-        assertEquals(PowerSign.CONSUMING, powerSign(600, positiveIsConsumption = true))
-        assertEquals(PowerSign.PRODUCING, powerSign(-600, positiveIsConsumption = true))
-    }
-
-    @Test fun `flowSign maps direction and favorability`() {
-        assertEquals(PowerSign.IDLE, flowSign(io.konektis.ems.ui.components.FlowDirection.NONE, forwardIsFavorable = true))
-        assertEquals(PowerSign.PRODUCING, flowSign(io.konektis.ems.ui.components.FlowDirection.FORWARD, forwardIsFavorable = true))
-        assertEquals(PowerSign.CONSUMING, flowSign(io.konektis.ems.ui.components.FlowDirection.FORWARD, forwardIsFavorable = false))
-        assertEquals(PowerSign.CONSUMING, flowSign(io.konektis.ems.ui.components.FlowDirection.REVERSE, forwardIsFavorable = true))
+    @Test fun `no power is neither`() {
+        for (it in DeviceCategory.entries) for (watts in listOf(null, 0)) assertEquals(PowerSign.IDLE, powerSign(it, watts))
     }
 }

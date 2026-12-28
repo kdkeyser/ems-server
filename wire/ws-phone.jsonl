@@ -2,3 +2,4 @@
 {"type":"SetCharging","control":{"mode":"FIXED","fixedAmps":10,"charging":false}}
 {"type":"SetMode","mode":"MANUAL"}
 {"type":"GetDay","item":"heatpump","date":"2026-12-26"}
+{"type":"GetEnergy","item":"heatpump","period":"month","date":"2026-12-26"}

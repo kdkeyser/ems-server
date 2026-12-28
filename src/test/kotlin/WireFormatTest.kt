@@ -42,7 +42,7 @@ class WireFormatTest {
         val collector = DataCollector(5, World(grid, charger, mapOf("Roof" to solar), heatPump, battery))
         collector.refresh()
 
-        val json = Json.encodeToString(collector.statusStateFlow.value?.copy(spare = Spare.Known(Watt(2400), SpareLevel.EXCESS), peak = GridPeak(Watt(5817), 1796757300000L, Watt(6200)))).replace(Regex("\"lastSeenAt\":\\d+"), "\"lastSeenAt\":1")
+        val json = Json.encodeToString(collector.statusStateFlow.value?.copy(spare = Spare.Known(Watt(2400), SpareLevel.EXCESS), peak = GridPeak(Watt(5817), 1796757300000L, Watt(6200)), storingHeat = true)).replace(Regex("\"lastSeenAt\":\\d+"), "\"lastSeenAt\":1")
         assertEquals(java.io.File("wire/status.json").readText().trim(), json)
     }
 

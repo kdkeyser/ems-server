@@ -6,52 +6,41 @@
     <string name="action_back">Terug</string>
 
     <!-- nav / tabs -->
-    <string name="settings_title">Instellingen</string>
-    <string name="tab_overview">Overzicht</string>
-    <string name="tab_charger">Lader</string>
-    <string name="tab_devices">Apparaten</string>
+    <string name="settings_title">Server en aanmelden</string>
+    <string name="tab_overview">Thuis</string>
+    <string name="tab_charger">Auto</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Verbinden…</string>
     <string name="conn_disconnected">Verbinding verbroken</string>
 
     <!-- EMS mode card -->
-    <string name="ems_mode_label">EMS-MODUS</string>
-    <string name="sign_in_hint">Meld je aan via Instellingen om de EMS te bedienen</string>
-    <string name="ems_mode_waiting">Wachten op modus…</string>
-    <string name="ems_mode_auto_subtitle">Automatisch — EMS optimaliseert het vermogen</string>
-    <string name="ems_mode_manual_subtitle">Handmatig — apparaten regelen zichzelf</string>
-    <string name="ems_mode_auto">Automatisch</string>
-    <string name="ems_mode_manual">Handmatig</string>
+    <string name="ems_mode_label">Automatische sturing</string>
+    <string name="sign_in_hint">Je bent niet aangemeld. Tik hier om je aan te melden.</string>
+    <string name="ems_mode_waiting">Wachten op de server…</string>
+    <string name="ems_mode_auto_subtitle">Verdeelt zonne-energie over auto, batterij en warm water</string>
+    <string name="ems_mode_manual_subtitle">Uit. De toestellen regelen zichzelf.</string>
     <string name="manual_dialog_title">Overschakelen naar handmatig?</string>
     <string name="manual_dialog_body">De EMS stopt met het aansturen van de batterij, lader en warmtepomp en geeft de batterij terug aan de omvormer. Jij wordt verantwoordelijk voor de sturing.</string>
     <string name="manual_dialog_confirm">Overschakelen naar handmatig</string>
 
     <!-- charger controls -->
-    <string name="charger_mode_label">MODUS</string>
-    <string name="charger_mode_solar">Zonne-overschot</string>
+    <string name="charger_mode_label">Laden met</string>
+    <string name="charger_mode_solar">Zonne-energie</string>
     <string name="charger_mode_fixed">Vast vermogen</string>
-    <string name="charger_fixed_current">Vaste stroom</string>
+    <string name="charger_fixed_current">Stroom</string>
     <string name="charger_amps">%1$d A</string>
-    <string name="charger_manual_note">EMS staat in handmatige modus — alleen vast vermogen geldt voor de lader.</string>
-    <string name="charger_control_unavailable">Laderbediening niet beschikbaar — controleer de inloggegevens in Instellingen.</string>
-    <string name="charger_start">OPLADEN STARTEN</string>
-    <string name="charger_stop">OPLADEN STOPPEN</string>
+    <string name="charger_manual_note">Kan niet zolang de automatische sturing uit staat</string>
+    <string name="charger_control_unavailable">Je kan het laden alleen bedienen als je aangemeld en verbonden bent.</string>
+    <string name="charger_start">Laden starten</string>
+    <string name="charger_stop">Laden stoppen</string>
     <string name="charger_starting">Starten…</string>
     <string name="charger_stopping">Stoppen…</string>
-    <string name="charger_value_ready">Gereed</string>
-    <string name="charger_status_session_not_drawing">Sessie actief — auto laadt niet</string>
 
     <!-- charger hero -->
-    <string name="charger_value_no_car">Geen auto</string>
-    <string name="charger_charging">Opladen</string>
-    <string name="charger_value_idle">Inactief</string>
-    <string name="charger_status_no_car">Geen auto aangesloten</string>
-    <string name="charger_status_connected_idle">Aangesloten — niet aan het opladen</string>
-    <string name="charger_status_online">Lader online</string>
-    <string name="charger_status_unavailable">Status niet beschikbaar</string>
-    <string name="charger_car_soc">Accuniveau auto: %1$d%%</string>
-    <string name="charger_car_soc_age">Accuniveau auto: %1$d%% (%2$s)</string>
+    <string name="charger_charging">Laadt</string>
+    <string name="charger_status_online">Lader is online</string>
+    <string name="charger_status_unavailable">De lader antwoordt niet</string>
     <plurals name="age_minutes">
         <item quantity="one">%d minuut geleden</item>
         <item quantity="other">%d minuten geleden</item>
@@ -64,9 +53,6 @@
         <item quantity="one">%d dag geleden</item>
         <item quantity="other">%d dagen geleden</item>
     </plurals>
-    <string name="cd_charger">Lader</string>
-    <string name="cd_car">Auto</string>
-    <string name="cd_charging">Opladen</string>
 
     <!-- device status -->
     <string name="status_online">Online</string>
@@ -75,51 +61,62 @@
     <!-- energy flow diagram -->
     <string name="flow_solar">Zon</string>
     <string name="flow_home">Thuis</string>
-    <string name="flow_grid_export">Net · export</string>
-    <string name="flow_grid_import">Net · import</string>
-    <string name="flow_charger">Lader</string>
+    <string name="flow_charger">Auto</string>
     <string name="flow_heatpump">Warmtepomp</string>
     <string name="flow_offline">Offline: %1$s</string>
     <string name="flow_battery">Batterij</string>
-    <string name="flow_battery_soc">Batterij · %1$d%%</string>
 
     <!-- overview -->
     <string name="overview_waiting">Wachten op gegevens…</string>
-    <string name="spare_excess">%1$s zonne-energie over</string>
+    <string name="spare_excess">%1$s netto productie</string>
     <string name="spare_balanced">Ongeveer evenveel zonne-energie als verbruik</string>
-    <string name="spare_short">%1$s meer verbruik dan zonne-energie</string>
+    <string name="spare_short">%1$s netto verbruik</string>
     <string name="spare_unknown">Onbekend of er zonne-energie over is</string>
+    <string name="spare_excess_hint">Een goed moment om een toestel te starten</string>
+    <string name="spare_short_hint">Wacht beter nog met een toestel</string>
+    <string name="flow_grid">Net</string>
+    <string name="flow_producing">wekt op</string>
+    <string name="flow_not_producing">wekt niets op</string>
+    <string name="flow_importing">importeert</string>
+    <string name="flow_exporting">exporteert</string>
+    <string name="flow_charging">laadt</string>
+    <string name="flow_supplying">levert</string>
+    <string name="flow_not_connected">niet verbonden</string>
+    <string name="flow_not_charging">laadt niet</string>
+    <string name="flow_in_use">in gebruik</string>
+    <string name="flow_storing_heat">slaat warmte op</string>
+    <string name="flow_idle">in rust</string>
+    <string name="today">Vandaag</string>
+    <string name="today_produced">opgewekt</string>
+    <string name="today_used">verbruikt</string>
+    <string name="today_imported">van het net</string>
 
     <!-- the highest quarter-hour of the month -->
-    <string name="peak_expected">Op weg naar een nieuwe maandpiek: %1$s</string>
+    <string name="peak_expected">Nieuwe piek op komst: %1$s</string>
     <string name="peak_so_far">Deze maand tot nu: %1$s</string>
     <string name="peak_month">Hoogste kwartier deze maand: %1$s</string>
     <string name="peak_month_at">Hoogste kwartier deze maand: %1$s, %2$s</string>
 
     <!-- the day of one box of the overview -->
-    <string name="day_grid">Net</string>
     <string name="day_today">Vandaag, %1$s</string>
     <string name="day_earlier">Vroeger</string>
     <string name="day_later">Later</string>
-    <string name="day_used">%1$s verbruikt</string>
-    <string name="day_produced">%1$s opgewekt</string>
-    <string name="day_imported">%1$s van het net gehaald</string>
-    <string name="day_exported">%1$s op het net gezet</string>
-    <string name="day_charged">%1$s geladen</string>
-    <string name="day_discharged">%1$s ontladen</string>
-    <string name="day_at_least">Minstens %1$s</string>
+    <string name="day_imported">van het net</string>
+    <string name="day_exported">op het net</string>
+    <string name="day_charged">geladen</string>
+    <string name="day_discharged">ontladen</string>
+    <string name="day_at_least">minstens %1$s</string>
     <string name="day_importing">%1$s import</string>
     <string name="day_exporting">%1$s export</string>
     <string name="day_charging">%1$s laden</string>
     <string name="day_discharging">%1$s ontladen</string>
     <string name="day_moment_unknown">geen meting</string>
-    <string name="day_touch">Raak de grafiek aan voor het vermogen op een moment</string>
     <string name="day_chart">Vermogen doorheen de dag. Hoogste: %1$s om %2$s</string>
-    <string name="day_no_readings">Er zijn geen metingen voor deze dag.</string>
+    <string name="day_no_readings">Er zijn geen metingen.</string>
     <string name="day_no_history">Deze server houdt geen geschiedenis bij, of is te oud om ze hier te tonen.</string>
     <string name="day_no_connection">Er is geen verbinding met de server.</string>
     <string name="day_failed">De databank met de geschiedenis antwoordt niet.</string>
-    <string name="day_sign_in">Meld je aan via Instellingen om de geschiedenis te zien</string>
+    <string name="day_sign_in">Meld je aan om de geschiedenis te zien</string>
     <string name="day_try_again">Opnieuw proberen</string>
 
     <!-- settings -->
@@ -130,4 +127,55 @@
     <string name="settings_edge_key">Edge-sleutel (X-EMS-Edge-Key)</string>
     <string name="settings_tls_off_warning">Zonder TLS wordt je wachtwoord onbeveiligd verstuurd. Gebruik dit alleen op je thuisnetwerk.</string>
     <string name="settings_use_tls">TLS gebruiken (wss)</string>
+    <string name="charger_solar_hint">Start en stopt met de zon</string>
+    <string name="charger_fixed_hint">Dag en nacht, ook van het net</string>
+    <string name="charger_charging_with">Laadt met %1$s</string>
+    <string name="charger_no_car">Geen auto verbonden</string>
+    <string name="charger_not_charging">Verbonden, laadt niet</string>
+    <string name="charger_ready">Klaar om te laden</string>
+    <string name="charger_waits_for_sun">Wacht op meer zon, of de auto is vol</string>
+    <string name="charger_takes_nothing">De auto neemt nu geen stroom</string>
+    <string name="charger_today">%1$s vandaag</string>
+    <string name="charger_car_battery">Batterij van de auto</string>
+    <string name="tab_history">Geschiedenis</string>
+    <string name="history_heat">Warmte</string>
+    <string name="day_highest">hoogste, om %1$s</string>
+    <string name="day_lowest">laagste, om %1$s</string>
+    <string name="day_highest_import">hoogste import, om %1$s</string>
+    <string name="day_highest_export">hoogste export, om %1$s</string>
+    <string name="day_highest_charging">hoogste laden, om %1$s</string>
+    <string name="day_highest_discharging">hoogste ontladen, om %1$s</string>
+    <string name="day_from_to">%1$s tot %2$s</string>
+    <string name="day_sun">met zon</string>
+    <string name="day_duration">%1$d u %2$d min</string>
+    <string name="day_in_use">in gebruik</string>
+    <string name="system_title">Systeem</string>
+    <string name="system_devices">Toestellen</string>
+    <string name="system_grid_meter">Netmeter</string>
+    <string name="system_charger">Lader</string>
+    <string name="system_inverter">Omvormer</string>
+    <string name="system_battery_full">%1$d%% vol</string>
+    <string name="system_storing_heat">Slaat warmte op</string>
+    <string name="system_running">In gebruik</string>
+    <string name="system_off">Uit</string>
+    <string name="status_no_answer">geen antwoord</string>
+    <string name="conn_connected">Verbonden</string>
+    <string name="conn_not_signed_in">Niet aangemeld</string>
+    <plurals name="system_offline">
+        <item quantity="one">%d antwoordt niet</item>
+        <item quantity="other">%d antwoorden niet</item>
+    </plurals>
+    <string name="period_day">Dag</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Maand</string>
+    <string name="period_year">Jaar</string>
+    <string name="energy_most">meeste, %1$s</string>
+    <string name="energy_most_import">meeste van het net, %1$s</string>
+    <string name="energy_most_export">meeste op het net, %1$s</string>
+    <string name="energy_most_charging">meeste geladen, %1$s</string>
+    <string name="energy_most_discharging">meeste ontladen, %1$s</string>
+    <string name="energy_average_day">gemiddeld per dag</string>
+    <string name="energy_average_month">gemiddeld per maand</string>
+    <string name="energy_chart_days">Energie per dag. Meeste: %1$s, %2$s</string>
+    <string name="energy_chart_months">Energie per maand. Meeste: %1$s, %2$s</string>
 </resources>

@@ -11,9 +11,8 @@ import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
 import io.konektis.cardata.CarBattery
-import io.konektis.history.DayItem
-import io.konektis.history.DayPower
 import io.konektis.history.HistoryQueryException
+import io.konektis.history.ItemHistory
 import io.konektis.history.historyDate
 import io.konektis.users.Permission
 import io.konektis.users.User
@@ -36,15 +35,17 @@ private fun CarBattery?.toMessage() = Message.CarStateUpdate(this?.soc, this?.up
 
 private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
+private fun dateOf(text: String): LocalDate = requireNotNull(historyDate(text)) { "Not a date" }
+
 private suspend fun WebSocketSession.sendMessage(message: Message) = send(Json.encodeToString(message))
 
 /**
  * `/ws`: the phone app's own connection, for commands and for what only users may see. Closed when nobody logs in on
- * it within [loginWithin]. [days] gives one item during one day; null when no history is kept.
+ * it within [loginWithin]. [history] is null when none is kept.
  */
 fun Application.configureSockets(
     energyManager: EnergyManager, users: UserService,
-    days: (suspend (DayItem, LocalDate) -> DayPower)?, loginWithin: Duration = 10.seconds,
+    history: ItemHistory?, loginWithin: Duration = 10.seconds,
 ) {
     install(WebSockets) {
         pingPeriod = 30.seconds
@@ -59,12 +60,30 @@ fun Application.configureSockets(
 
             // Shared across the collector coroutines below, which may run on different threads.
             val login = AtomicReference<SocketLogin?>(null)
-            var answeringDay: Job? = null
+            var answering: Job? = null
             fun isAuthenticated() = login.get()?.accessEnded?.isCompleted == false
 
             suspend fun refuse(username: String) {
                 sendMessage(Message.Unauthorized(username))
                 close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication failed"))
+            }
+
+            /** Null when there is no history, or it can't be read now. */
+            suspend fun <T> reading(read: suspend (ItemHistory) -> T): T? = try {
+                history?.let { read(it) }
+            } catch (e: HistoryQueryException) {
+                logger.warn("History query failed: ${e.message}")
+                null
+            }
+
+            /** On its own, as the database can be slow and commands can't wait. One at a time for each phone. */
+            suspend fun answer(message: suspend () -> Message) {
+                if (!isAuthenticated()) return close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
+                answering?.cancel()
+                answering = launch {
+                    val answer = message()
+                    if (isAuthenticated()) sendMessage(answer)
+                }
             }
 
             // An open connection costs little, but nothing else limits how many a stranger opens.
@@ -126,7 +145,7 @@ fun Application.configureSockets(
                                         login.getAndSet(SocketLogin(user, accessEnded, registration))?.close()
                                         if (!users.isCurrent(user)) accessEnded.complete(Unit)
                                         if (isAuthenticated()) {
-                                            sendMessage(Message.Authenticated(message.username, user.canChangeMode(), hasHistory = days != null))
+                                            sendMessage(Message.Authenticated(message.username, user.canChangeMode(), hasHistory = history != null, hasPeriods = history != null))
                                             // Send the current mode immediately so the client reflects it on connect.
                                             sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
                                             sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value, energyManager.chargerAmps))
@@ -158,22 +177,12 @@ fun Application.configureSockets(
                                     }
                                 }
                                 is ClientMessage.GetDay -> {
-                                    if (!isAuthenticated()) {
-                                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Authentication required"))
-                                    } else {
-                                        val date = requireNotNull(historyDate(message.date)) { "Not a date" }
-                                        // On its own, as the database can be slow and commands can't wait. One at a time for each phone.
-                                        answeringDay?.cancel()
-                                        answeringDay = launch {
-                                            val day = try {
-                                                days?.invoke(message.item, date)
-                                            } catch (e: HistoryQueryException) {
-                                                logger.warn("History query failed: ${e.message}")
-                                                null
-                                            }
-                                            if (isAuthenticated()) sendMessage(Message.DayUpdate(message.item, message.date, day))
-                                        }
-                                    }
+                                    val date = dateOf(message.date)
+                                    answer { Message.DayUpdate(message.item, message.date, reading { it.day(message.item, date) }) }
+                                }
+                                is ClientMessage.GetEnergy -> {
+                                    val date = dateOf(message.date)
+                                    answer { Message.EnergyUpdate(message.item, message.period, message.date, reading { it.energy(message.item, message.period, date) }) }
                                 }
                             }
                         } catch (e: CancellationException) {

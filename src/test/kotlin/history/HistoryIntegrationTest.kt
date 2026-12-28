@@ -52,6 +52,11 @@ class HistoryIntegrationTest {
         assertEquals(listOf(null, null, null, null, null), of(DayItem.CHARGER))
         assertEquals(listOf(3500, 500, null, 2000, 0), of(DayItem.HOUSE))
         assertEquals(midnight.epochSecond, repo.day(DayItem.GRID, date).from)
+        // And the energy of each, in a week from Monday the 12th.
+        suspend fun inWeek(item: DayItem) = repo.energy(item, HistoryPeriod.WEEK, date).also { assertEquals(7, it.size) }[3]
+        assertEquals(ItemEnergy("2026-01-15", 1000, 500), inWeek(DayItem.GRID))
+        assertEquals(ItemEnergy("2026-01-15", 0, 500), inWeek(DayItem.BATTERY))
+        assertEquals(listOf(1000, 600, 2000, null), listOf(DayItem.SOLAR, DayItem.HEAT_PUMP, DayItem.HOUSE, DayItem.CHARGER).map { inWeek(it).positiveWh })
 
         // A day with 20 minutes during which the solar panels gave no reading: the house is known for 40 of them.
         val gap = LocalDate.parse("2026-01-16")
@@ -59,6 +64,7 @@ class HistoryIntegrationTest {
         val partial = repo.energy(HistoryPeriod.DAY, gap).bars.single()
         assertEquals(listOf(1000, 600, 1000, 20), listOf(partial.gridImportWh, partial.heatpumpWh, partial.houseWh, partial.houseMissingMinutes))
         val house = repo.day(DayItem.HOUSE, gap)
+        assertEquals(ItemEnergy("2026-01-16", 1000, missingMinutes = 20), repo.energy(DayItem.HOUSE, HistoryPeriod.DAY, gap).single())
         assertEquals(listOf(null, 1500, 1000, 20), listOf(house.watts[3], house.watts[4], house.positiveWh, house.missingMinutes))
     }
 

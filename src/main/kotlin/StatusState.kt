@@ -60,8 +60,10 @@ data class StatusState(
     val spare: Spare? = null,
     /** Null when the grid meter doesn't keep it. */
     val peak: GridPeak? = null,
+    /** The heat pump is asked to use left-over sun for hot water. Whether it does shows in its power. */
+    val storingHeat: Boolean = false,
 )
 
-/** Adds what the energy manager says about the power to spare and the peak of the month; the readings themselves come from the DataCollector. */
-fun withAdvice(status: Flow<StatusState?>, spare: Flow<Spare?>, peak: Flow<GridPeak?>): Flow<StatusState?> =
-    combine(status, spare, peak) { statusNow, spareNow, peakNow -> statusNow?.copy(spare = spareNow, peak = peakNow) }
+/** Adds what the energy manager says about the power to spare, the peak of the month and storing heat; the readings themselves come from the DataCollector. */
+fun withAdvice(status: Flow<StatusState?>, spare: Flow<Spare?>, peak: Flow<GridPeak?>, storingHeat: Flow<Boolean>): Flow<StatusState?> =
+    combine(status, spare, peak, storingHeat) { statusNow, spareNow, peakNow, storingNow -> statusNow?.copy(spare = spareNow, peak = peakNow, storingHeat = storingNow) }

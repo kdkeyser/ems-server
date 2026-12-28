@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import io.konektis.ems.R
 import io.konektis.ems.data.model.CarBattery
 import kotlinx.coroutines.delay
@@ -29,15 +28,14 @@ fun carBatteryAge(updatedAt: Long?, now: Long): CarBatteryAge? {
     }
 }
 
-/** "Car battery: 64% (3 hours ago)"; the age keeps counting while the screen is open. */
+/** "3 hours ago", or null when it is current. It keeps counting while the screen is open. */
 @Composable
-fun carBatteryText(battery: CarBattery): String {
+fun carBatteryAgeText(battery: CarBattery): String? {
     val age by produceState(carBatteryAge(battery.updatedAt, System.currentTimeMillis()), battery) {
         while (true) {
             value = carBatteryAge(battery.updatedAt, System.currentTimeMillis())
             delay(30_000)
         }
     }
-    return age?.let { stringResource(R.string.charger_car_soc_age, battery.soc, pluralStringResource(it.unit.text, it.count, it.count)) }
-        ?: stringResource(R.string.charger_car_soc, battery.soc)
+    return age?.let { pluralStringResource(it.unit.text, it.count, it.count) }
 }

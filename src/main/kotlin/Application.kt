@@ -134,7 +134,7 @@ class Main : Klogging {
                 launch { component.carDataService.start() }
                 launch { component.historyWriter.run(energyManager.emsHistoryFlow) }
                 launch { logWriter.run() }
-                val status = withAdvice(dataCollector.statusStateFlow, energyManager.spareFlow, energyManager.peakFlow).stateIn(this, SharingStarted.Eagerly, null)
+                val status = withAdvice(dataCollector.statusStateFlow, energyManager.spareFlow, energyManager.peakFlow, energyManager.storingHeatFlow).stateIn(this, SharingStarted.Eagerly, null)
                 launch {
                     val server = embeddedServer(Netty, port = 8080) {
                         module(
@@ -171,7 +171,7 @@ fun Application.module(
     install(ContentNegotiation) { json() }
     configureSecurity(users, sessions)
     configureUserApi(users, sessions)
-    configureSockets(energyManager, users, historyRepository::day.takeIf { clickhouse.enabled })
+    configureSockets(energyManager, users, historyRepository.takeIf { clickhouse.enabled })
     configureStatusFeed(statusFlow)
     configureLiveFeed(energyManager, statusFlow, users, sessions)
     configureControlApi(energyManager)

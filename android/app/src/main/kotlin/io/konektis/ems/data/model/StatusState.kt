@@ -69,4 +69,6 @@ data class StatusState(
     val spare: Spare? = null,
     /** Null when the grid meter doesn't keep it, or from an older server. */
     val peak: GridPeak? = null,
+    /** The heat pump is asked to use left-over sun for hot water. An older server never says so. */
+    val storingHeat: Boolean = false,
 )

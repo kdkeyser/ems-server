@@ -4,8 +4,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.Color
-import io.konektis.ems.ui.components.PowerSign
 
 @Composable
 fun EmsTheme(
@@ -21,16 +19,5 @@ fun EmsTheme(
             shapes = EmsShapes,
             content = content
         )
-    }
-}
-
-/** Resolves a PowerSign to its semantic color from the active EmsColors. */
-@Composable
-fun powerColor(sign: PowerSign): Color {
-    val c = LocalEmsColors.current
-    return when (sign) {
-        PowerSign.PRODUCING -> c.production
-        PowerSign.CONSUMING -> c.consumption
-        PowerSign.IDLE -> c.idle
     }
 }

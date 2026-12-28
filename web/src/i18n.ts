@@ -61,9 +61,9 @@ const en = {
   heatPump: 'Heat pump',
   storingHeat: 'storing heat',
   spare: {
-    excess: (power: string) => `${power} of solar power to spare`,
+    excess: (power: string) => `${power} net production`,
     balanced: () => 'Solar power and use are about equal',
-    short: (power: string) => `Using ${power} more than solar`,
+    short: (power: string) => `${power} net consumption`,
   },
   spareUnknown: 'Unknown whether there is solar power to spare',
   newPeak: (power: string) => `Heading for a new monthly peak: ${power}`,
@@ -282,9 +282,9 @@ const nl: Texts = {
   heatPump: 'Warmtepomp',
   storingHeat: 'slaat warmte op',
   spare: {
-    excess: (power: string) => `${power} zonne-energie over`,
+    excess: (power: string) => `${power} netto productie`,
     balanced: () => 'Ongeveer evenveel zonne-energie als verbruik',
-    short: (power: string) => `${power} meer verbruik dan zonne-energie`,
+    short: (power: string) => `${power} netto verbruik`,
   },
   spareUnknown: 'Onbekend of er zonne-energie over is',
   newPeak: (power: string) => `Op weg naar een nieuwe maandpiek: ${power}`,

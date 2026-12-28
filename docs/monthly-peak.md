@@ -5,7 +5,7 @@ Every month counts as at least 2.5 kW. See the [regulator's explanation](https:/
 
 ## What people see
 - **The peak of this month**, with its date and time: below the drawing in the web app, and at the grid meter on the
-  Devices tab of the phone app.
+  System screen of the phone app, behind the button at the top right.
 - **A warning on the first screen** of both apps, while this quarter-hour is heading for a new peak. It is gone once
   the quarter-hour will stay below it, and when there is no connection to the server.
 

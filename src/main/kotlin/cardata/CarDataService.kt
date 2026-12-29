@@ -2,7 +2,9 @@ package io.konektis.cardata
 
 import io.klogging.Klogging
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,8 +13,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.Instant
+import kotlin.time.Duration.Companion.minutes
+
+/** What people see of the car. [name] is null when nobody gave it one. [linkLost]: its maker can't be reached. */
+data class CarView(val name: String? = null, val battery: CarBattery? = null, val linkLost: Boolean = false)
+
+/** BMW drops the connection now and then, which mostly is over in a minute. */
+private val LINK_LOST_AFTER = 5.minutes
 
 /**
  * Keeps one connection to the car of the saved configuration, and exposes its latest battery level as
@@ -31,6 +42,10 @@ class CarDataService(
 
     private val _stateFlow = MutableStateFlow<CarState>(CarState.Off)
     val stateFlow: StateFlow<CarState> = _stateFlow.asStateFlow()
+
+    private val name = MutableStateFlow<String?>(null)
+    private val linkLost = MutableStateFlow(false)
+    val viewFlow: Flow<CarView> = combine(name, _batteryFlow, linkLost, ::CarView)
 
     private val retries = MutableStateFlow(0)
     private var shownVin: String? = null
@@ -66,8 +81,25 @@ class CarDataService(
      * Never throws (except cancellation): this runs as a sibling of the EMS control loops in one
      * coroutineScope, and a problem with the car must not stop battery and charger control.
      */
-    suspend fun start() {
-        combine(cars.distinctUntilChanged(), retries) { car, _ -> car }.collectLatest(::follow)
+    suspend fun start() = coroutineScope {
+        launch { cars.collect { car -> name.value = car.name.takeIf { car.enabled && it.isNotBlank() } } }
+        launch { followLink() }
+        // Another name is no reason to connect again.
+        combine(cars.map { it.copy(name = "") }.distinctUntilChanged(), retries) { car, _ -> car }.collectLatest(::follow)
+    }
+
+    private enum class Link { FINE, TRYING, NEEDS_A_PERSON }
+
+    private suspend fun followLink() = _stateFlow.map {
+        when (it) {
+            CarState.Off, CarState.Connected -> Link.FINE
+            CarState.Connecting, CarState.Retrying -> Link.TRYING
+            is CarState.ApprovalNeeded, is CarState.Failed -> Link.NEEDS_A_PERSON
+        }
+    }.distinctUntilChanged().collectLatest {
+        // Trying again after it was lost doesn't bring it back yet.
+        if (it == Link.TRYING) delay(LINK_LOST_AFTER)
+        linkLost.value = it != Link.FINE
     }
 
     /** Asks BMW again after a failure. While a connection is being kept or made, there is nothing to do. */

@@ -10,7 +10,7 @@
     <!-- nav / tabs -->
     <string name="settings_title">Server and sign-in</string>
     <string name="tab_overview">Home</string>
-    <string name="tab_charger">Car</string>
+    <string name="tab_charger">Charging</string>
 
     <!-- connection banner -->
     <string name="conn_connecting">Connecting…</string>
@@ -133,8 +133,9 @@
     <string name="charger_solar_hint">Starts and stops with the sun</string>
     <string name="charger_fixed_hint">Day and night, also from the grid</string>
     <string name="charger_charging_with">Charging with %1$s</string>
-    <string name="charger_no_car">No car connected</string>
-    <string name="charger_not_charging">Connected, not charging</string>
+    <string name="charger_no_car">Not plugged in</string>
+    <string name="charger_not_charging">Plugged in, not charging</string>
+    <string name="charger_link_lost">No contact with BMW</string>
     <string name="charger_ready">Ready to charge</string>
     <string name="charger_waits_for_sun">Waiting for more sun, or the car is full</string>
     <string name="charger_takes_nothing">The car takes no power now</string>

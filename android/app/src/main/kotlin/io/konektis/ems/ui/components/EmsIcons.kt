@@ -35,6 +35,8 @@ object EmsIcons {
     val Settings = lines("Settings", "M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20M13.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M5.5 17a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0")
     val UnknownDevice = lines("UnknownDevice", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8M12 16.6v.1")
     val Warning = lines("Warning", "M12 4l9 16H3zM12 10v4.5M12 17.3v.1")
+    /** A cloud with a line through it: no link to the outside. */
+    val NoLink = lines("NoLink", "M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.7 9.8A4.4 4.4 0 0 0 7 18.5zM4 3.5l16.5 17.5")
     /** Filled: these are small, next to an icon. */
     val Bolt = lines("Bolt", "M13.5 2.5L5 13.8h5.8L9.5 21.5l9-12.2h-6z", filled = true)
     val ToRight = lines("ToRight", "M3 12h17M14 6l6 6-6 6", width = 3f)

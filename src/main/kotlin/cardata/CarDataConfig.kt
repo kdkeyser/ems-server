@@ -15,6 +15,8 @@ data class CarDataConfig(
     val socDescriptor: String = "",
     val brokerHost: String = "customer.streaming-cardata.bmwgroup.com",
     val brokerPort: Int = 9000,
+    /** What the household calls the car; blank when nobody gave it a name. */
+    val name: String = "",
 ) {
     fun validated(): CarDataConfig {
         if (enabled) {
@@ -33,4 +35,5 @@ fun Car.toCarDataConfig() = CarDataConfig(
     socDescriptor = CarDataEndpoints.SOC_DESCRIPTOR,
     brokerHost = brokerHost,
     brokerPort = brokerPort,
+    name = name.trim().takeIf { it != Car(type).name }.orEmpty(),
 )

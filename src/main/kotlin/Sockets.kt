@@ -10,7 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.seconds
 import io.klogging.logger
 import io.konektis.ems.EnergyManager
-import io.konektis.cardata.CarBattery
+import io.konektis.cardata.CarView
 import io.konektis.history.HistoryQueryException
 import io.konektis.history.ItemHistory
 import io.konektis.history.historyDate
@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import io.konektis.users.UserException
 import java.time.LocalDate
 import kotlin.time.Duration
@@ -31,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference
 private class SocketLogin(val user: User, val accessEnded: CompletableDeferred<Unit>, private val registration: AutoCloseable) :
     AutoCloseable by registration
 
-private fun CarBattery?.toMessage() = Message.CarStateUpdate(this?.soc, this?.updatedAt?.toEpochMilli())
+private fun CarView.toMessage() = Message.CarStateUpdate(battery?.soc, battery?.updatedAt?.toEpochMilli(), name, linkLost)
 
 private fun User.canChangeMode() = Permission.CHANGE_MODE in role.permissions()
 
@@ -111,12 +112,12 @@ fun Application.configureSockets(
                 }
             }
 
-            // Push the car's SoC (%) whenever it changes (once authenticated). Like mode/charger
+            // Push what is known of the car whenever it changes (once authenticated). Like mode/charger
             // control, the current value is also sent explicitly on auth below (initial emission dropped).
             launch {
-                energyManager.carBatteryFlow.collect { battery ->
+                energyManager.carFlow.collect { car ->
                     if (isAuthenticated()) {
-                        sendMessage(battery.toMessage())
+                        sendMessage(car.toMessage())
                     }
                 }
             }
@@ -149,7 +150,7 @@ fun Application.configureSockets(
                                             // Send the current mode immediately so the client reflects it on connect.
                                             sendMessage(Message.ModeUpdate(energyManager.modeFlow.value))
                                             sendMessage(Message.ChargerControlUpdate(energyManager.chargerControlFlow.value, energyManager.chargerAmps))
-                                            sendMessage(energyManager.carBatteryFlow.value.toMessage())
+                                            sendMessage(energyManager.carFlow.first().toMessage())
                                         }
                                         launch {
                                             accessEnded.await()

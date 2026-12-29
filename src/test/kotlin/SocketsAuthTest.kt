@@ -24,7 +24,14 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
+import io.konektis.cardata.CarBattery
+import io.konektis.cardata.CarDataService
+import io.konektis.cardata.CarView
+import io.mockk.every
+import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -38,14 +45,14 @@ class SocketsAuthTest {
     private lateinit var energyManager: EnergyManager
 
     private fun phone(
-        users: UserService = accounts.users, loginWithin: Duration = 10.seconds,
+        users: UserService = accounts.users, loginWithin: Duration = 10.seconds, car: CarDataService? = null,
         days: (suspend (DayItem, LocalDate) -> DayPower)? = null,
         energy: (suspend (DayItem, HistoryPeriod, LocalDate) -> List<ItemEnergy>)? = null, test: suspend DefaultClientWebSocketSession.() -> Unit,
     ) = testApplication {
         application {
             energyManager = EnergyManager(
                 World(mockk(relaxed = true), null, emptyMap(), null, null),
-                mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(),
+                mockk(relaxed = true), SurplusPriorityStrategy(), FakeControlStore(), car,
             )
             val history = object : ItemHistory {
                 override suspend fun day(item: DayItem, date: LocalDate) = days!!(item, date)
@@ -83,6 +90,20 @@ class SocketsAuthTest {
         assertContains(next(), """"type":"ModeUpdate"""")
         assertContains(next(), """"type":"ChargerControlUpdate"""")
         assertContains(next(), """"type":"CarStateUpdate"""")
+    }
+
+    @Test fun `tells about the car on signing in, and when its link is lost`() {
+        val view = MutableStateFlow(CarView("BMW iX1", CarBattery(62, Instant.ofEpochMilli(5))))
+        val car = mockk<CarDataService> {
+            every { viewFlow } returns view
+            every { batteryFlow } returns MutableStateFlow(null)
+        }
+        phone(car = car) {
+            login("family", "family-pw")
+            assertEquals("""{"type":"CarStateUpdate","soc":62,"updatedAt":5,"name":"BMW iX1"}""", awaitType("CarStateUpdate"))
+            view.update { it.copy(linkLost = true) }
+            while ("\"linkLost\":true" !in awaitType("CarStateUpdate")) { /* the first one can come twice */ }
+        }
     }
 
     @Test fun `a normal user can start and stop charging`() = phone {

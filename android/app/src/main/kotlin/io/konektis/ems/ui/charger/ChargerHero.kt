@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.R
-import io.konektis.ems.data.model.CarBattery
+import io.konektis.ems.data.model.Car
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.ui.components.EmsIcons
@@ -61,11 +62,11 @@ private val RING = 184.dp
 private val RING_WIDTH = 12.dp
 
 /**
- * How full the car is, if it tells, and what it does now. [session]: what the server was asked to do, null when
+ * The car's name, how full it is, if it tells, and what it does now. [session]: what the server was asked to do, null when
  * unknown. [chargedWh]: what went into the car today.
  */
 @Composable
-fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl?, carBattery: CarBattery?, chargedWh: Int?) {
+fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl?, car: Car, chargedWh: Int?) {
     val waiting = session?.takeIf { it.charging && uiState == ChargerUiState.CONNECTED_IDLE }
     val title = when (uiState) {
         ChargerUiState.NO_CAR -> stringResource(R.string.charger_no_car)
@@ -80,7 +81,12 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Ring(uiState, carBattery)
+            car.name?.let { Text(it, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp)) }
+            Ring(uiState, car)
+            if (car.linkLost) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Icon(EmsIcons.NoLink, contentDescription = null, tint = LocalEmsColors.current.quiet, modifier = Modifier.size(18.dp))
+                Explains(stringResource(R.string.charger_link_lost))
+            }
             Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
             waiting?.let {
                 Explains(stringResource(when (it.mode) {
@@ -97,9 +103,11 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl
 private fun Explains(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = LocalEmsColors.current.quiet, textAlign = TextAlign.Center)
 
 @Composable
-private fun Ring(uiState: ChargerUiState, battery: CarBattery?) {
+private fun Ring(uiState: ChargerUiState, car: Car) {
+    val battery = car.battery
     val empty = MaterialTheme.colorScheme.surfaceVariant
-    val full = MaterialTheme.colorScheme.primary
+    // Grey: the level is the last one known, and no new one comes.
+    val full = if (car.linkLost) LocalEmsColors.current.quiet else MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
     Box(Modifier.size(RING), Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {

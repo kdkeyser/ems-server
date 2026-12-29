@@ -42,8 +42,11 @@ sealed class Message {
     /** [amps]: what the fixed current may be; null without a charger. */
     data class ChargerControlUpdate(val control: ChargerControl, val amps: AmpRange? = null) : Message()
     @Serializable @SerialName("CarStateUpdate")
-    /** [updatedAt]: when the car measured it, in epoch milliseconds. The level can be days old. */
-    data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null) : Message()
+    /**
+     * [updatedAt]: when the car measured it, in epoch milliseconds. The level can be days old. [name]: null when nobody
+     * gave the car one. [linkLost]: its maker can't be reached, so no new level comes.
+     */
+    data class CarStateUpdate(val soc: Int?, val updatedAt: Long? = null, val name: String? = null, val linkLost: Boolean = false) : Message()
     @Serializable @SerialName("DayUpdate")
     /** The answer to [ClientMessage.GetDay]. [day] is null when the history can't be read. */
     data class DayUpdate(val item: DayItem, val date: String, val day: DayPower?) : Message()

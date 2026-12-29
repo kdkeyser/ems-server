@@ -255,7 +255,7 @@ describe('charging, as a normal user', () => {
   test('needs a car, unless the charger can not tell', async () => {
     const { live } = await home();
     live.status({ chargerConnection: 'NotConnected' });
-    expect(screen.getByText('No car connected')).toBeTruthy();
+    expect(screen.getByText('Not plugged in')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /charging/ })).toBeNull();
     live.status({ chargerConnection: 'Unknown' });
     expect(button('Start charging')).toBeTruthy();
@@ -277,7 +277,7 @@ describe('charging, as a normal user', () => {
 
   test('says what the car is doing', async () => {
     const { live } = await home();
-    expect(screen.getByText('Connected — not charging')).toBeTruthy();
+    expect(screen.getByText('Plugged in — not charging')).toBeTruthy();
     live.send({ charging });
     expect(screen.getByText('Session active — car not drawing')).toBeTruthy();
     live.status({ chargerConnection: 'Charging', chargerW: 7400 });

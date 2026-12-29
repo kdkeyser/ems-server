@@ -46,7 +46,7 @@ import io.konektis.ems.ui.overview.OverviewScreen
 
 enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     Overview(R.string.tab_overview, EmsIcons.House),
-    Charger(R.string.tab_charger, EmsIcons.Car),
+    Charger(R.string.tab_charger, EmsIcons.Charger),
     History(R.string.tab_history, EmsIcons.History),
 }
 
@@ -64,7 +64,7 @@ fun DashboardScreen(
     val mode by vm.mode.collectAsStateWithLifecycle()
     val chargerControl by vm.chargerControl.collectAsStateWithLifecycle()
     val chargerAmps by vm.chargerAmps.collectAsStateWithLifecycle()
-    val carBattery by vm.carBattery.collectAsStateWithLifecycle()
+    val car by vm.car.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(Tab.Overview) }
     BackHandler(enabled = selectedTab != Tab.Overview) { selectedTab = Tab.Overview }
 
@@ -127,7 +127,7 @@ fun DashboardScreen(
                         controlState = controlState,
                         chargerControl = chargerControl,
                         mode = mode,
-                        carBattery = carBattery,
+                        car = car,
                         amps = chargerAmps,
                         chargedWh = today?.chargedWh,
                         onSetCharging = vm::setCharging,

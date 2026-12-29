@@ -2,6 +2,7 @@ package io.konektis.ems.data.ws
 
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.AmpRange
+import io.konektis.ems.data.model.Car
 import io.konektis.ems.data.model.CarBattery
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ClientMessage
@@ -91,8 +92,8 @@ class ControlWsClient(
     private val _chargerAmps = MutableStateFlow(AmpRange())
     val chargerAmps: StateFlow<AmpRange> = _chargerAmps.asStateFlow()
 
-    private val _carBattery = MutableStateFlow<CarBattery?>(null)
-    val carBattery: StateFlow<CarBattery?> = _carBattery.asStateFlow()
+    private val _car = MutableStateFlow(Car())
+    val car: StateFlow<Car> = _car.asStateFlow()
 
     /** Where commands go: the connection that is signed in now, if there is one. */
     @Volatile private var commands: SendChannel<ClientMessage>? = null
@@ -148,7 +149,7 @@ class ControlWsClient(
                                     _chargerControl.value = msg.control
                                 }
                                 is Message.DayUpdate, is Message.EnergyUpdate -> answers.tryEmit(msg)
-                                is Message.CarStateUpdate -> _carBattery.value = msg.soc?.let { CarBattery(it, msg.updatedAt) }
+                                is Message.CarStateUpdate -> _car.value = Car(msg.name, msg.soc?.let { CarBattery(it, msg.updatedAt) }, msg.linkLost)
                             }
                         }
                         Next.Retry

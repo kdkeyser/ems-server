@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
 import io.konektis.ems.data.model.AmpRange
-import io.konektis.ems.data.model.CarBattery
+import io.konektis.ems.data.model.Car
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
 import io.konektis.ems.data.model.ManagerMode
@@ -60,7 +60,7 @@ fun ChargerScreen(
     controlState: ControlState,
     chargerControl: ChargerControl?,
     mode: ManagerMode?,
-    carBattery: CarBattery? = null,
+    car: Car = Car(),
     amps: AmpRange = AmpRange(),
     chargedWh: Int? = null,
     onSetCharging: (ChargerControl) -> Unit,
@@ -78,7 +78,7 @@ fun ChargerScreen(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ChargerHero(uiState, chargerW, session = chargerControl, carBattery, chargedWh)
+        ChargerHero(uiState, chargerW, session = chargerControl, car, chargedWh)
 
         if (uiState != ChargerUiState.NO_CAR) {
             if (isAuthenticated && chargerControl != null) {

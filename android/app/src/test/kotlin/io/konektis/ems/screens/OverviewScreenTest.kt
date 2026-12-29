@@ -25,6 +25,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import io.konektis.ems.R
 import io.konektis.ems.data.TodayTotals
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DeviceCategory
@@ -189,6 +190,16 @@ class OverviewScreenTest : ScreenTest() {
         says("Battery", "supplying")
         says("Car", "not connected")
         says("Heat pump", "idle")
+    }
+
+    @Test fun `tells that charging starts`() {
+        open(wholeHouse.copy(chargerW = 0, chargerConnection = ChargerConnection.Charging, chargerChange = ChargerChange.STARTING))
+        says("Car", "starting")
+    }
+
+    @Test fun `tells that charging stops, while the car still takes power`() {
+        open(wholeHouse.copy(chargerW = 7_400, chargerConnection = ChargerConnection.Charging, chargerChange = ChargerChange.STOPPING))
+        says("Car", "stopping")
     }
 
     @Test fun `tells that the heat pump stores heat`() {

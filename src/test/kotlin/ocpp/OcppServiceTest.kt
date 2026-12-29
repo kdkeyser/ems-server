@@ -1,14 +1,18 @@
 package io.konektis.ocpp
 
-import io.konektis.devices.charger.OcppCharger
-import io.konektis.devices.charger.ChargerConnection
 import io.konektis.config.OcppConfig
+import io.konektis.devices.Watt
+import io.konektis.devices.charger.ChargerChange
+import io.konektis.devices.charger.ChargerConnection
+import io.konektis.devices.charger.ChargerState
+import io.konektis.devices.charger.OcppCharger
 import io.konektis.ocpp.db.*
 import io.ktor.websocket.*
 import io.mockk.*
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.v1.jdbc.Database
 import kotlin.test.*
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class OcppServiceTest {
@@ -300,5 +304,21 @@ class OcppServiceTest {
         svc.handleStatusNotification("CP1", StatusNotificationRequest(1, ChargePointStatus.Finishing))
         svc.handleStopTransaction("CP1", StopTransactionRequest(id, 100))
         assertEquals(ChargePointStatus.Finishing, svc.connectorStatus("CP1", 1))
+    }
+
+    @Test
+    fun `a new session doesn't start with the reading of the one before, which is old`() = runTest {
+        val svc = newService()
+        svc.registerSession("CP1", mockk(relaxed = true))
+        // Every reading is too old at once.
+        val charger = OcppCharger("CP1", 1, svc, meterStaleAfter = Duration.ZERO)
+        suspend fun start() = svc.handleStartTransaction("CP1", StartTransactionRequest(connectorId = 1, idTag = "TAG1", meterStart = 0)).transactionId
+
+        val first = start()
+        svc.handleMeterValues("CP1", power(7000, first))
+        assertNull(charger.getState(), "it stopped reporting during the session")
+        svc.handleStopTransaction("CP1", StopTransactionRequest(transactionId = first, meterStop = 500))
+        start()
+        assertEquals(ChargerState(Watt(0), ChargerConnection.Charging, ChargerChange.STARTING), charger.getState()?.update)
     }
 }

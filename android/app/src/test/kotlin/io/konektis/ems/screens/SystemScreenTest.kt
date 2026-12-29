@@ -6,8 +6,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.DeviceCategory
+import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.GridPeak
 import io.konektis.ems.data.model.StatusState
 import io.konektis.ems.ui.dashboard.DashboardViewModel
@@ -40,6 +42,11 @@ class SystemScreenTest : ScreenTest() {
     @Test fun `says nothing about devices that don't answer when all do`() {
         open(wholeHouse)
         compose.onNodeWithText("answer", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `tells that the car is about to charge`() {
+        open(wholeHouse.copy(devices = wholeHouse.devices.map { if (it.category == DeviceCategory.CHARGER) it.copy(health = DeviceHealth.Online(1, 0)) else it }, chargerConnection = ChargerConnection.Charging, chargerChange = ChargerChange.STARTING))
+        shown("Starting to charge")
     }
 
     @Test fun `tells that the heat pump stores heat`() {

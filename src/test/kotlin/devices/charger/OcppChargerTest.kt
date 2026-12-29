@@ -13,6 +13,7 @@ import io.mockk.*
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 import kotlin.time.TestTimeSource
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class OcppChargerTest {
@@ -102,6 +103,54 @@ class OcppChargerTest {
         val charger = OcppCharger("CP1", 1, svc)
         assertNull(charger.getState(),
             "a charger frozen mid-transaction must read as unreadable, not as the last value forever")
+    }
+
+    @Test
+    fun `a session is starting until there is power, for a few minutes at most`() = runTest {
+        val ts = TestTimeSource()
+        val svc = mockk<OcppService>()
+        var watts: Int? = null
+        val started = ts.markNow()
+        every { svc.latestPowerReading("CP1", 1) } answers { watts?.let { PowerReading(it, GlobalTimeSource.source.markNow()) } }
+        every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Charging
+        every { svc.activeTransactionId("CP1", 1) } returns 7
+        every { svc.transactionStartedAt("CP1", 1) } returns started
+        val charger = OcppCharger("CP1", 1, svc)
+        suspend fun starting() = charger.getState()!!.update.change == ChargerChange.STARTING
+
+        assertTrue(starting(), "no reading yet")
+        watts = 0
+        assertTrue(starting(), "a reading, but no power yet")
+        watts = 7000
+        assertFalse(starting())
+        watts = 0
+        ts += 3.minutes
+        assertFalse(starting(), "the car takes nothing, such as when it is full")
+        every { svc.transactionStartedAt("CP1", 1) } returns null
+        assertFalse(starting(), "it was already running when the server started")
+    }
+
+    @Test
+    fun `a session is stopping from the request until it has ended, or is wanted again`() = runTest {
+        val svc = mockk<OcppService>()
+        every { svc.latestPowerReading("CP1", 1) } returns PowerReading(7000, GlobalTimeSource.source.markNow())
+        every { svc.connectorStatus("CP1", 1) } returns ChargePointStatus.Charging
+        every { svc.activeTransactionId("CP1", 1) } returns 7
+        every { svc.isPowerControlCapable("CP1") } returns false
+        coEvery { svc.remoteStop("CP1", 7) } returns CommandResult.Accepted
+        val charger = OcppCharger("CP1", 1, svc)
+        suspend fun change() = charger.getState()!!.update.change
+
+        assertNull(change())
+        charger.apply(ChargerCommand.Stop)
+        assertEquals(ChargerChange.STOPPING, change())
+        charger.apply(ChargerCommand.Charge(Ampere(16)))
+        assertNull(change())
+        charger.apply(ChargerCommand.Stop)
+        every { svc.activeTransactionId("CP1", 1) } returns null
+        assertNull(change())
+        every { svc.activeTransactionId("CP1", 1) } returns 8
+        assertNull(change(), "the next session was not asked to stop")
     }
 
     @Test

@@ -55,6 +55,15 @@ sealed class Spare {
 @Serializable
 data class GridPeak(val monthW: Int, val monthAt: Long? = null, val expectedW: Int? = null)
 
+/** What is on its way: both can take a minute. */
+@Serializable
+enum class ChargerChange {
+    /** A session has just begun, and the car takes no power yet. */
+    @SerialName("starting") STARTING,
+    /** The charger was asked to end the session, and hasn't yet. */
+    @SerialName("stopping") STOPPING,
+}
+
 @Serializable
 data class StatusState(
     val devices: List<DeviceStatus>,
@@ -71,4 +80,6 @@ data class StatusState(
     val peak: GridPeak? = null,
     /** The heat pump is asked to use left-over sun for hot water. An older server never says so. */
     val storingHeat: Boolean = false,
+    /** Null while nothing is on its way, or from an older server. */
+    val chargerChange: ChargerChange? = null,
 )

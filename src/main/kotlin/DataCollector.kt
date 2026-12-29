@@ -6,6 +6,7 @@ import io.konektis.devices.Device
 import io.konektis.devices.Watt
 import io.konektis.devices.World
 import io.konektis.devices.WorldHolder
+import io.konektis.devices.charger.ChargerChange
 import io.konektis.devices.charger.ChargerConnection
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -41,6 +42,7 @@ class DataCollector(
         val world = worldHolder.current
         withContext(dispatcher) {
             var connection: ChargerConnection? = null
+            var change: ChargerChange? = null
             val jobs = buildList {
                 add(async { poll(GRID_NAME, DeviceCategory.GRID, world.grid) { online(it.power) } })
                 world.solar.forEach { (name, solar) ->
@@ -49,6 +51,7 @@ class DataCollector(
                 world.charger?.let { charger ->
                     add(async { poll(CHARGER_NAME, DeviceCategory.CHARGER, charger) {
                         connection = it.connection
+                        change = it.change
                         online(it.currentPower, extraInfo = it.connection.name)
                     } })
                 }
@@ -78,7 +81,8 @@ class DataCollector(
                 batteryCharge = battery?.batterySoc,
                 chargerW = charger?.powerW,
                 heatpumpW = onlineOf(DeviceCategory.HEAT_PUMP).firstOrNull()?.powerW,
-                chargerConnection = if (charger != null) connection else null
+                chargerConnection = if (charger != null) connection else null,
+                chargerChange = if (charger != null) change else null,
             )
         }
     }

@@ -220,7 +220,8 @@ class OcppService(
             // Stored now, not at the stop: the stop may arrive on another connection, or after a restart.
             transactions.start(transactionId, chargePointId, request.connectorId, request.idTag, request.meterStart, System.currentTimeMillis())
             sessions[chargePointId]?.changeConnector(request.connectorId) {
-                it.copy(currentTransactionId = transactionId, status = ChargePointStatus.Charging)
+                // The last reading is of an earlier session. Its age would make the charger look like it stopped reporting.
+                it.copy(currentTransactionId = transactionId, status = ChargePointStatus.Charging, lastPower = null)
             }
             recomputeState()
         }

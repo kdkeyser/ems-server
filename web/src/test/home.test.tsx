@@ -280,6 +280,12 @@ describe('charging, as a normal user', () => {
     expect(screen.getByText('Plugged in — not charging')).toBeTruthy();
     live.send({ charging });
     expect(screen.getByText('Session active — car not drawing')).toBeTruthy();
+    live.status({ chargerConnection: 'Charging', chargerW: 0, chargerChange: 'starting' });
+    expect(screen.getByText('Starting to charge — this can take about a minute')).toBeTruthy();
+    live.status({ chargerConnection: 'Charging', chargerW: 7400, chargerChange: 'stopping' });
+    expect(screen.getByText('Stopping — this can take about a minute')).toBeTruthy();
+    live.status({ chargerConnection: 'Charging', chargerW: 0, chargerChange: null });
+    expect(screen.getByText('Session active — car not drawing')).toBeTruthy();
     live.status({ chargerConnection: 'Charging', chargerW: 7400 });
     expect(screen.getByText('Charging — 7.4 kW')).toBeTruthy();
   });

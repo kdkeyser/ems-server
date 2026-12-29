@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.DayItem
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
@@ -86,10 +87,14 @@ private class Node(val category: DeviceCategory, val item: DayItem, val name: St
 private fun wordsFor(watts: Int?, @StringRes positive: Int, @StringRes negative: Int = positive, @StringRes zero: Int = R.string.flow_idle): Int =
     if (watts == null || watts == 0) zero else if (watts > 0) positive else negative
 
-private fun carWords(state: StatusState): Int = when (carIcon(state.chargerConnection, state.chargerW)) {
-    CarIcon.NO_CAR -> R.string.flow_not_connected
-    CarIcon.CONNECTED -> R.string.flow_not_charging
-    CarIcon.CHARGING -> R.string.flow_charging
+private fun carWords(state: StatusState): Int = when (state.chargerChange) {
+    ChargerChange.STARTING -> R.string.flow_starting
+    ChargerChange.STOPPING -> R.string.flow_stopping
+    null -> when (carIcon(state.chargerConnection, state.chargerW)) {
+        CarIcon.NO_CAR -> R.string.flow_not_connected
+        CarIcon.CONNECTED -> R.string.flow_not_charging
+        CarIcon.CHARGING -> R.string.flow_charging
+    }
 }
 
 /**

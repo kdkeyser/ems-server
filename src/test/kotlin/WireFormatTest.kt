@@ -9,6 +9,7 @@ import io.konektis.devices.World
 import io.konektis.devices.battery.Battery
 import io.konektis.devices.battery.BatteryState
 import io.konektis.devices.charger.Charger
+import io.konektis.devices.charger.ChargerChange
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.devices.charger.ChargerState
 import io.konektis.devices.grid.Grid
@@ -35,7 +36,7 @@ class WireFormatTest {
         val grid = mockk<Grid>(relaxed = true) { coEvery { getState() } returns now(GridState(Watt(-120), Volt(230u))) }
         val solar = mockk<Solar>(relaxed = true) { coEvery { getState() } returns now(SolarState(Watt(900))) }
         val charger = mockk<Charger>(relaxed = true) {
-            coEvery { getState() } returns now(ChargerState(Watt(0), ChargerConnection.NotConnected))
+            coEvery { getState() } returns now(ChargerState(Watt(0), ChargerConnection.Charging, ChargerChange.STARTING))
         }
         val battery = mockk<Battery>(relaxed = true) { coEvery { getState() } returns now(BatteryState(50u, Watt(300))) }
         val heatPump = mockk<SmartConsumer>(relaxed = true) { coEvery { update() } throws IllegalStateException("no route") }

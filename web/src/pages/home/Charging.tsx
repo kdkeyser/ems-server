@@ -142,9 +142,17 @@ function useSendCharging(onFailed: () => void) {
 function carStatus({ status, charging }: LiveState): string {
   const t = texts();
   const watts = status?.chargerW ?? null;
+  switch (status?.chargerChange) {
+    case 'starting': return t.chargingStarts;
+    case 'stopping': return t.chargingStops;
+    case null: case undefined: break;
+  }
   switch (status?.chargerConnection) {
     case 'NotConnected': return t.noCar;
-    case 'Charging': return watts === null ? t.charging : `${t.charging} — ${formatWatts(watts)}`;
+    case 'Charging':
+      if (watts !== 0) return watts === null ? t.charging : `${t.charging} — ${formatWatts(watts)}`;
+    // The session goes on, but the car takes nothing.
+    // falls through
     case 'Connected': return charging.charging ? t.carNotDrawing : t.connectedIdle;
     case 'Unknown': case null: case undefined:
       return watts === null ? t.chargerStatusUnavailable : `${t.chargerOnline} — ${formatWatts(watts)}`;

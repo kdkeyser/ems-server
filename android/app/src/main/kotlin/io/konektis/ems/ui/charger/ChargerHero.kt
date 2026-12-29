@@ -71,6 +71,8 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl
     val title = when (uiState) {
         ChargerUiState.NO_CAR -> stringResource(R.string.charger_no_car)
         ChargerUiState.CONNECTED_IDLE -> stringResource(if (waiting != null) R.string.charger_ready else R.string.charger_not_charging)
+        ChargerUiState.STARTING -> stringResource(R.string.charger_session_starts)
+        ChargerUiState.STOPPING -> stringResource(R.string.charger_session_stops)
         ChargerUiState.CHARGING -> chargerW?.let { stringResource(R.string.charger_charging_with, formatWatts(it)) } ?: stringResource(R.string.charger_charging)
         ChargerUiState.ONLINE -> if (chargerW != null && chargerW > 0) stringResource(R.string.charger_charging_with, formatWatts(chargerW)) else stringResource(R.string.charger_status_online)
         ChargerUiState.UNAVAILABLE -> stringResource(R.string.charger_status_unavailable)
@@ -88,6 +90,7 @@ fun ChargerHero(uiState: ChargerUiState, chargerW: Int?, session: ChargerControl
                 Explains(stringResource(R.string.charger_link_lost))
             }
             Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            if (uiState == ChargerUiState.STARTING || uiState == ChargerUiState.STOPPING) Explains(stringResource(R.string.charger_takes_a_minute))
             waiting?.let {
                 Explains(stringResource(when (it.mode) {
                     ChargerMode.SOLAR -> R.string.charger_waits_for_sun
@@ -125,7 +128,10 @@ private fun Ring(uiState: ChargerUiState, car: Car) {
                     Text("${battery.soc}%", style = MaterialTheme.typography.displayLarge)
                     carBatteryAgeText(battery)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = LocalEmsColors.current.quiet, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = RING * 0.68f)) }
                 } else {
-                    Icon(if (uiState == ChargerUiState.CONNECTED_IDLE || uiState == ChargerUiState.CHARGING) EmsIcons.Car else EmsIcons.Charger, contentDescription = null, modifier = Modifier.size(72.dp))
+                    Icon(when (uiState) {
+                        ChargerUiState.CONNECTED_IDLE, ChargerUiState.STARTING, ChargerUiState.CHARGING, ChargerUiState.STOPPING -> EmsIcons.Car
+                        ChargerUiState.NO_CAR, ChargerUiState.ONLINE, ChargerUiState.UNAVAILABLE -> EmsIcons.Charger
+                    }, contentDescription = null, modifier = Modifier.size(72.dp))
                 }
             }
         }

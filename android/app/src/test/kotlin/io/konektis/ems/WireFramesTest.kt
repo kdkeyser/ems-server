@@ -2,6 +2,7 @@ package io.konektis.ems
 
 import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.CarBattery
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.ChargerControl
 import io.konektis.ems.data.model.ChargerMode
@@ -71,9 +72,10 @@ class WireFramesTest {
         assertEquals(DeviceHealth.Online(1, 300, "50% SoC", 50), status.devices[3].health)
         assertEquals(DeviceHealth.Offline(null, "error"), status.devices[4].health)
         assertEquals(listOf(900, -120, 300, 50, 0, null), status.run { listOf(totalSolarW, gridW, batteryW, batteryCharge, chargerW, heatpumpW) })
-        assertEquals(ChargerConnection.NotConnected, status.chargerConnection)
+        assertEquals(ChargerConnection.Charging, status.chargerConnection)
         assertEquals(Spare.Known(2400, enough = true, SpareLevel.EXCESS), status.spare)
         assertEquals(GridPeak(5817, 1796757300000, 6200), status.peak)
         assertEquals(true, status.storingHeat)
+        assertEquals(ChargerChange.STARTING, status.chargerChange)
     }
 }

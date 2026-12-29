@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from './api';
 import { useSession } from './session';
-import type { ChargerConnection, ChargerMode, DeviceCategory, ManagerMode, SpareLevel } from './wire';
+import type { ChargerChange, ChargerConnection, ChargerMode, DeviceCategory, ManagerMode, SpareLevel } from './wire';
 
 export type ChargerControl = { mode: ChargerMode; fixedAmps: number; charging: boolean };
 export type DeviceStatus = {
@@ -26,6 +26,8 @@ export type Status = {
   chargerW: number | null;
   heatpumpW: number | null;
   chargerConnection?: ChargerConnection | null;
+  /** What is on its way: both can take a minute. */
+  chargerChange?: ChargerChange | null;
   /** Missing without solar panels. */
   spare?: Spare | null;
   /** Missing when the grid meter doesn't keep it. */

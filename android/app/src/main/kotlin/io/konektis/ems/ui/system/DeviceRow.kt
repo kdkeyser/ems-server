@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.konektis.ems.R
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.DeviceHealth
 import io.konektis.ems.data.model.DeviceStatus
@@ -70,10 +71,14 @@ private fun doing(device: DeviceStatus, health: DeviceHealth.Online, state: Stat
     DeviceCategory.SOLAR -> stringResource(R.string.system_inverter)
     DeviceCategory.GRID -> state.peak?.let { monthPeak(it) } ?: stringResource(R.string.status_online)
     DeviceCategory.BATTERY -> health.batterySoc?.let { stringResource(R.string.system_battery_full, it) } ?: stringResource(R.string.status_online)
-    DeviceCategory.CHARGER -> stringResource(when (carIcon(state.chargerConnection, health.powerW)) {
-        CarIcon.NO_CAR -> R.string.charger_no_car
-        CarIcon.CONNECTED -> R.string.charger_not_charging
-        CarIcon.CHARGING -> R.string.charger_charging
+    DeviceCategory.CHARGER -> stringResource(when (state.chargerChange) {
+        ChargerChange.STARTING -> R.string.charger_session_starts
+        ChargerChange.STOPPING -> R.string.charger_session_stops
+        null -> when (carIcon(state.chargerConnection, health.powerW)) {
+            CarIcon.NO_CAR -> R.string.charger_no_car
+            CarIcon.CONNECTED -> R.string.charger_not_charging
+            CarIcon.CHARGING -> R.string.charger_charging
+        }
     })
     DeviceCategory.HEAT_PUMP -> stringResource(
         if (state.storingHeat) R.string.system_storing_heat else if (health.powerW > 0) R.string.system_running else R.string.system_off,

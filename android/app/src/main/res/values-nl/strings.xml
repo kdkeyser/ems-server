@@ -83,6 +83,8 @@
     <string name="flow_supplying">levert</string>
     <string name="flow_not_connected">niet verbonden</string>
     <string name="flow_not_charging">laadt niet</string>
+    <string name="flow_starting">begint te laden</string>
+    <string name="flow_stopping">stopt met laden</string>
     <string name="flow_in_use">in gebruik</string>
     <string name="flow_storing_heat">slaat warmte op</string>
     <string name="flow_idle">in rust</string>
@@ -133,6 +135,9 @@
     <string name="charger_no_car">Niet aan de lader</string>
     <string name="charger_not_charging">Aan de lader, laadt niet</string>
     <string name="charger_link_lost">Geen contact met BMW</string>
+    <string name="charger_session_starts">Laden start</string>
+    <string name="charger_session_stops">Laden stopt</string>
+    <string name="charger_takes_a_minute">Dit kan ongeveer een minuut duren</string>
     <string name="charger_ready">Klaar om te laden</string>
     <string name="charger_waits_for_sun">Wacht op meer zon, of de auto is vol</string>
     <string name="charger_takes_nothing">De auto neemt nu geen stroom</string>

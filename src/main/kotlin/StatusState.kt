@@ -1,6 +1,7 @@
 package io.konektis
 
 import io.konektis.devices.Watt
+import io.konektis.devices.charger.ChargerChange
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.ems.GridPeak
 import io.konektis.ems.Spare
@@ -62,6 +63,8 @@ data class StatusState(
     val peak: GridPeak? = null,
     /** The heat pump is asked to use left-over sun for hot water. Whether it does shows in its power. */
     val storingHeat: Boolean = false,
+    /** Null while nothing is on its way. */
+    val chargerChange: ChargerChange? = null,
 )
 
 /** Adds what the energy manager says about the power to spare, the peak of the month and storing heat; the readings themselves come from the DataCollector. */

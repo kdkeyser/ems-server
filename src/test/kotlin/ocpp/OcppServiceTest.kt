@@ -2,6 +2,7 @@ package io.konektis.ocpp
 
 import io.konektis.config.OcppConfig
 import io.konektis.devices.Watt
+import io.konektis.devices.charger.ChargerChange
 import io.konektis.devices.charger.ChargerConnection
 import io.konektis.devices.charger.ChargerState
 import io.konektis.devices.charger.OcppCharger
@@ -318,6 +319,6 @@ class OcppServiceTest {
         assertNull(charger.getState(), "it stopped reporting during the session")
         svc.handleStopTransaction("CP1", StopTransactionRequest(transactionId = first, meterStop = 500))
         start()
-        assertEquals(ChargerState(Watt(0), ChargerConnection.Charging), charger.getState()?.update)
+        assertEquals(ChargerState(Watt(0), ChargerConnection.Charging, ChargerChange.STARTING), charger.getState()?.update)
     }
 }

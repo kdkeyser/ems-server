@@ -11,6 +11,7 @@ import io.konektis.ocpp.CommandResult
 import io.konektis.ocpp.OcppService
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -47,6 +48,8 @@ class OcppCharger(
     private val meterStaleAfter: Duration = 90.seconds,
     private val profileRefresh: Duration = 60.seconds,
     private val retryBackoff: Duration = 30.seconds,
+    /** A car can take a minute before it draws power. After this long it just doesn't. */
+    private val startingFor: Duration = 3.minutes,
     private val time: TimeSource = GlobalTimeSource.source,
 ) : Charger, Klogging {
 
@@ -59,7 +62,7 @@ class OcppCharger(
     private var unacceptedProfileAt: TimeMark? = null
     private var lastStartAttemptAt: TimeMark? = null
     /** The transaction that was last asked to stop, and when. */
-    private var lastStopAttempt: Pair<Int, TimeMark>? = null
+    @Volatile private var lastStopAttempt: Pair<Int, TimeMark>? = null
 
     override suspend fun update() {
         // No polling: the charger pushes MeterValues. update() is a no-op so getState() stays cheap.
@@ -71,18 +74,24 @@ class OcppCharger(
         // Return a state when we know either the power or the connection; only bail when both are absent
         // (so a connected-but-idle car still surfaces before any MeterValue arrives).
         if (reading == null && connection == ChargerConnection.Unknown) return null
-        val txActive = service.activeTransactionId(chargePointId, connectorId) != null
+        val transaction = service.activeTransactionId(chargePointId, connectorId)
         return when {
             // No transaction: the charger draws nothing; a leftover reading from the previous
             // session must not linger on the app's main screen.
-            !txActive -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(0), connection))
+            transaction == null -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(0), connection))
             // Transaction just opened, no MeterValue yet: report 0 W rather than nothing.
-            reading == null -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(0), connection))
+            reading == null -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(0), connection, change(transaction, 0)))
             // MeterValues stopped flowing mid-transaction (charger hiccup): the last value is
             // NOT current draw. Report unreadable so the EMS degrades instead of steering on it.
             reading.at.elapsedNow() > meterStaleAfter -> null
-            else -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(reading.watts), connection))
+            else -> DeviceUpdate(GlobalTimeSource.source.markNow(), ChargerState(Watt(reading.watts), connection, change(transaction, reading.watts)))
         }
+    }
+
+    private fun change(transaction: Int, watts: Int): ChargerChange? = when {
+        lastStopAttempt?.first == transaction -> ChargerChange.STOPPING
+        watts == 0 && service.transactionStartedAt(chargePointId, connectorId)?.let { it.elapsedNow() < startingFor } == true -> ChargerChange.STARTING
+        else -> null
     }
 
     override suspend fun apply(cmd: ChargerCommand) {

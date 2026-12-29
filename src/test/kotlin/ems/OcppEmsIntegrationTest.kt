@@ -33,6 +33,7 @@ class OcppEmsIntegrationTest {
             PowerReading(0, GlobalTimeSource.source.markNow()) // charger currently drawing 0 W
         every { svc.connectorStatus("CP1", 1) } returns null
         every { svc.activeTransactionId("CP1", 1) } returns 99 // session already open: just throttle it
+        every { svc.transactionStartedAt("CP1", 1) } returns null
         coEvery { svc.setChargingProfile("CP1", 1, any(), any()) } returns CommandResult.Accepted
         val charger = OcppCharger("CP1", 1, svc)
 

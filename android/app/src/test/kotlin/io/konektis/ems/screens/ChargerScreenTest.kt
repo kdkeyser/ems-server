@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import io.konektis.ems.R
 import io.konektis.ems.data.ControlState
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.AmpRange
 import io.konektis.ems.data.model.Car
@@ -47,6 +48,7 @@ class ChargerScreenTest : ScreenTest() {
         carBattery: CarBattery? = null,
         carName: String? = null,
         linkLost: Boolean = false,
+        change: ChargerChange? = null,
         amps: AmpRange = AmpRange(),
         chargerW: Int? = 0,
         chargedWh: Int? = null,
@@ -54,7 +56,7 @@ class ChargerScreenTest : ScreenTest() {
         control = initial
         val status = StatusState(
             devices = emptyList(), totalSolarW = null, gridW = null, batteryW = null,
-            batteryCharge = null, chargerW = chargerW, heatpumpW = null, chargerConnection = connection,
+            batteryCharge = null, chargerW = chargerW, heatpumpW = null, chargerConnection = connection, chargerChange = change,
         )
         show {
             DisposableEffect(Unit) { onDispose { whileAway() } }
@@ -251,6 +253,22 @@ class ChargerScreenTest : ScreenTest() {
         open(ChargerControl(), connection = ChargerConnection.Charging, chargerW = 1_400, chargedWh = 8_200)
         compose.onNodeWithText("Charging with 1.4 kW").assertExists()
         compose.onNodeWithText("8.2 kWh today").assertExists()
+    }
+
+    @Test
+    fun `a session that has just begun says it can take a while, and can be stopped`() {
+        open(ChargerControl(), connection = ChargerConnection.Charging, change = ChargerChange.STARTING)
+        compose.onNodeWithText("Starting to charge").assertExists()
+        compose.onNodeWithText("This can take about a minute").assertExists()
+        button(R.string.charger_stop).assertIsEnabled()
+    }
+
+    @Test
+    fun `a session that is on its way to end doesn't look like it goes on`() {
+        open(ChargerControl(charging = false), connection = ChargerConnection.Charging, chargerW = 7_400, change = ChargerChange.STOPPING)
+        compose.onNodeWithText("Stopping").assertExists()
+        compose.onNodeWithText("This can take about a minute").assertExists()
+        compose.onNodeWithText("Charging with", substring = true).assertDoesNotExist()
     }
 
     @Test

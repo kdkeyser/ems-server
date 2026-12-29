@@ -132,6 +132,9 @@ current: the car then charges at the charger's own maximum.
 5. **Start / Stop charging** and the mode and current on the web app's Home page set the same
    persisted charging intent the app uses (the control loop enacts them on its next tick); **Reset**
    and **Clear limits** talk to the charger directly.
+6. Starting and stopping can take the charger and the car a minute. Meanwhile the apps say so: *starting* from the
+   start of the session until there is power, for 3 minutes at most, and *stopping* from the request until the
+   charger reports the end.
 
 ## 7. Troubleshooting
 

@@ -1,5 +1,6 @@
 package io.konektis.ems
 
+import io.konektis.ems.data.model.ChargerChange
 import io.konektis.ems.data.model.ChargerConnection
 import io.konektis.ems.data.model.DeviceCategory
 import io.konektis.ems.data.model.StatusState
@@ -14,6 +15,10 @@ class ChargerUiStateTest {
         assertEquals(ChargerUiState.NO_CAR, chargerUiState(ChargerConnection.NotConnected, 0))
         assertEquals(ChargerUiState.CONNECTED_IDLE, chargerUiState(ChargerConnection.Connected, 0))
         assertEquals(ChargerUiState.CHARGING, chargerUiState(ChargerConnection.Charging, null))
+        assertEquals(ChargerUiState.STARTING, chargerUiState(ChargerConnection.Charging, 0, ChargerChange.STARTING))
+        assertEquals(ChargerUiState.STARTING, chargerUiState(ChargerConnection.Connected, 0, ChargerChange.STARTING), "a car that isn't ready yet")
+        assertEquals(ChargerUiState.STOPPING, chargerUiState(ChargerConnection.Charging, 7_400, ChargerChange.STOPPING))
+        assertEquals(ChargerUiState.CONNECTED_IDLE, chargerUiState(ChargerConnection.Charging, 0), "the car takes nothing")
         for (unknown in listOf(ChargerConnection.Unknown, null)) {
             assertEquals(ChargerUiState.ONLINE, chargerUiState(unknown, 0))
             assertEquals(ChargerUiState.UNAVAILABLE, chargerUiState(unknown, null))

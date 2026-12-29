@@ -64,6 +64,8 @@ export type DeviceCategory = (typeof deviceCategories)[number];
 
 export const chargerConnections = ['NotConnected', 'Connected', 'Charging', 'Unknown'] as const;
 export type ChargerConnection = (typeof chargerConnections)[number];
+export const chargerChanges = ['starting', 'stopping'] as const;
+export type ChargerChange = (typeof chargerChanges)[number];
 
 /** Solar power compared with use. */
 export const spareLevels = ['excess', 'balanced', 'short'] as const;

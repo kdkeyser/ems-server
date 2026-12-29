@@ -40,6 +40,8 @@ data class ConnectorState(
     /** Null until the charge point reports it on this connection. */
     val status: ChargePointStatus? = null,
     val currentTransactionId: Int? = null,
+    /** Of the last transaction that began on this connection. */
+    val transactionStartedAt: ComparableTimeMark? = null,
     val lastPower: PowerReading? = null,
 )
 
@@ -221,7 +223,7 @@ class OcppService(
             transactions.start(transactionId, chargePointId, request.connectorId, request.idTag, request.meterStart, System.currentTimeMillis())
             sessions[chargePointId]?.changeConnector(request.connectorId) {
                 // The last reading is of an earlier session. Its age would make the charger look like it stopped reporting.
-                it.copy(currentTransactionId = transactionId, status = ChargePointStatus.Charging, lastPower = null)
+                it.copy(currentTransactionId = transactionId, status = ChargePointStatus.Charging, transactionStartedAt = GlobalTimeSource.source.markNow(), lastPower = null)
             }
             recomputeState()
         }
@@ -303,6 +305,10 @@ class OcppService(
     /** Open transaction id on a connector, or null when no transaction is running. */
     fun activeTransactionId(chargePointId: String, connectorId: Int): Int? =
         sessions[chargePointId]?.connectors?.get(connectorId)?.currentTransactionId
+
+    /** When the last transaction began, or null when it already ran before the charge point connected. */
+    fun transactionStartedAt(chargePointId: String, connectorId: Int): ComparableTimeMark? =
+        sessions[chargePointId]?.connectors?.get(connectorId)?.transactionStartedAt
 
     /** True when the charge point is connected and advertised SmartCharging support. */
     fun isPowerControlCapable(chargePointId: String): Boolean =

@@ -68,7 +68,7 @@ fun ChargerScreen(
 ) {
     val ems = LocalEmsColors.current
     val chargerW = statusState?.chargerW
-    val uiState = chargerUiState(statusState?.chargerConnection, chargerW)
+    val uiState = chargerUiState(statusState?.chargerConnection, chargerW, statusState?.chargerChange)
     val isAuthenticated = controlState is ControlState.Authenticated
 
     Column(

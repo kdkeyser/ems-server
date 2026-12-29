@@ -85,6 +85,8 @@
     <string name="flow_supplying">supplying</string>
     <string name="flow_not_connected">not connected</string>
     <string name="flow_not_charging">not charging</string>
+    <string name="flow_starting">starting</string>
+    <string name="flow_stopping">stopping</string>
     <string name="flow_in_use">in use</string>
     <string name="flow_storing_heat">storing heat</string>
     <string name="flow_idle">idle</string>
@@ -136,6 +138,9 @@
     <string name="charger_no_car">Not plugged in</string>
     <string name="charger_not_charging">Plugged in, not charging</string>
     <string name="charger_link_lost">No contact with BMW</string>
+    <string name="charger_session_starts">Starting to charge</string>
+    <string name="charger_session_stops">Stopping</string>
+    <string name="charger_takes_a_minute">This can take about a minute</string>
     <string name="charger_ready">Ready to charge</string>
     <string name="charger_waits_for_sun">Waiting for more sun, or the car is full</string>
     <string name="charger_takes_nothing">The car takes no power now</string>

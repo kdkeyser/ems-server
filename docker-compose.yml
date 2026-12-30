@@ -43,6 +43,7 @@ services:
     volumes:
       - clickhouse-data:/var/lib/clickhouse
       - ./deploy/clickhouse-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./deploy/clickhouse/config.d/own-logs.xml:/etc/clickhouse-server/config.d/own-logs.xml:ro
       - ./deploy/clickhouse/users.d/grafana.xml:/etc/clickhouse-server/users.d/grafana.xml:ro
       - ./deploy/clickhouse/users.d/default.xml:/etc/clickhouse-server/users.d/default.xml:ro
     ulimits:

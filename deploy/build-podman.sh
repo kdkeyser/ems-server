@@ -138,10 +138,11 @@ echo "==> Collecting compose + mounted config"
 cp "$REPO_ROOT/docker-compose.yml" "$STAGE/"
 
 # Config the compose mounts, preserving the ./deploy/... layout it expects.
-mkdir -p "$STAGE/deploy/clickhouse/users.d" "$STAGE/deploy/grafana"
+mkdir -p "$STAGE/deploy/clickhouse/users.d" "$STAGE/deploy/clickhouse/config.d" "$STAGE/deploy/grafana"
 cp "$REPO_ROOT/deploy/clickhouse-init.sql"            "$STAGE/deploy/"
 cp "$REPO_ROOT/deploy/config.yaml.template"           "$STAGE/deploy/"
 cp "$REPO_ROOT/deploy/clickhouse/users.d/"*.xml       "$STAGE/deploy/clickhouse/users.d/"
+cp "$REPO_ROOT/deploy/clickhouse/config.d/"*.xml      "$STAGE/deploy/clickhouse/config.d/"
 cp -r "$REPO_ROOT/deploy/grafana/provisioning"        "$STAGE/deploy/grafana/"
 cp -r "$REPO_ROOT/deploy/grafana/dashboards"          "$STAGE/deploy/grafana/"
 

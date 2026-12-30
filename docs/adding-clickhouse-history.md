@@ -56,6 +56,30 @@ automatically on the first ClickHouse start. It creates:
 A materialized view (`ems.power_1m_mv`) feeds `power_1m` automatically as new rows
 arrive in `power_raw` — no manual intervention needed on a fresh deploy.
 
+### How much space it takes
+
+Measured with a year of made-up readings: `power_raw` grows by about 0.2 MB a day and stays at about 75 MB, `power_1m`
+grows by about 8 MB a year.
+
+### ClickHouse's own logs
+
+ClickHouse also writes about itself, in `system.*_log`. By default it keeps all of that forever: roughly 150 to 230 MB
+a day at our pace, far more than the readings. `deploy/clickhouse/config.d/own-logs.xml` leaves only `query_log` and
+`error_log`, for 7 days, and limits the log files in the container.
+
+A log that is switched off keeps its old table, and one whose settings change is renamed (`query_log_0`). To remove
+those once, after deploying that file (it doesn't touch the database `ems`):
+
+```bash
+docker exec clickhouse clickhouse-client -q "SELECT 'DROP TABLE system.' || name || ' SYNC SETTINGS max_table_size_to_drop = 0;' FROM system.tables WHERE database = 'system' AND engine LIKE '%MergeTree' AND name NOT IN ('query_log', 'error_log', 'crash_log')" | docker exec -i clickhouse clickhouse-client -n
+```
+
+To see what takes space:
+
+```bash
+docker exec clickhouse clickhouse-client -q "SELECT database, table, formatReadableSize(sum(bytes_on_disk)) AS size FROM system.parts WHERE active GROUP BY database, table ORDER BY sum(bytes_on_disk) DESC LIMIT 15"
+```
+
 ## Writing
 
 `HistoryWriter` collects the ticks and sends them every 30 seconds as one insert. When ClickHouse does not answer, it
